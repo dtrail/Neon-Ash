@@ -419,5 +419,6 @@
   "talent_scavenger": "Plünderer",
   "talent_scavenger_info": "Gewonnene Kämpfe bringen die Hälfte mehr Beute.",
   "w_text_off": "Text aus",
-  "w_text_on": "Text ein"
+  "w_text_on": "Text ein",
+  "w_zoom": "Bild in groß, antippen schließt es"
 }

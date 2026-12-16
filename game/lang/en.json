@@ -419,5 +419,6 @@
   "talent_scavenger": "Scavenger",
   "talent_scavenger_info": "Fights you win bring half as much loot again.",
   "w_text_off": "Hide text",
-  "w_text_on": "Show text"
+  "w_text_on": "Show text",
+  "w_zoom": "Large picture, tap to close"
 }
