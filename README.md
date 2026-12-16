@@ -190,3 +190,10 @@ A turn: `engine.py act` prints where things stand and rolls for the pressed butt
 its `DO:` line through `engine.py`. The model never touches a file and never sees a shell, and a button can only start known commands.
 
 Another language for buttons and menus: translate `game/lang/en.json`, then `python3 game/i18n.py install <code> <file>`.
+
+---
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): use it, change it and share it for free, for any noncommercial purpose. Selling it is not
+allowed.
