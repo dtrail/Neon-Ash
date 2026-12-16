@@ -347,16 +347,22 @@ def full_prompt(kind, prompt, sett):
     return f"{prompt.strip()}, {style}" if style else prompt.strip()
 
 
-def register(kind, key, prompt, sett):
-    """Remember what to paint for a subject -> id. Existing subjects keep their first prompt."""
+def register(kind, key, prompt, sett, rough=None):
+    """Remember what to paint for a subject -> id. Existing subjects keep their first prompt. rough = painted without knowing how
+    they look: once there is a description, they are painted anew."""
     if not images_on(sett):
         raise ProviderError(400, "Pictures are off (Settings → scene pictures)")
     iid = image_id(kind, key)
     os.makedirs(IMAGE_DIR, exist_ok=True)
     with _index_lock:
         idx = _index()
+        old = idx.get(iid) or {}
+        if old and rough is False and old.get("prompt") != prompt and old.get("rough", len(str(old.get("prompt")).split()) < 9):
+            idx.pop(iid)
+            if os.path.exists(image_path(iid)):
+                os.remove(image_path(iid))
         if iid not in idx or (not os.path.exists(image_path(iid)) and idx[iid].get("prompt") != prompt):
-            idx[iid] = {"kind": kind, "key": key, "prompt": prompt, "created": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            idx[iid] = {"kind": kind, "key": key, "prompt": prompt, "created": time.strftime("%Y-%m-%dT%H:%M:%S")} | ({"rough": True} if rough else {})
             rpgpaths.save_json(IMAGE_INDEX, idx)
     return iid
 

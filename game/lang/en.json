@@ -336,5 +336,14 @@
   "w_step_goods": "The model is stocking the shops …",
   "w_step_check": "Checking the world …",
   "gm_err_world": "This did not become a playable world",
-  "world_making": "New world: {idea}"
+  "world_making": "New world: {idea}",
+  "talk_end": "End the conversation",
+  "talk_end_action": "I end the conversation with {name}.",
+  "w_log": "Log",
+  "w_stage": "Stage",
+  "w_back": "Back",
+  "w_next": "Next",
+  "w_stage_on": "Show the newest scene as a stage (line by line, with a large picture)",
+  "w_remote": "radio",
+  "w_say_to": "Say something to {name}"
 }

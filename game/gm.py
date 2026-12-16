@@ -248,13 +248,16 @@ def messages(brief, may_roll, first):
     here = world.current()
     foes = "; ".join(f"{x['name']} ({x['level']})" for x in here.get("foes") or [])
     lines, meaning = engine.scene_format()
+    said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said") or {}
     task = ""
     if first:
         task = "This is the FIRST scene of a new game: a calm arrival and one quiet hook.\n\n"
     elif "ROLLED for this action" in brief or "RESULT of this action" in brief and not may_roll:
         task = "Tell exactly the outcome that was ROLLED or is the RESULT, all of it.\n\n"
     elif may_roll:
-        task = ("FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
+        task = ("FIRST decide: do these words lie, threaten, or ask for something the other would rather not give? Then answer ONLY with this one "
+                "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (
+                "FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
                 "someone threatens or hunts the player)? Then answer ONLY with this one line, the script rolls and asks you again:\n"
                 "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
     if may_roll and "RESULT of this action" in brief:
@@ -291,7 +294,7 @@ class Turn:
     def __init__(self, action):
         self.id, self.action = f"{time.time_ns()}", action
         self.rev, self.step, self.raw, self.error, self.note, self.done, self.stopped = 0, "start", "", "", "", False, False
-        self.rolls = []
+        self.rolls, self.said = [], None
 
     def show(self, **now):
         self.__dict__.update(now)
@@ -303,7 +306,8 @@ class Turn:
             story = [hud.text(" · ".join(names), "caption")] if names else []
         else:
             story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
-        return {"id": self.id, "rev": self.rev, "action": self.action, "step": self.step, "error": self.error, "note": self.note,
+        told = {"said": self.said, "rolls": self.rolls, "text": visible(self.raw) if self.raw and self.step in ("write", "save") else ""}
+        return {"id": self.id, "rev": self.rev, "action": self.action, "said": self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"]), "step": self.step, "error": self.error, "note": self.note,
                 "done": self.done, "ui": hud.roll_cards(self.rolls) + story}  # the dice have fallen before the story goes on
 
 
@@ -324,7 +328,8 @@ def start(args, sett, background=True):
         if not connections(sett):
             raise GMError(t("gm_none"))
         import engine
-        current = Turn(engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in args if a not in ("--pick", "--use")))
+        current = Turn(engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in args if a not in ("--pick", "--use", "--say")))
+        current.said = engine.speech(rpgpaths.load_dict(rpgpaths.STATE_PATH), args)
     return _begin(play, args, sett, background)
 
 
@@ -416,7 +421,7 @@ def write(turn, conn, brief, may_roll, first):
         text = answer(turn.raw)
         scene, opts = turn_py.parse(text)
         told = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or "")
-        if roll or len(scene) < 60 or "[" not in scene and not opts["ACTIONS"] or told and turn_py.corrected(told, scene_tags.normalize_scene(scene), 0.85):
+        if roll or len(scene) < (12 if turn.said and turn.said["to"] else 60) or "[" not in scene and not opts["ACTIONS"] or told and turn_py.corrected(told, scene_tags.normalize_scene(scene), 0.85):
             raise GMError(f"{conn['model']}: {t('gm_err_empty')}")  # nothing, small talk or the last scene once more
         if not opts["ACTIONS"]:
             text += "\n" + only(conn, talk, text, "ACTIONS", "The line with the player's options is missing. Answer ONLY with it: ACTIONS: … | … | …",
@@ -441,7 +446,7 @@ REFUSED = re.compile(r"^DO (?:failed|skipped) (?!.*(?:already done|not paid)).*$
 def play(turn, args, sett):
     brief = open_turn(args)
     last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
-    may_roll = not args[0].startswith("--") and not re.search(r"ROLLED for this action|FIGHT LOST|HOURS LATER", brief)
+    may_roll = (args[0] == "--say" or not args[0].startswith("--")) and not re.search(r"ROLLED for this action|FIGHT LOST|HOURS LATER", brief)
     errors = []
     for conn in connections(sett):
         try:
@@ -566,7 +571,8 @@ def press(data, sett):
         text = str(data["text"]).strip()
         if not text:
             raise GMError(t("gm_no_text"))
-        return {"turn": start([text[:2000]], sett).id}
+        to = str(data.get("to") or "").strip()
+        return {"turn": start(["--say", to[:60], text[:2000]] if to else [text[:2000]], sett).id}
     if busy():
         raise GMError(t("gm_busy"))
     if data.get("form") == "language":

@@ -66,6 +66,38 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #step::before { content: ''; width: 9px; height: 18px; background: var(--accent); animation: blink 1.1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #step::before { animation: none; } }
+/* what the player says stands on the other side */
+.mine { display: flex; flex-direction: row-reverse; gap: 12px; margin: 0 0 14px; }
+.mine img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--accent2); flex: none; }
+.mine p { font: 1.08rem/1.55 var(--book); margin: 0; padding: 0 12px 0 0; border-right: 2px solid var(--accent2); text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the stage: the place behind, who speaks in front, one line at a time */
+#stage { position: relative; height: min(64dvh, 640px); min-height: 300px; margin: -12px -12px 12px; overflow: hidden; background: #070a12; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
+#stage-place { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .62; }
+#stage .cast { position: absolute; left: 12px; right: 12px; bottom: 34%; height: 56%; display: flex; align-items: flex-end; justify-content: flex-start; pointer-events: none; }
+#stage .cast.mine-side { justify-content: flex-end; }
+#stage .cast img { height: 100%; max-width: 74%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--accent); }
+#stage .cast.mine-side img { border-color: var(--accent2); }
+#stage-box { position: relative; min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .93); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
+#stage-box.me { border-top-color: var(--accent2); }
+#stage-who { color: var(--accent); font-weight: bold; font-size: .9rem; min-height: 1.3em; }
+#stage-box.me #stage-who { color: var(--accent2); text-align: right; }
+#stage-text { flex: 1; overflow-y: auto; overscroll-behavior: contain; font: 1.1rem/1.5 var(--book); white-space: pre-wrap; overflow-wrap: anywhere; }
+#stage-text .alert { font: .9rem/1.4 var(--mono); }
+#stage-foot { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: 4px; }
+#stage-foot button { color: var(--text); }
+#stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#stage-log { position: absolute; top: 8px; right: 8px; background: rgba(11, 15, 25, .85); }
+.staged #chat, .staged #now-ui, .staged #now-action { display: none; }
+.staged #now { border: 0; margin: 0; padding: 0; }
+
+/* who can be spoken to */
+#people { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; flex: none; }
+#people button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; white-space: nowrap; flex: none; }
+#people button:not(:has(img)) { padding-left: 12px; }
+#people img { width: 34px; height: 34px; object-fit: cover; }
+#people button[aria-pressed=true] { border-color: var(--accent2); color: var(--accent2); }
+#people:not([hidden]) + #composer { border-top: 0; }
 #choices { display: grid; gap: 8px; margin-bottom: 14px; }
 #composer { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
 #composer textarea { resize: none; height: 44px; max-height: 30vh; }
@@ -118,6 +150,13 @@ ul { margin: 0 0 8px; padding-left: 18px; }
         <div id="scroll">
             <div id="form" hidden></div>
             <div id="chat">{{w_loading_save}}</div>
+            <div id="stage" role="button" tabindex="0" aria-live="polite" hidden>
+                <img id="stage-place" alt="" hidden>
+                <div class="cast" id="stage-cast" hidden><img id="stage-face" alt=""></div>
+                <button class="small" id="stage-log">{{w_log}}</button>
+                <div id="stage-box"><div id="stage-who"></div><div id="stage-text"></div>
+                    <div id="stage-foot"><button class="small" id="stage-back">◂ {{w_back}}</button><span id="stage-count"></span><span id="stage-next">{{w_next}} ▸</span></div></div>
+            </div>
             <div id="now" class="scene" hidden>
                 <p class="you" id="now-action"></p>
                 <div id="now-ui"></div>
@@ -128,6 +167,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="choices"></div>
             <div id="voice">
                 <div class="row">
+                    <button class="small" id="to-stage" onclick="useStage(true)">{{w_stage}}</button>
                     <button class="small" onclick="playLatest(true)">{{w_narrate}}</button>
                     <button class="small" onclick="stopAudio()">⏹ Stop</button>
                     <label style="margin:0"><input type="checkbox" id="auto-narrate" onchange="saveSettings(true)"> {{w_auto}}</label>
@@ -137,6 +177,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <div id="vn-time"></div>
             </div>
         </div>
+        <div id="people" hidden></div>
         <form id="composer" hidden>
             <textarea id="say" rows="1" enterkeyhint="send" aria-label="{{w_input}}"></textarea>
             <button class="filled" id="send">{{w_send}}</button>
@@ -157,6 +198,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
         <div class="card">
             <h2>{{w_play_title}}</h2>
             <div class="row ingame" style="margin-bottom:8px"><button class="small" onclick="togglePause()">{{w_pause_btn}}</button> <strong id="c-pause" style="align-self:center"></strong></div>
+            <label><input type="checkbox" id="stage-on" onchange="useStage(this.checked)"> {{w_stage_on}}</label>
             <label for="language">{{w_language}}</label>
             <select id="language" onchange="setLanguage(this.value)"></select>
             <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
@@ -391,8 +433,97 @@ function put(id, nodes) {
     return true;
 }
 
+// --- The stage: the newest scene like a visual novel, one line at a time ---
+let stageOn = localStorage.getItem('stage') !== 'off';
+const stage = {lines: [], pos: 0, key: null, live: false};  // key = which scene it shows, live = it is still being written
+const staged = () => stageOn && !form;
+function useStage(on) {
+    stageOn = on;
+    try { localStorage.setItem('stage', on ? 'on' : 'off'); } catch (e) {}
+    showStage(); lock();
+}
+// The same scene with more or better lines: the player stays where they are. Another one begins at its first line.
+function setStage(key, lines, live) {
+    const more = key === stage.key || stage.live && !live;
+    const end = stage.pos >= stage.lines.length - 1;
+    const seen = !live && key !== stage.key && localStorage.getItem('seen') === String(key);  // read before: the page was opened again, or a turn failed
+    Object.assign(stage, {key, lines, live, pos: seen ? Math.max(0, lines.length - 1) : more ? Math.min(stage.pos, Math.max(0, lines.length - 1)) : 0});
+    if (more && !seen && end && !stage.pos && lines.length > 1 && lines[0].me) stage.pos = 1;  // own words need no second look
+    showStage();
+}
+const stageEnd = () => !stage.live && stage.pos >= stage.lines.length - 1;
+function showStage() {
+    const on = staged();
+    document.body.classList.toggle('staged', on);
+    $('stage').hidden = !on; $('to-stage').hidden = stageOn; $('stage-on').checked = stageOn;
+    if (!on) return;
+    const n = stage.lines[stage.pos] || {}, me = !!n.me, face = me ? page.face : n.face || (n.who && (page.people || []).filter(x => x.name === n.who).map(x => x.face)[0]);
+    const place = page.stage && page.stage.background;
+    $('stage-place').hidden = !place; if (place) $('stage-place').src = local(place);
+    $('stage-cast').hidden = !face; if (face) $('stage-face').src = local(face);
+    $('stage-cast').classList.toggle('mine-side', me);
+    $('stage-box').classList.toggle('me', me);
+    $('stage-who').textContent = me ? page.name : n.who || '';
+    const now = JSON.stringify(n);
+    if (drawn.stage !== now) { drawn.stage = now; $('stage-text').replaceChildren(n.ui ? draw(n.ui) : document.createTextNode(n.text || '')); $('stage-text').scrollTop = 0; }
+    $('stage-back').hidden = !stage.pos;
+    $('stage-count').textContent = stage.live || !stage.lines.length ? '' : (stage.pos + 1) + '/' + stage.lines.length;
+    $('stage-next').hidden = stage.pos >= stage.lines.length - 1;
+    if (stageEnd() && stage.key) try { localStorage.setItem('seen', String(stage.key)); } catch (e) {}
+}
+function turnStage(step, byVoice) {
+    const to = stage.pos + step;
+    if (to < 0 || to >= stage.lines.length) return;
+    stage.pos = to;
+    if (!byVoice) voiceTo(stage.lines[to]);
+    showStage(); lock();
+}
+$('stage').addEventListener('click', () => turnStage(1));
+$('stage').addEventListener('keydown', e => {
+    const step = {Enter: 1, ' ': 1, ArrowRight: 1, ArrowLeft: -1}[e.key];
+    if (step && e.target === $('stage')) { e.preventDefault(); turnStage(step); }
+});
+$('stage-back').addEventListener('click', e => { e.stopPropagation(); turnStage(-1); });
+$('stage-log').addEventListener('click', e => { e.stopPropagation(); useStage(false); const all = $('chat').children; if (all.length) top_(all[all.length - 1]); });
+
+// The voices: cues = where each part of the scene begins in the recording (0-1). The stage follows them, and they follow the player.
+let cues = [];
+function voiceAt(n) {
+    if (n.part === undefined || cues[n.part] === undefined) return null;
+    const next = n.part + 1 < cues.length ? cues[n.part + 1] : 1;
+    return cues[n.part] + (next - cues[n.part]) * n.at;
+}
+function voiceTo(n) {
+    const at = n && voiceAt(n);
+    if (currentAudio && !currentAudio.ended && at !== null && at !== undefined && currentAudio.duration > 0 && isFinite(currentAudio.duration)) currentAudio.currentTime = at * currentAudio.duration;
+}
+function followVoice(audio) {
+    if (audio !== currentAudio || !staged() || stage.live || !(audio.duration > 0) || !isFinite(audio.duration)) return;
+    const now = audio.currentTime / audio.duration + 0.002;
+    let to = -1;
+    stage.lines.forEach((n, i) => { const at = voiceAt(n); if (at !== null && at <= now) to = i; });
+    if (to > stage.pos) turnStage(to - stage.pos, true);  // only forward: whoever reads faster is not pulled back
+}
+
+// --- Who can be spoken to ---
+let speakTo = null;
+function showPeople() {
+    const box = $('people'), all = form ? [] : page.people || [];
+    if (!all.some(x => x.name === speakTo)) speakTo = null;
+    box.hidden = !all.length;
+    box.replaceChildren(...all.map(x => {
+        const b = el('button', 'small');
+        if (x.face) { const i = el('img'); i.alt = ''; i.src = local(x.face); b.append(i); }
+        b.append(el('span', '', x.name + (x.how === 'call' ? ' · ' + T.w_remote : '')));
+        b.setAttribute('aria-pressed', String(x.name === speakTo));
+        b.onclick = () => { speakTo = speakTo === x.name ? null : x.name; showPeople(); if (speakTo) $('say').focus(); };
+        return b;
+    }));
+    $('say').placeholder = speakTo ? fmt(T.w_say_to, {name: speakTo}) : page.hint || '';
+}
+
 // --- The game ---
-let page = {}, form = false, running = null, lastPress = null, shownScene = null, painted = 0;
+let was_talk = null, page = {}, form = false, running = null, lastPress = null, shownScene = null, painted = 0;
 async function refresh() {
     let data;
     try {
@@ -418,12 +549,14 @@ async function refresh() {
         chat(data.chat);
         put('choices', data.buttons);
         for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
-        $('say').placeholder = data.hint;
+        if (data.talk !== was_talk) { speakTo = data.talk; was_talk = data.talk; }
+        if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
         $('c-pause').textContent = data.paused ? T.w_paused : '';
         $('nav-shop').hidden = !data.tabs.shop.length;
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);
     }
+    showStage(); showPeople();
     if (data.turn && !running) follow(data.turn);  // the page was closed while the game master was writing
     lock();
     clearTimeout(painted.timer);
@@ -446,7 +579,8 @@ function chat(scenes) {
         if (old && old.now === now) return old;
         const art = el('article', 'scene');
         art.dataset.id = s.id; art.now = now;
-        if (s.action) art.append(el('p', 'you', s.action));
+        if (s.said && s.said.words) art.append(spoken(s.said.words));
+        else if (s.action) art.append(el('p', 'you', s.action));
         art.append(draw(s.ui));
         return art;
     });
@@ -458,10 +592,16 @@ function chat(scenes) {
         if (rows.length && !(running && !first)) top_(rows[rows.length - 1]);
     }
 }
+function spoken(words) {  // the player's own words
+    const box = el('div', 'mine');
+    if (page.face) { const i = el('img'); i.alt = ''; i.src = local(page.face); box.append(i); }
+    box.append(el('p', '', words));
+    return box;
+}
 function top_(x) { requestAnimationFrame(() => { $('scroll').scrollTop = x.offsetTop - $('scroll').offsetTop - 6; }); }  // read from the beginning
 function lock() {
     const off = !!running || !page.ready;
-    $('choices').hidden = !!running;
+    $('choices').hidden = !!running || staged() && !stageEnd();
     $('send').disabled = off;
     $('choices').querySelectorAll('button').forEach(b => { b.disabled = off; });
     document.querySelectorAll('#form button, #tab-quests button, #tab-inventory button, #tab-character button, #tab-shop button').forEach(b => { b.disabled = !!running || !!b.off; });
@@ -483,7 +623,7 @@ async function play(what) {
     } catch (e) { data = {detail: T.w_no_server}; }
     running = null;
     if (data.turn) {
-        if (what.text) { $('say').value = ''; grow(); }
+        if (what.text) { $('say').value = ''; grow(); was_talk = undefined; }
         if (tab !== 'game' && !wide.matches) switchTab('game');
         follow(data.turn);
         return;
@@ -495,7 +635,7 @@ async function follow(id) {
     running = id; lock(); trouble('');
     $('now').hidden = false; $('now-ui').replaceChildren(); drawn['now-ui'] = null;
     $('now-action').textContent = ''; $('step-text').textContent = T.w_step_start;
-    top_($('now'));
+    if (staged()) { setStage('turn' + id, lastPress && lastPress.text ? [{me: true, text: lastPress.text}] : [], true); $('scroll').scrollTop = 0; } else top_($('now'));
     let seen = -1, away = 0, now = {};
     while (running === id) {
         try {
@@ -511,6 +651,7 @@ async function follow(id) {
         $('now-action').textContent = now.action;
         $('step-text').textContent = (now.note ? now.note + '\n' : '') + (T['w_step_' + now.step] || '');
         put('now-ui', now.ui);
+        if (now.lines) setStage('turn' + id, now.lines, true);
     }
     running = null; lock();
     if (now.error) trouble(now.error, !!lastPress);
@@ -529,7 +670,7 @@ $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey
 $('composer').addEventListener('submit', e => {
     e.preventDefault();
     const text = $('say').value.trim();
-    if (text && page.ready) play({text});
+    if (text && page.ready) play(speakTo ? {text, to: speakTo} : {text});
 });
 function setLanguage(code) { play({cmd: ['language', code]}); }
 function newGame() { if (confirm(T.w_newgame_confirm)) { $('form').replaceChildren(); drawn.form = null; play({cmd: ['newgame']}); } }
@@ -804,12 +945,14 @@ async function playLatest(manual) {
             if (manual) alert(T.w_tts_error + (err.detail || res.status));
             return;
         }
+        cues = (res.headers.get('X-Cues') || '').split(',').filter(x => x).map(Number);
         let url = URL.createObjectURL(await res.blob());
         currentAudio = new Audio(url);
         currentAudio.onended = () => { st.innerText = T.w_done; };
         // Android pauses the browser's audio when another app takes the audio focus (dictation,
         // keyboard sounds, another app's voice). Resume on our own unless the player pressed Stop.
         const audio = currentAudio;
+        audio.ontimeupdate = () => followVoice(audio);
         audio.onpause = () => {
             if (audio !== currentAudio || audio.ended) return;
             let tries = 0;

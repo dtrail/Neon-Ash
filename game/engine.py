@@ -4,6 +4,7 @@
     act --pick "<option>"              the same for a button of the last scene; rolls by itself if the option has a chance
     act --use "<item>"                 the same, uses the item as well
     act --fight attack "<foe>" | cover | flee     the moves of a fight
+    act --say "<name>" "<words>"       the player speaks to somebody; typed words in quotes are the same
     try "<skill> <DV>"                 the roll the game master asks for after a typed action
     status                             where, health, money, gear, quests, contacts, events
     check <skill|attribute> [DV] [mod] 2d6 + attribute + skill + gear
@@ -1008,6 +1009,10 @@ def status(most=None):
         inv += "; built in: " + newest((str(c.get("name") if isinstance(c, dict) else c) for c in p["cyberware"]), ", ")
     hand = weapon_at_hand(p)[0]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}. Active quests: {quests}. Contacts: {contacts}.")
+    if isinstance(state.get("present"), list) and not foes(state):
+        near, far = ([x["name"] for x in people(state) if x["how"] == how] for how in ("here", "call"))
+        print((f"With the player right now: {', '.join(near)} (face to face)." if near else "Nobody is with the player.")
+              + (f" Reachable from afar (radio, phone): {', '.join(far)}." if far else ""))
     if state.get("since"):
         print(f"Since the last scene the player has: {'; '.join(map(str, state['since']))} (booked already).")
     if shops_here(state):
@@ -1045,15 +1050,34 @@ def scene_format():
     fight = ("A fight is going on: the screen has buttons for attack, cover and flight, your ACTIONS are other ideas. Wounds of this round are "
              "booked. DO: foe gone \"<name>\" when one gives up or runs." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
-    looks = ("\nSomeone speaks for the first time: add the line LOOK: <Name>=<how they look, in English>, for the portrait."
-             if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled") else "")
+    looks = ""
+    if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
+        import hud
+        faceless = hud.without_look(state, [x["name"] for x in people(state)])
+        looks = ("\nFor the portraits, one line for everybody who speaks for the first time: LOOK: <Name>=<age, face, hair, clothes, in English>."
+                 + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
+    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it."""
+    said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said")
+    if isinstance(said, dict) and said.get("to") and not foes(state):
+        to = said["to"]
+        return f"""[{to}|<m or f>|<tone>]: "<spoken line in {i18n.name(i18n.current())}>"
+[Narrator]: <one short sentence: a look, a gesture>
+HERE: <who is with the player now>
+ACTIONS: "<what the player could say next>" | "<something bolder>" [<skill> <DV>] | "<a question>"
+DO: <only if the talk changes something>
+LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
+ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{names[8]} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
+{here}
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name>|<m or f>|<tone>]: "<spoken line>"
 AT: <where the player is at the end of this scene>
+HERE: <who is with the player at the end, or: nobody>
 ACTIONS: <option, 2-6 words> | <option that could fail> [<skill> <DV>] | <option>
 DO: <what this scene changes>
 LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking 13]: the player sees the chance on the button, the script rolls when it is pressed. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
+{here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | xp 1 | rest (a whole night in safety)
 {fight}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
@@ -1069,11 +1093,14 @@ def last_log(n):
         return []
 
 
-def recap():
-    """The story so far, from the files: the GM remembers nothing between two requests."""
+def recap(talk=""):
+    """The story so far, from the files: the GM remembers nothing between two requests. talk = the running conversation,
+    it ends with the last scene."""
     lines = [ln[:200] for ln in last_log(6)]
     scene = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or "").replace("\n\n", "\n")
-    if lines or scene:
+    if talk:
+        print("STORY SO FAR:\n" + "\n".join(lines) + "\nTHE CONVERSATION SO FAR (already told, the next words follow on it):\n" + talk)
+    elif lines or scene:
         print("STORY SO FAR (already told, go on from here):")
         end = "… " + scene[-500:].split(" ", 1)[-1] if len(scene) > 500 else scene
         print("\n".join(lines + ([f"Last scene: {end}"] if scene else [])))
@@ -1085,23 +1112,31 @@ def act(args):
     state = _need_state()
     if not rpgpaths.has_character(state):
         return status()
-    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"]) else None  # a button of the last scene, an item, a move, or typed text
+    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
     words = args[1:] if how else args
-    what = " ".join(words).strip()
-    text = {"--use": f"use {what}", "--fight": fight_text(words)}.get(how, what)
+    said = speech(state, args)
+    what = said["words"] if said else " ".join(words).strip()
+    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words)}.get(how, what)
     last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
     again = last.get("action") == text
     if not again:
-        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": text, "at": int(time.time()), "did": []})
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": text, "at": int(time.time()), "did": []} | ({"said": said} if said else {}))
     print(f"PLAYER ACTION: {text}")
     if state.get("paused"):  # whoever acts wants to play
         state["paused"] = False
         save_state(state)
     result = str(last.get("result") or "") if again else resolve_action(how, words, what)
-    recap()
+    recap(conversation(state, said["to"]) if said and said["to"] else "")
     status(most=12)
     if result:
         print(f"ROLLED for this action: {result}" if "CHECK" in result else f"RESULT of this action: {result}")
+
+
+def say_text(state, said):
+    """The player's words as an action for the game master."""
+    me = (state.get("player") or {}).get("name") or "The player"
+    to = f" to {said['to']}, " + ("who is right here" if said["how"] == "here" else "over radio or phone") if said["to"] else " aloud"
+    return f'{me} says{to}: "{said["words"]}"'
 
 
 def fight_text(words):
@@ -1119,7 +1154,7 @@ def resolve_action(how, words, what):
             come_round(state)
         return keep_result(out.getvalue())
     fighting, quiet = bool(foes(state)), False  # quiet: they don't get to strike
-    option = button(what, how == "--pick") if how in (None, "--pick") else {}  # typed in the same words: the same roll
+    option = button(what, how == "--pick") if how in (None, "--pick", "--say") else {}  # typed in the same words: the same roll
     with contextlib.redirect_stdout(io.StringIO()) as out:
         if how == "--use":
             if booked(["item", "use", what]):
@@ -1339,6 +1374,85 @@ def settle():
     told = state.pop("since", None)
     if open_shops(state) or told:
         save_state(state)
+
+
+# --------------------------------------------------------------------------
+# Who is with the player, and talking to them
+# --------------------------------------------------------------------------
+PRESENT_MAX = 8
+NOBODY = re.compile(r"\W*(nobody|no one|none|niemand|keiner|alone|allein|nothing|nichts|-)?\W*", re.I)
+FAR = re.compile(r"remote|radio|phone|call|comm|screen|message|funk|telefon|anruf|nachricht|fern|bildschirm", re.I)
+
+
+def same(a, b):
+    key = lambda x: re.sub(r"[\W_]+", " ", str(x)).strip().lower()  # noqa: E731
+    return key(a) == key(b)
+
+
+def people(state):
+    """Who can be spoken to: [{"name", "how": "here" | "call"}]."""
+    return [x for x in state.get("present") or [] if isinstance(x, dict) and x.get("name")]
+
+
+def meet(lines, spoke, moved):
+    """After a scene: the HERE line says who is with the player. Without it: whoever spoke has come, after a change of place the
+    others are left behind."""
+    state = load_state()
+    p = state.get("player") or {}
+    if lines:
+        found = []
+        for part in re.split(r"[,;|]", lines[-1]):
+            m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)
+            if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
+                found.append({"name": m[1].strip(' "*_[]')[:40], "how": "call" if FAR.search(m[2] or "") else "here"})
+    else:
+        stay = [] if moved else people(state)
+        found = stay + [{"name": n, "how": "here"} for n in spoke if not any(same(n, x["name"]) for x in stay)]
+    out = []
+    for x in found:
+        if x["name"] and not any(same(x["name"], n) for n in [p.get("name"), p.get("handle"), "Narrator", *(y["name"] for y in out)]):
+            out.append(x)
+    if (state.get("present") if lines else state.get("present") or []) != out[:PRESENT_MAX]:
+        state["present"] = out[:PRESENT_MAX]
+        save_state(state)
+
+
+def partner(state):
+    """Whom the player is talking to since the last scene, as long as they are there -> {"name", "how"} | None."""
+    said = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("said")
+    return next((x for x in people(state) if isinstance(said, dict) and same(x["name"], said.get("to"))), None)
+
+
+QUOTED = re.compile(r"""\s*["„“”»«](.+)["“”«»]\s*[.!?]?\s*""", re.S)
+
+
+def speech(state, args):
+    """Is this action something the player says? -> {"to": name | "", "how", "words"} | None."""
+    if args[:1] == ["--say"] and len(args) > 2:
+        to, words = next((x for x in people(state) if same(x["name"], args[1])), None), " ".join(args[2:]).strip()
+        quoted = QUOTED.fullmatch(words)
+        words = quoted[1].strip() if quoted else words
+    else:
+        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"]) else None
+        if not m or re.search(r'["„“”»«]', m[1]):  # '"No!" I shout and run. "Never!"' is more than words
+            return None
+        words, around = m[1].strip(), people(state)
+        near = [x for x in around if x["how"] == "here"]
+        to = next((x for x in around if re.search(rf"\b{re.escape(x['name'])}\b", words, re.I)), None) or partner(state) or (
+            near[0] if len(near) == 1 else around[0] if len(around) == 1 else None)
+    return {"to": to["name"] if to else "", "how": to["how"] if to else "here", "words": words[:2000]} if words else None
+
+
+def conversation(state, name, most=4):
+    """What the two have said since they began to talk: the model remembers nothing of it."""
+    import hud
+    me, out = (state.get("player") or {}).get("name"), []
+    for s in hud.history(most + 1)[::-1]:
+        said = s.get("said")
+        if not isinstance(said, dict) or not same(said.get("to"), name):
+            break
+        out.append(f"{me}: \"{said.get('words', '')[:250]}\"\n" + re.sub(r"\n+", "\n", str(s.get("text")))[:400])
+    return "\n".join(out[::-1][-most:])
 
 
 def places(state):

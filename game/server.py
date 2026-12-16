@@ -906,7 +906,7 @@ def _paint(items):
         return {}, False
     for item in items:
         if item["prompt"].strip():
-            iid = providers.register(item["kind"], item["key"], item["prompt"][:600], sett)
+            iid = providers.register(item["kind"], item["key"], item["prompt"][:600], sett, item.get("rough"))
         else:
             iid = providers.image_id(item["kind"], item["key"])  # a place of an earlier scene
         if os.path.exists(providers.image_path(iid)):
@@ -1050,8 +1050,20 @@ def _gemini_style(rec, style_hint=""):
     return style
 
 
-def synthesize_segments(segments, engine, sett, chars, catalog):
-    """segments: [(key, display, gender_hint, style_hint, text)] -> (bytes, media_type)."""
+def cues(segments, sizes):
+    """When each part of a scene begins in its recording, as a share of the whole (0-1): the page turns the lines to it. sizes = bytes
+    of each spoken part, known for voices that are asked for one after the other; else the length of the text has to do."""
+    spoken = [bool(re.search(r"[^\W_]", s[4])) for s in segments]
+    long = iter(sizes if len(sizes) == sum(spoken) else [len(s[4]) for s, yes in zip(segments, spoken) if yes])
+    parts, out, at = [next(long) if yes else 0 for yes in spoken], [], 0
+    for n in parts:
+        out.append(round(at / max(1, sum(parts)), 4))
+        at += n
+    return out
+
+
+def synthesize_segments(segments, engine, sett, chars, catalog, sizes=None):
+    """segments: [(key, display, gender_hint, style_hint, text)] -> (bytes, media_type). sizes = a list for the bytes of each part."""
     # '[Mira]: "…"' has nothing to say; some engines answer with an error and the whole scene stays silent
     segments = [s for s in segments if re.search(r"[^\W_]", s[4])]
     if not segments:
@@ -1097,6 +1109,8 @@ def synthesize_segments(segments, engine, sett, chars, catalog):
                                                _eleven_settings(rec, _eleven_model(sett))))
             except HTTPException as e:
                 raise HTTPException(status_code=e.status_code, detail=f"ElevenLabs TTS ({key}): {e.detail}")
+        if sizes is not None:
+            sizes += map(len, out)
         return b"".join(out), "audio/mpeg"
 
     try:
@@ -1106,6 +1120,8 @@ def synthesize_segments(segments, engine, sett, chars, catalog):
                 rec = resolved[key]
                 voice = assign_voice(key, rec.get("gender", "unknown"), "edge", sett, chars, catalog)
                 out.append(providers.edge_tts(diag, voice, rec.get("pitch_factor", 1.0), rec.get("speed", 1.0)))
+            if sizes is not None:
+                sizes += map(len, out)
             return b"".join(out), "audio/mpeg"
 
         if engine == "azure":
@@ -1313,8 +1329,10 @@ def api_tts_scene(data: dict):
         raise HTTPException(status_code=404, detail="Scene is empty")
     sett = load_json(SETTINGS_PATH)
     engine = data.get("engine") or sett.get("tts_engine", "gemini")
-    audio, media = synthesize_segments(segs, engine, sett, load_characters(), load_voice_catalog())
-    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", ""))})
+    sizes = []
+    audio, media = synthesize_segments(segs, engine, sett, load_characters(), load_voice_catalog(), sizes)
+    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")),
+                                                              "X-Cues": ",".join(map(str, cues(segs, sizes)))})
 
 
 @app.get("/api/models")

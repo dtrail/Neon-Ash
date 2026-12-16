@@ -336,5 +336,14 @@
   "w_step_goods": "Das Modell füllt die Läden …",
   "w_step_check": "Die Welt wird geprüft …",
   "gm_err_world": "Daraus ist keine spielbare Welt geworden",
-  "world_making": "Neue Welt: {idea}"
+  "world_making": "Neue Welt: {idea}",
+  "talk_end": "Gespräch beenden",
+  "talk_end_action": "Ich beende das Gespräch mit {name}.",
+  "w_log": "Verlauf",
+  "w_stage": "Bühne",
+  "w_back": "Zurück",
+  "w_next": "Weiter",
+  "w_stage_on": "Neueste Szene als Bühne zeigen (Zeile für Zeile, mit großem Bild)",
+  "w_remote": "Funk",
+  "w_say_to": "Sag etwas zu {name}"
 }

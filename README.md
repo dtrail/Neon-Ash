@@ -100,6 +100,10 @@ real advantage here, because the model only has to write a short scene.
 ## How it plays
 
 - Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good, 🟡 open, 🔴 risky.
+- **The stage:** the newest scene plays like a visual novel: the place behind, who speaks in front, one line per tap. With voices on, the
+  lines follow the recording. *Log* shows everything told so far, and the settings can switch the stage off.
+- **Conversations:** the faces above the text field are the people you can talk to, in the room or over the radio. Tap one and type, or
+  put your words in quotes. They answer at once, and you get three things to say next.
 - Fights have buttons for attack, cover and flight. Opponents have hit points and strike back. 🍀 uses a point of luck for the next roll.
 - Shops and traders have their own tab. Every one has other goods.
 - The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.

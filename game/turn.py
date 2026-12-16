@@ -7,12 +7,13 @@
     DO: contact "Mira" "offers a job in the Dataflow bar" | item add "Data chip"
     LOG: Met Mira in the Dataflow bar, she offers a job.
     AT: Dataflow bar
+    HERE: Mira, Dex (remote)
     LOOK: Mira=young woman, silver undercut, red jacket
     PLACE: smoky bar, neon signs, rain on the windows
 
-Lines starting with ACTIONS:, DO:, LOG:, AT:, LOOK:, PLACE: or ALERT: (Title|Text|success) are instructions, everything else is
+Lines starting with ACTIONS:, DO:, LOG:, AT:, HERE:, LOOK:, PLACE: or ALERT: (Title|Text|success) are instructions, everything else is
 the scene. [<skill> <DV>] behind an option: the button shows the chance, the script rolls when it is pressed. DO = commands of
-engine.py. AT = where the player is at the end of the scene. LOOK and PLACE describe new people and places for their picture.
+engine.py. AT = where the player is at the end of the scene, HERE = who is with them. LOOK and PLACE describe new people and places for their picture.
 The same call twice changes nothing twice: to correct a DO line that was refused, send the same scene once more.
 """
 import os
@@ -27,8 +28,8 @@ import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
 import scene_tags  # noqa: E402
 
-KEYS = ("ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "TAB")
-ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT"}
+KEYS = ("ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB")
+ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE"}
 MARKUP = r"[*_`#>\s]*"  # models like **ACTIONS:** or "- ACTIONS:"
 KEY_RE = re.compile(rf"\s*(?:-\s+)?{MARKUP}({'|'.join(KEYS + tuple(ALIASES))}){MARKUP}:{MARKUP}(.*)$", re.I)
 BULLET_RE = re.compile(r"\s*(?:[-*•]|\d+[.)])\s+(.+)$")
@@ -96,6 +97,8 @@ def finish(raw):
     for place in opts["AT"][-1:]:
         engine.at(place)
     rpgpaths.save_json(path, book | {"did": did})  # at once: a call that is stopped halfway and repeated must not book twice
+    spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
+    engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()))
     engine.settle()
     if unpaid:  # the scene may tell of a purchase that never happened: player and next turn get the truth
         opts["ALERT"].append(f"{i18n.t('unpaid_title')}|{unpaid}|warning")
