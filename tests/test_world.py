@@ -131,6 +131,12 @@ class FightTests(Base):
         self.run_engine("fight", "end")
         self.assertFalse(engine.foes(self.state()))
 
+    def test_told_again_is_not_more(self):
+        for _ in range(3):
+            self.fight('foe "Wache" weak 2 | shop "Rosa" weapons')
+        self.assertEqual(len(engine.foes(self.state())), 2)
+        self.assertEqual(len(self.state()["shops"]), 1)
+
     def test_cover_flight_and_a_good_idea(self):
         self.fight()
         with mock.patch("random.randint", side_effect=[6, 5]):  # 11 + 2 against 10 + REF 1 + cover 3

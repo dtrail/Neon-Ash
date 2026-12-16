@@ -22,6 +22,8 @@ TYPE_STYLE = {  # type -> (emoji, colour, short glyph)
     "ripperdoc": ("💉", "#ef9a9a", "R"), "market": ("💰", "#ffd54f", "M"), "transit": ("🚉", "#90caf9", "T"),
     "corp": ("🏢", "#b0bec5", "C"), "gang": ("☠️", "#ff8a65", "G"), "danger": ("⚠️", "#ff5252", "!"),
     "fixer": ("🤝", "#80cbc4", "F"), "clinic": ("🏥", "#ef9a9a", "+"), "club": ("🎶", "#f48fb1", "K"),
+    "home": ("🏠", "#4dd0e1", "H"), "weapons": ("⚔️", "#aed581", "W"), "power": ("🏰", "#b0bec5", "P"), "temple": ("🕯️", "#b39ddb", "A"),
+    "nature": ("🌲", "#81c784", "N"), "ruin": ("🏚️", "#bcaaa4", "X"),
 }
 DEFAULT_STYLE = ("📌", "#e0e0e0", "•")
 W, H = 400, 480  # upright like the phone: a page of its own

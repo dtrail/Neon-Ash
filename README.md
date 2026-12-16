@@ -1,7 +1,8 @@
 # Neon Ash
 
-A dark cyberpunk text RPG in your browser. An AI model tells the story, the game does the rest: it rolls the dice, keeps your
-money, wounds, gear and jobs, draws the map, and can read every scene aloud with a voice for each character.
+A text RPG in your browser, in a dark cyberpunk city or in a world made from your own idea. An AI model tells the story, the game
+does the rest: it rolls the dice, runs fights and shops, keeps your money, wounds, gear and jobs, draws the map, and can read every
+scene aloud with a voice for each character.
 
 **Made for smartphones first:** one column, big buttons, everything within reach of your thumb, and the voices keep going while
 you use another app. On a wide screen the quests and the character sheet open next to the story.
@@ -50,7 +51,7 @@ The game then runs at **http://127.0.0.1:8001/**.
 1. **Settings → Game master:** pick a provider and enter your API key. *Load models* shows what the provider has: type a part of
    the name (for example `free`) and tap one. **Test** tells you whether it answers.
 2. Add a second model as a fallback. If the first one is busy or out of quota, the next one steps in.
-3. Choose a language, create your character, play.
+3. Choose a language and a world, create your character, play.
 
 On a phone, set the battery usage of Termux and of your browser to *Unrestricted* (Android's settings → Apps). Otherwise Android
 may stop the game or the voices in the background.
@@ -62,8 +63,9 @@ may stop the game or the voices in the background.
 The model only writes the scene. It needs no tool calls, no big context window and no skill with numbers, so a small, fast model is a
 good choice. With a fast one a turn takes a few seconds.
 
-- **One request per turn**, sometimes a second one for a roll or a missing line. A request has about 4,000 characters, in the
+- **One request per turn**, sometimes a second one for a roll or a missing line. A request has about 5,000 characters, in the
   first turn and in the hundredth.
+- Two things are asked for separately: the goods for the shops (once per game) and a world of your own (two longer requests).
 - **Nothing depends on the model's memory.** Every request carries the facts from your save. You can change the model in the middle
   of the game, or stop for a month.
 - **Thinking only costs time.** The game switches it off where the provider allows it.
@@ -74,9 +76,22 @@ good choice. With a fast one a turn takes a few seconds.
 ## How it plays
 
 - Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good, 🟡 open, 🔴 risky.
+- Fights have buttons for attack, cover and flight. Opponents have hit points and strike back. 🍀 uses a point of luck for the next roll.
+- Shops and traders have their own tab. Every one has other goods.
 - The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.
 - Quests, character, inventory and map have their own tabs. The map lifts its fog where the story takes you.
-- The rules are short: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
+- The rules are short and the same in every world: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
+
+---
+
+## Your own world
+
+A new game starts with the choice of the world: *Neon Ash*, or one of your own. Write down an idea (fantasy, western, pirates,
+anything) and, if you like, the mood, the opponents and what must not appear. The model makes places, roles, opponents and goods from
+it, the game checks them and adds the numbers. This needs a model that can write a longer list; if the result can't be used, try again
+or take a stronger one for it.
+
+Your worlds are files in `neon-ash-save/worlds/`. You can play them again, change them in a text editor, or give them to a friend.
 
 ---
 
@@ -126,7 +141,6 @@ To move the game to another device, copy that folder.
 
 - iPhone and iPad: no way to run the game on the device itself.
 - World events while you are away.
-- Spending luck on a new roll.
 
 ---
 
@@ -141,9 +155,10 @@ game/gm.py          the game master: one request per turn, fallbacks, streaming
 game/engine.py      the rules; every change of the save is one of its commands
 game/turn.py        takes the model's answer apart and books it
 game/hud.py         builds the page from the save, as small nodes; page.html draws them
-game/prompts/gm.txt the prompt
+game/world.py       worlds, goods and the tables with all numbers
+game/prompts/       the prompts: scene, world, goods
 game/lang/          all texts the player sees (en.json, de.json)
-game/data/          roles, skills, voices       game/templates/  the world at the start
+game/data/          skills, voices              game/worlds/     the built-in world, in the format of every world
 tests/              python3 -m unittest discover -s tests
 ```
 

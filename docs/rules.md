@@ -21,21 +21,43 @@ Melee, Athletics (Body) · Shooting, Stealth (Reflexes) · Hacking, Tech (Tech) 
 Persuasion, Streetwise (Presence). Tools help automatically (cyberdeck +1 Hacking, medkit +1 Medicine).
 
 ## 4. Roles
-Netrunner, Solo, Techie, Medtech, Fixer, Nomad. Each one brings skills, gear, credits and a little cyberware.
+In Neon Ash: hacker, mercenary, mechanic, street medic, broker, drifter. Each one brings skills, gear and money.
+Other worlds have roles of their own, and other names for the skills. The rules are the same everywhere.
 
 ## 5. Fights
-- A hit rolls the damage of the weapon: light 1d6, medium and heavy 2d6, very heavy 3d6.
-- Opponents have no hit points: a normal one is down after about 2 hits, a tough one after 3 or 4.
-- Armor takes its value off the damage you get.
+The game runs the fight, the game master tells it. You see who still stands, and how well.
+- **Attack:** a check against the opponent. A hit rolls the damage of your weapon, less the opponent's armor.
+- **Cover:** you are harder to hit in this round (+3), and your next attack is aimed (+2).
+- **Run:** a check on Athletics. The stronger the opponents, the harder it is.
+- **Other ideas:** the buttons of the scene, or your own words. If the check of a button succeeds, they don't get to strike in this round.
+- After that, up to three opponents strike back: 2d6 + their bonus against 10 + your Reflexes. Armor stops damage, at least 1 gets through.
+
+| Opponent | Hit points | needed to hit | attacks with | Damage | Armor |
+|---|---|---|---|---|---|
+| weak | 4 | 8 | +1 | 1d6−1 | 0 |
+| normal | 6 | 9 | +2 | 1d6 | 0 |
+| tough | 11 | 11 | +3 | 1d6+2 | 1 |
+| boss | 18 | 12 | +4 | 2d6 | 1 |
+
 - **Your hit points:** 10 + 2 × Body. At a third or less: −1 on every check.
-- **At 0** you are out of action, not automatically dead. Somebody may rescue, capture or rob you.
-- Healing: a stimpack (1d6), rest, or a medic for more.
+- **Won:** loot in money, for strong opponents 1 XP as well.
+- **At 0** you are out of action. Hours later you come round, badly hurt and poorer by a quarter of your money.
+- Healing: medicine, or a night in safety (half of your hit points, all of your luck).
 
 ## 6. Luck
-You have 3 points of luck, shown in the status line. The page has no button to spend them on a new roll yet.
+You have 3 points of luck. The button 🍀 is for the next check: you roll three dice, the best two count. The point is gone when the
+dice have fallen. Luck comes back after a night in safety, and one point with every finished job.
 
-## 7. Money, gear, jobs
-The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".
+## 7. Money, shops, gear
+- Shops on the map open when you are there. Traders turn up in the story as well. Then you see the tab "Shop".
+- The AI model thinks up once what this world has for sale. The game deals it out to the shops at random and sets price and effect.
+  After about a day part of the goods has changed.
+- Buying and selling works at once. Traders pay 40 % of the value. You can haggle once per delivery (Persuasion against 13):
+  15 % off, or 10 % on top.
+- Four levels, from cheap to top: weapons 1d6 to 2d6+2 damage, armor 1 to 4, medicine 1d6 to 4d6.
+- A tool helps when you carry it. Implants (in other worlds runes, tattoos …) have to be built in, 3 at most. Only the best tool and
+  the best implant for a skill count, +4 together at most.
+- The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".
 
 ## 8. Experience
 1 XP for a finished job, 2 for a big one. Raising a skill to level N costs N XP (tab "Character").

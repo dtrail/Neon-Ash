@@ -782,7 +782,8 @@ def creation_form():
                alert(t("stats_hint", total=engine.STAT_POINTS), t("stats_points"), "info")]
     start = engine.STAT_START
     for k in engine.STATS:
-        sliders.append({"type": "slider", "id": "cc_" + k, "label": t("stat_" + k) + " · " + t("stat_" + k + "_hint"),
+        sliders.append({"type": "slider", "id": "cc_" + k, "label": t("stat_" + k) + " · " + (", ".join(
+            engine.skill_label(s) for s, x in engine.load_skills().items() if x["stat"] == k) if here.get("skills") else t("stat_" + k + "_hint")),
                         "min": engine.STAT_MIN, "max": engine.STAT_MAX, "step": 1,
                         "value": int(_num(val.get("cc_" + k, start[k]), start[k]))})
     ch.append({"type": "card", "children": sliders})

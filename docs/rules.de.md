@@ -21,21 +21,43 @@ Nahkampf, Athletik (Körper) · Schießen, Schleichen (Reflexe) · Hacken, Techn
 Überreden, Straßenwissen (Präsenz). Werkzeuge helfen automatisch (Cyberdeck +1 Hacken, Medkit +1 Medizin).
 
 ## 4. Rollen
-Netrunner, Solo, Techie, Medtech, Fixer, Nomad. Jede bringt Fertigkeiten, Ausrüstung, Credits und etwas Cyberware mit.
+In Neon Ash: Hacker, Söldner, Schrauber, Straßenarzt, Vermittler, Drifter. Jede bringt Fertigkeiten, Ausrüstung und Geld mit.
+Andere Welten haben ihre eigenen Rollen, und die Fertigkeiten heißen dort anders. Die Regeln sind überall dieselben.
 
 ## 5. Kampf
-- Ein Treffer würfelt den Schaden der Waffe: leicht 1W6, mittel und schwer 2W6, sehr schwer 3W6.
-- Gegner haben keine Trefferpunkte: Ein normaler fällt nach etwa 2 Treffern, ein harter nach 3 bis 4.
-- Rüstung zieht ihren Wert vom Schaden ab, den du bekommst.
+Das Spiel führt den Kampf, der Spielleiter erzählt ihn. Du siehst, wer noch steht und wie gut.
+- **Angreifen:** eine Probe gegen den Gegner. Ein Treffer würfelt den Schaden deiner Waffe, seine Rüstung geht davon ab.
+- **Deckung:** In dieser Runde bist du schwerer zu treffen (+3), dein nächster Angriff ist gezielt (+2).
+- **Flucht:** eine Probe auf Athletik. Je stärker die Gegner, desto schwerer.
+- **Andere Ideen:** Knöpfe der Szene oder eigene Worte. Gelingt die Probe eines Knopfs, kommen die Gegner in dieser Runde nicht zum Zug.
+- Danach schlagen bis zu drei Gegner zurück: 2W6 + ihr Wert gegen 10 + deine Reflexe. Rüstung hält Schaden ab, mindestens 1 kommt durch.
+
+| Gegner | Trefferpunkte | nötig zum Treffen | greift an mit | Schaden | Rüstung |
+|---|---|---|---|---|---|
+| schwach | 4 | 8 | +1 | 1W6−1 | 0 |
+| normal | 6 | 9 | +2 | 1W6 | 0 |
+| stark | 11 | 11 | +3 | 1W6+2 | 1 |
+| Boss | 18 | 12 | +4 | 2W6 | 1 |
+
 - **Deine Trefferpunkte:** 10 + 2 × Körper. Bei einem Drittel oder weniger: −1 auf alle Proben.
-- **Bei 0** bist du außer Gefecht, nicht automatisch tot. Jemand kann dich retten, gefangen nehmen oder ausrauben.
-- Heilen: Stimpack (1W6), Ruhe, oder ein Arzt für mehr.
+- **Gewonnen:** Beute in Geld, für starke Gegner auch 1 EP.
+- **Bei 0** bist du außer Gefecht. Stunden später kommst du zu dir, schwer verletzt und um ein Viertel deines Geldes ärmer.
+- Heilen: Medizin, oder eine Nacht in Sicherheit (halbe Trefferpunkte, volles Glück).
 
 ## 6. Glück
-Du hast 3 Glückspunkte, sie stehen in der Statuszeile. Einen Knopf, um damit neu zu würfeln, hat die Seite noch nicht.
+Du hast 3 Glückspunkte. Der Knopf 🍀 gilt für die nächste Probe: Du würfelst drei Würfel, die besten zwei zählen. Der Punkt ist weg,
+sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, und ein Punkt mit jedem erledigten Auftrag.
 
-## 7. Geld, Ausrüstung, Aufträge
-Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
+## 7. Geld, Läden, Ausrüstung
+- Läden auf der Karte öffnen, wenn du dort bist. Händler tauchen auch in der Geschichte auf. Dann erscheint der Tab „Shop“.
+- Was es in dieser Welt zu kaufen gibt, denkt sich das KI-Modell einmal aus. Das Spiel verteilt es zufällig auf die Läden und
+  legt Preis und Wirkung fest. Nach etwa einem Tag wechselt ein Teil der Ware.
+- Kaufen und Verkaufen geht sofort. Händler zahlen 40 % vom Wert. Feilschen darfst du einmal je Lieferung (Überreden gegen 13):
+  15 % billiger, oder 10 % teurer.
+- Vier Stufen, von billig bis Spitze: Waffen 1W6 bis 2W6+2 Schaden, Rüstung 1 bis 4, Medizin 1W6 bis 4W6.
+- Werkzeug hilft, wenn du es dabeihast. Implantate (in anderen Welten Runen, Tattoos …) musst du einsetzen, höchstens 3. Es zählt
+  immer nur das beste Werkzeug und das beste Implantat für eine Fertigkeit, zusammen höchstens +4.
+- Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
 
 ## 8. Erfahrung
 1 EP für einen erledigten Auftrag, 2 für einen großen. Eine Fertigkeit auf Stufe N zu heben kostet N EP (Tab „Charakter“).

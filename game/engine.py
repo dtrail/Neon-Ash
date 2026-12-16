@@ -394,12 +394,13 @@ def foe(args):
     if _int(p.get("hp")) <= 0:
         print("The player is out of action, there is no fight.")
         return
-    if any(isinstance(r, dict) and r.get("down") and str(r.get("foe")).lower() == name.lower()
+    kin = lambda n: re.sub(r" \d+$", "", str(n)).lower() == name.lower()  # noqa: E731  ("Guard 2" is one of the guards)
+    if any(isinstance(r, dict) and r.get("down") and (kin(r.get("foe")) or str(r.get("foe")).lower() == name.lower())
            for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or []):
         print(f"FOE: {name} went down in this round.")
         return
     up = foes(state)
-    if count == 1 and any(x["name"].lower() == name.lower() for x in up):  # told once more, not a second one
+    if any(kin(x["name"]) or x["name"].lower() == name.lower() for x in up):  # told once more, not a second one
         print(f"FOE: {name} is in the fight already.")
         return
     fight = state["fight"] if up else {"round": 0, "foes": []}
@@ -795,8 +796,12 @@ def shop(args):
     state, _ = _need_char()
     name = args[0].strip()[:40]
     shops = state["shops"] = [s for s in state.get("shops") or [] if isinstance(s, dict)]
-    if any(s["name"].lower() == name.lower() for s in shops_here(state) + [x for x in shops if not x.get("place")]):
-        print(f"SHOP: {name} is open already.")
+    known = next((s for s in shops if s["name"].lower() == name.lower()), None)
+    if known:  # told once more, or met again somewhere else: the same goods
+        if not known.get("fixed"):
+            known.pop("place", None), known.pop("node", None)
+            save_state(state)
+        print(f"SHOP: {name} is known already and open.")
         return
     sells = world.kinds(" ".join(args[1:]))
     shops.append({"name": name, "kinds": sells, "stock": world.stock(sells), "tick": _int(state.get("world_tick"))})
