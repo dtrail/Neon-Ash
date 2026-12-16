@@ -26,6 +26,23 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 > **Status:** young and playable. Expect changes.
 
+<p align="center">
+<a href="screenshots/UI_main.jpeg"><img src="screenshots/UI_main.jpeg" width="24%" alt="The story with choices"></a>
+<a href="screenshots/UI_Character.jpeg"><img src="screenshots/UI_Character.jpeg" width="24%" alt="Character sheet"></a>
+<a href="screenshots/UI_Inventory.jpeg"><img src="screenshots/UI_Inventory.jpeg" width="24%" alt="Inventory"></a>
+<a href="screenshots/UI_Map.jpeg"><img src="screenshots/UI_Map.jpeg" width="24%" alt="Map"></a>
+</p>
+
+<details>
+<summary>More screenshots: quests and settings</summary>
+<p align="center">
+<a href="screenshots/UI_Quests.jpeg"><img src="screenshots/UI_Quests.jpeg" width="24%" alt="Quests and contacts"></a>
+<a href="screenshots/UI_Settings.jpeg"><img src="screenshots/UI_Settings.jpeg" width="24%" alt="Settings: AI models"></a>
+<a href="screenshots/UI_Settings2.jpeg"><img src="screenshots/UI_Settings2.jpeg" width="24%" alt="Settings: voices and pictures"></a>
+<a href="screenshots/UI_Settings3.jpeg"><img src="screenshots/UI_Settings3.jpeg" width="24%" alt="Settings: voices of the characters"></a>
+</p>
+</details>
+
 ---
 
 ## Install
