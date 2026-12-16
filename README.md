@@ -7,6 +7,19 @@ scene aloud with a voice for each character.
 **Made for smartphones first:** one column, big buttons, everything within reach of your thumb, and the voices keep going while
 you use another app. On a wide screen the quests and the character sheet open next to the story.
 
+***************************************************************************************
+***I was sick of all the expensive suscriptions and paywalls that such apps expect us to pay! I know that we can have the same kind of fun - FOR FREE!
+Including voices, images, visual-novel-style story telling, etc. All without paying a dime!***
+
+- It won't eat millions of tokens just for the setup!
+- It won't greet you with a craash because some too weak model produced malformed json files/structures!
+- It won't require you to connect your expensive paid API!
+- And it will NEVER charge you anything!
+- Keep attention to the model recommendations to make sure it stays free - with all the features we love for a good solo RPG! (MP in the works too, btw...)
+
+***That's why I've built this! I hope you'll enjoy it :-)***
+****************************************************************************************
+
 - Runs on Android, Windows, macOS, Linux and a Raspberry Pi. It needs **Python 3.9 or newer and nothing else**.
 - Works with any AI provider that has an OpenAI-compatible address, free ones included, or with a local model (Ollama).
 - English and German built in. The story itself can be told in any language.
