@@ -76,8 +76,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 
 /* the stage: the place fills the whole page, everything else lies on it like glass; one line at a time */
 #stage { --h: max(300px, min(56dvh, 600px)); height: var(--h); margin-bottom: 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
-#stage-place { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
-#stage-box { --said: rgba(38, 56, 96, .62); --mine: rgba(84, 30, 66, .62); min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .58); backdrop-filter: blur(3px); text-shadow: 0 1px 3px #000; border: 1px solid rgba(147, 165, 196, .35); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
+#stage-place { position: absolute; left: 0; top: 48px; z-index: -1; width: 100%; height: calc(100% - 56px); object-fit: contain; object-position: center top; }
+.bare #stage-place { object-position: center; }
+#stage-fill { position: absolute; inset: -30px; z-index: -2; background: center / cover; filter: blur(22px) brightness(.4); }  /* the same picture, where it does not reach */
+#stage-box { min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .5); text-shadow: 0 1px 3px #000, 0 0 2px #000; border: 1px solid rgba(147, 165, 196, .35); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
 #stage-box.me { border-top-color: var(--accent2); }
 #stage-line { flex: 1; display: flex; gap: 12px; align-items: flex-start; }
 #stage-box.me #stage-line { flex-direction: row-reverse; }
@@ -96,11 +98,14 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #view { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
 #view button { background: rgba(11, 15, 25, .78); }
 .staged #view { position: absolute; top: 0; right: 0; z-index: 1; border: 0; }
-.staged #choices .card, .staged #choices .caption, .staged #now, .staged #voice { background: rgba(11, 15, 25, .72); padding: 8px 12px; }
-.staged #choices button:not(.filled) { background: rgba(11, 15, 25, .78); }
-.staged #choices button:disabled { opacity: 1; color: var(--dim); }
+.placed #scroll { --said: rgba(38, 56, 96, .55); --mine: rgba(84, 30, 66, .55); }  /* placed = there is a picture of the place behind everything */
+.placed .scene { background: rgba(11, 15, 25, .5); padding: 10px 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.placed #view { border-color: transparent; }
+.placed #choices .card, .placed #choices .caption, .placed #now, .placed #voice { background: rgba(11, 15, 25, .72); padding: 8px 12px; }
+.placed #choices button:not(.filled) { background: rgba(11, 15, 25, .78); }
+.placed #choices button:disabled { opacity: 1; color: var(--dim); }
 .bare #stage { --h: 100%; }  /* only the picture, until the next tap */
-.bare #stage-box, .bare #choices, .bare #voice { display: none; }
+.bare #stage-box, .bare #chat, .bare #choices, .bare #voice { display: none; }
 #stage.ended { --h: max(260px, min(46dvh, 600px)); }  /* on a phone the choices must fit below it */
 .staged #chat, .staged #now-ui, .staged #now-action { display: none; }
 .staged #now { border: 0; margin: 0 0 12px; }
@@ -147,10 +152,16 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 .picks button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); min-height: 44px; overflow-wrap: anywhere; }
 .picks p { margin: 0; padding: 8px 12px; }
 .status-line { font-size: .82rem; color: var(--dim); overflow-wrap: anywhere; white-space: pre-line; }
+/* a picture, large: tap to open, tap to close */
+.say img, .mine img, #stage-face, #status img, .scene img.picture { cursor: zoom-in; }
+#zoom { max-width: none; max-height: none; width: 100%; height: 100%; padding: 12px; border: 0; background: rgba(4, 6, 12, .9); cursor: zoom-out; }
+#zoom[open] { display: flex; align-items: center; justify-content: center; }
+#zoom img { max-width: 100%; max-height: 100%; width: min(96vw, 720px); object-fit: contain; }
 </style>
 </head>
 <body>
 <header id="status" hidden></header>
+<dialog id="zoom" aria-label="{{w_zoom}}"><img alt=""></dialog>
 <nav id="tabs">
     <button class="active" data-tab="game">{{w_tab_game}}</button>
     <button data-tab="quests" class="ingame">{{w_tab_quests}}</button>
@@ -162,6 +173,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 </nav>
 <main>
     <section id="tab-game" class="page active">
+        <div id="stage-fill" hidden></div>
         <img id="stage-place" alt="" hidden>
         <div id="view" hidden><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
         <div id="scroll">
@@ -470,13 +482,14 @@ const stageEnd = () => !stage.live && stage.pos >= stage.lines.length - 1;
 function showStage() {
     const on = staged();
     document.body.classList.toggle('staged', on);
-    const place = on && page.stage && page.stage.background;
+    const place = !form && page.stage && page.stage.background;
     bare = bare && !!place;
-    document.body.classList.toggle('bare', bare);
+    document.body.classList.toggle('bare', bare); document.body.classList.toggle('placed', !!place);
     $('stage').hidden = !on; $('stage-on').checked = stageOn;
     $('view').hidden = !!form; $('stage-log').textContent = stageOn ? T.w_log : T.w_stage;
     $('text-off').hidden = !place; $('text-off').textContent = bare ? T.w_text_on : T.w_text_off;
-    $('stage-place').hidden = !place; if (place) $('stage-place').src = local(place);
+    $('stage-place').hidden = $('stage-fill').hidden = !place;
+    if (place && drawn.place !== place) { drawn.place = place; $('stage-place').src = local(place); $('stage-fill').style.backgroundImage = 'url("' + local(place) + '")'; }
     if (!on) return;
     const n = stage.lines[stage.pos] || {}, me = !!n.me, face = me ? page.face : n.face || (n.who && (page.people || []).filter(x => x.name === n.who).map(x => x.face)[0]);
     $('stage-cast').hidden = !face; if (face) $('stage-face').src = local(face);
@@ -499,6 +512,15 @@ function turnStage(step, byVoice) {
     showStage(); lock();
 }
 function hideText(on) { bare = on; showStage(); }
+// Any face or picture can be looked at in full size. A dialog: Esc and the back gesture close it too.
+const PICTURES = ['.say img', '.mine img', '#stage-face', '#status img', '.scene img.picture'].join(', ');
+document.addEventListener('click', e => {
+    if (!e.target.matches || !e.target.matches(PICTURES)) return;
+    e.stopPropagation();  // the stage must not go on
+    $('zoom').querySelector('img').src = e.target.src;
+    $('zoom').showModal();
+}, true);
+$('zoom').addEventListener('click', () => $('zoom').close());
 $('stage').addEventListener('click', () => bare ? hideText(false) : turnStage(1));
 $('text-off').addEventListener('click', () => hideText(!bare));
 $('stage').addEventListener('keydown', e => {

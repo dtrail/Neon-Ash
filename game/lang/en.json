@@ -347,5 +347,6 @@
   "w_remote": "radio",
   "w_say_to": "Say something to {name}",
   "w_text_off": "Hide text",
-  "w_text_on": "Show text"
+  "w_text_on": "Show text",
+  "w_zoom": "Large picture, tap to close"
 }

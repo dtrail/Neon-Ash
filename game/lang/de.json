@@ -347,5 +347,6 @@
   "w_remote": "Funk",
   "w_say_to": "Sag etwas zu {name}",
   "w_text_off": "Text aus",
-  "w_text_on": "Text ein"
+  "w_text_on": "Text ein",
+  "w_zoom": "Bild in groß, antippen schließt es"
 }

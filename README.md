@@ -132,7 +132,7 @@ real advantage here, because the model only has to write a short scene.
 ## How it plays
 
 - Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good, 🟡 open, 🔴 risky.
-- **The stage:** the newest scene plays like a visual novel: the place behind, who speaks in front, one line per tap. *Hide text* shows only the picture. With voices on, the
+- **The stage:** the newest scene plays like a visual novel: the place behind, who speaks in front, one line per tap. *Hide text* shows only the picture, a tap on a face shows it large. With voices on, the
   lines follow the recording. *Log* shows everything told so far (the same button leads back), and the settings can switch the stage off.
 - **Conversations:** the faces above the text field are the people you can talk to, in the room or over the radio. Tap one and type, or
   put your words in quotes. They answer at once, and you get three things to say next.
