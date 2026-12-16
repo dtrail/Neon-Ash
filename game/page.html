@@ -88,6 +88,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #stage-foot button { color: var(--text); }
 #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #stage-log { position: absolute; top: 8px; right: 8px; background: rgba(11, 15, 25, .85); }
+#stage.ended { height: min(46dvh, 640px); min-height: 260px; }  /* on a phone the choices must fit below it */
 .staged #chat, .staged #now-ui, .staged #now-action { display: none; }
 .staged #now { border: 0; margin: 0; padding: 0; }
 
@@ -466,6 +467,7 @@ function showStage() {
     $('stage-who').textContent = me ? page.name : n.who || '';
     const now = JSON.stringify(n);
     if (drawn.stage !== now) { drawn.stage = now; $('stage-text').replaceChildren(n.ui ? draw(n.ui) : document.createTextNode(n.text || '')); $('stage-text').scrollTop = 0; }
+    $('stage').classList.toggle('ended', stageEnd() && !running);
     $('stage-back').hidden = !stage.pos;
     $('stage-count').textContent = stage.live || !stage.lines.length ? '' : (stage.pos + 1) + '/' + stage.lines.length;
     $('stage-next').hidden = stage.pos >= stage.lines.length - 1;
