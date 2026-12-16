@@ -138,6 +138,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 table { border-collapse: collapse; width: 100%; margin-bottom: 8px; font-size: .9rem; }
 td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
 td:not(:first-child), th:not(:first-child) { text-align: right; }
+tr:not(:first-child) th { color: var(--accent); padding-top: 14px; }
+td button.small { min-height: 36px; white-space: nowrap; }
+nav button.news::after { content: " ●"; color: var(--accent2); }
 ul { margin: 0 0 8px; padding-left: 18px; }
 #tab-map img { width: 100%; height: auto; display: block; }
 .stats { display: grid; grid-template-columns: 1fr 2.2em; align-items: center; gap: 0 8px; }
@@ -398,13 +401,14 @@ const NODES = {
     },
     list: n => { const u = el('ul'); for (const x of n.items) { const li = el('li'); li.append(x.value !== undefined ? x.value : draw([x])); u.append(li); } return u; },
     table: n => {
-        const t = el('table'), line = (cells, kind) => { const r = el('tr'); cells.forEach(c => r.append(el(kind, '', c))); return r; };
-        t.append(line(n.headers, 'th'), ...n.rows.map(r => line(r, 'td')));
+        const t = el('table'), line = (cells, kind) => { const r = el('tr'); cells.forEach(c => { const x = el(kind, '', c.type ? '' : c); if (c.type) x.append(node(c)); r.append(x); }); return r; };
+        t.append(line(n.headers, 'th'), ...n.rows.map(r => r.head ? line(r.head, 'th') : line(r, 'td')));  // head = a heading between the rows
         return t;
     },
     button: n => {
         const b = el('button', n.variant || 'filled', n.label);
         b.disabled = b.off = n.enabled === false;
+        if (n.hint) { b.title = n.hint; b.setAttribute('aria-label', n.hint); }
         b.onclick = () => {
             if (n.tab) { switchTab(n.tab); return; }
             if (n.fill) { for (const [id, words] of Object.entries(n.fill)) document.querySelector('[data-field="' + id + '"]').value = words; return; }
@@ -574,6 +578,7 @@ async function refresh() {
         if (data.talk !== was_talk) { speakTo = data.talk; was_talk = data.talk; }
         if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
         $('c-pause').textContent = data.paused ? T.w_paused : '';
+        document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('news', data.news.includes(x.dataset.tab)));
         $('nav-shop').hidden = !data.tabs.shop.length;
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);

@@ -1,43 +1,18 @@
 {
-  "_doc": "Neon Ash Lite: 10 skills (0-4). Check = 2d6 + attribute + skill (+ gear bonus) vs DV.",
-  "Melee": {
-    "stat": "BODY",
-    "de": "Nahkampf"
-  },
-  "Athletics": {
-    "stat": "BODY",
-    "de": "Athletik"
-  },
-  "Shooting": {
-    "stat": "REF",
-    "de": "Schießen"
-  },
-  "Stealth": {
-    "stat": "REF",
-    "de": "Schleichen"
-  },
-  "Hacking": {
-    "stat": "TECH",
-    "de": "Hacken"
-  },
-  "Tech": {
-    "stat": "TECH",
-    "de": "Technik"
-  },
-  "Medicine": {
-    "stat": "MIND",
-    "de": "Medizin"
-  },
-  "Perception": {
-    "stat": "MIND",
-    "de": "Wahrnehmung"
-  },
-  "Persuasion": {
-    "stat": "PRES",
-    "de": "Überreden"
-  },
-  "Streetwise": {
-    "stat": "PRES",
-    "de": "Straßenwissen"
-  }
+ "_doc": "15 skills (0-4), three for each attribute. Check = 2d6 + attribute + skill (+ gear) vs DV. also = other words a game master may use. talents = one of the two at level 3 (engine.py).",
+ "Melee": {"stat": "BODY", "de": "Nahkampf", "also": "brawl brawling fighting sword blade klinge schwert", "talents": ["heavy", "riposte"]},
+ "Athletics": {"stat": "BODY", "de": "Athletik", "also": "climb climbing jump jumping run running swim klettern springen rennen laufen acrobatics akrobatik dodge ausweichen", "talents": ["sprinter", "dodge"]},
+ "Toughness": {"stat": "BODY", "de": "Zähigkeit", "also": "endurance stamina resistance constitution resist ausdauer widerstand durchhalten", "talents": ["sturdy", "laststand"]},
+ "Shooting": {"stat": "REF", "de": "Schießen", "also": "gun guns firearms ranged shoot aim archery fernkampf bogen zielen", "talents": ["doubleshot", "sniper"]},
+ "Stealth": {"stat": "REF", "de": "Schleichen", "also": "sneak sneaking hide hiding verstecken heimlichkeit tarnung", "talents": ["ambush", "shadow"]},
+ "Driving": {"stat": "REF", "de": "Fahren", "also": "drive pilot piloting riding ride sailing steuern reiten segeln fliegen", "talents": ["getaway", "courier"]},
+ "Hacking": {"stat": "TECH", "de": "Hacken", "also": "hack netrunning computer computers decryption cyberdeck", "talents": ["jam", "datathief"]},
+ "Tech": {"stat": "TECH", "de": "Technik", "also": "repair engineering mechanics craft crafting reparieren mechanik basteln handwerk", "talents": ["gunsmith", "plating"]},
+ "Security": {"stat": "TECH", "de": "Sicherheit", "also": "lockpicking lockpick locks lock traps trap alarm alarms schlösser schloss schlossknacken fallen alarmanlage", "talents": ["locksmith", "trapper"]},
+ "Medicine": {"stat": "MIND", "de": "Medizin", "also": "medical heal healing healer firstaid heilkunde heilen ersthilfe", "talents": ["medic", "patchup"]},
+ "Perception": {"stat": "MIND", "de": "Wahrnehmung", "also": "notice search spot awareness observation insight suchen bemerken aufmerksamkeit beobachten", "talents": ["weakspot", "sixthsense"]},
+ "Knowledge": {"stat": "MIND", "de": "Wissen", "also": "lore history investigation investigate research education analysis analyze science recherche geschichte nachforschen ermitteln analyse", "talents": ["quicklearner", "knowfoe"]},
+ "Persuasion": {"stat": "PRES", "de": "Überreden", "also": "persuade charm negotiate negotiation diplomacy deception lie bluff convince überzeugen verhandeln lügen charme täuschen", "talents": ["silvertongue", "trader"]},
+ "Intimidation": {"stat": "PRES", "de": "Einschüchtern", "also": "intimidate threaten threat drohen bedrohen einschüchterung", "talents": ["terror", "surrender"]},
+ "Streetwise": {"stat": "PRES", "de": "Straßenwissen", "also": "street contacts rumors rumours gossip gerüchte kontakte", "talents": ["friends", "scavenger"]}
 }

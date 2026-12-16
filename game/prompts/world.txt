@@ -9,9 +9,9 @@ Answer ONLY with one JSON object, no comment, no Markdown:
  "setting": "<5-7 sentences for the game master: time, place, who has power, what is everyday life, what is rare or forbidden, mood>",
  "currency": "<short name of the money>",
  "time": "<start as 'YYYY-MM-DD HH:MM' if the world has our calendar, else like 'Day 1, 08:00' in {language}>",
- "skills": {"Melee": "<name here>", "Athletics": "", "Shooting": "", "Stealth": "", "Hacking": "", "Tech": "", "Medicine": "", "Perception": "", "Persuasion": "", "Streetwise": ""},
+ "skills": {"Melee": "<name here>", "Athletics": "", "Toughness": "", "Shooting": "", "Stealth": "", "Driving": "", "Hacking": "", "Tech": "", "Security": "", "Medicine": "", "Perception": "", "Knowledge": "", "Persuasion": "", "Intimidation": "", "Streetwise": ""},
  "implants": "<what improves a body for good here: cyberware, runes, blessings, tattoos …>",
- "roles": [{"name": "", "about": "<one short line>", "skills": ["<4 of the ten English skill names, the best two first>"], "trait": "<one inborn or worn speciality>",
+ "roles": [{"name": "", "about": "<one short line>", "skills": ["<4 of these English skill names, the best two first>"], "trait": "<one inborn or worn speciality>",
             "gear": [{"kind": "gun|blade|armor|medicine|tool|vehicle", "name": "", "skill": "<only for a tool: one English skill name>"}]}],
  "places": [{"name": "", "type": "home|bar|shop|weapons|clinic|market|transit|power|gang|temple|nature|ruin|danger|place", "danger": 1, "near": ["<names of 1-3 other places>"]}],
  "factions": ["<3-5 powers>"],
@@ -20,5 +20,5 @@ Answer ONLY with one JSON object, no comment, no Markdown:
 }
 
 6 roles with 3 gear entries each. 10 places, the first one is the player's shelter, at least two sell something, danger 1 (safe) to 5. 7 foes of all levels.
-"skills": what each skill is called in this world, so that it makes sense there. Hacking = getting past the cleverest protection of this world (codes, locks, wards), Shooting = everything that hits from afar, Tech = building and repairing, Streetwise = knowing people and rumours.
+"skills": what each skill is called in this world, so that it makes sense there, one or two words, all different. Hacking = mastering the most mysterious power of this world (machines, networks, magic), Security = locks, alarms and traps, Shooting = everything that hits from afar, Driving = steering what people travel with (cars, horses, ships), Toughness = enduring pain, poison and cold, Tech = building and repairing, Knowledge = history, science and reading clues, Streetwise = knowing people and rumours. Roles differ in their skills.
 Own names, nothing from known books, films or games.

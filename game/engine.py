@@ -20,7 +20,7 @@
     item use|remove "<name>" [qty] | equip "<name>"
     quest add "<title>" ["notes"] | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
-    xp <n> | upgrade "<skill>" | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
+    xp <n> | upgrade "<skill>" | talent <id> | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
     pause | unpause | toggle | roll <dice> | newgame
     language <name> | create           read the player's text from stdin (create: the form as JSON)
 
@@ -53,6 +53,10 @@ STATS = ["BODY", "REF", "TECH", "MIND", "PRES"]
 STAT_MIN, STAT_MAX, STAT_POINTS = -1, 3, 4
 STAT_START = dict(zip(STATS, (1, 1, 1, 1, 0)))  # form defaults, sum = STAT_POINTS
 SKILL_MAX = 4
+FREE_POINTS, FREE_MAX = 3, 2  # a new character has these on top of the role, for skills up to this level
+TALENT_LEVEL = 3  # from here on a skill has one of its two talents
+REROLL = {"Security": "locksmith", "Persuasion": "silvertongue"}  # once a day a failure is rolled again
+A_DAY = 48  # ticks
 LUCK_MAX = 3
 BONUS_MAX = 4  # what tools and implants together can add
 IMPLANTS_MAX = 3
@@ -195,13 +199,73 @@ def resolve(name, table=None):
         for s in STATS:
             if key == i18n.t("stat_" + s, code).lower():
                 return "stat", s
-    return None, None
+    return next((("skill", sid) for sid, info in table.items() if key in str(info.get("also", "")).split()), (None, None))
 
 
 def skill_label(sid, lang=None):
     own = (world.current().get("skills") or {}).get(sid)
     label = own or i18n.t("skill_" + sid, lang or i18n.current() or "en")
     return sid if label == "skill_" + sid else label
+
+
+def has(p, talent):
+    return talent in p["talents"] if isinstance(p.get("talents"), list) else False
+
+
+def ready(p, talent):
+    """A talent that works once a day and has not been used yet."""
+    return has(p, talent) and talent not in (p.get("used") or {})
+
+
+def spend(state, talent, per="fight"):
+    """Use a talent that works once per fight or once a day -> does it work now? The caller saves."""
+    p, fight = state["player"], state.get("fight")
+    if per == "day":
+        if not ready(p, talent):
+            return False
+        p["used"] = (p.get("used") or {}) | {talent: _int(state.get("world_tick"))}
+        return True
+    if not has(p, talent) or not isinstance(fight, dict) or talent in (fight.get("used") or []):
+        return False
+    fight["used"] = [*(fight.get("used") or []), talent]
+    return True
+
+
+def open_talents(p):
+    """Skills that have reached the level for a talent, and none is chosen yet -> [(skill, [two ids])]."""
+    return [(sid, info["talents"]) for sid, info in load_skills().items()
+            if _int((p.get("skills") or {}).get(sid)) >= TALENT_LEVEL and not any(has(p, x) for x in info["talents"])]
+
+
+def talent(tid):
+    state, p = _need_char()
+    sid = next((sid for sid, pair in open_talents(p) if tid in pair), None)
+    if not sid:
+        print(f"NOT DONE: no choice of '{tid}' now. A talent comes with level {TALENT_LEVEL} of its skill, one for each skill.")
+        return
+    p["talents"] = [*(p["talents"] if isinstance(p.get("talents"), list) else []), tid]
+    if tid == "sturdy":
+        p |= {"max_hp": _int(p.get("max_hp")) + 4, "hp": _int(p.get("hp")) + 4}
+    save_state(state)
+    print(f"TALENT: {i18n.t('talent_' + tid)} ({sid})")
+
+
+def points_left(p):
+    """Free points for skills. A character from before there were any gets them as well."""
+    return max(0, _int(p.get("points", FREE_POINTS)))
+
+
+def upgrade_cost(p, sid):
+    """What the next level costs -> (XP, is it paid with a free point instead?), None at the top."""
+    cur = _int((p.get("skills") or {}).get(sid))
+    if cur >= SKILL_MAX:
+        return None
+    return (0, True) if points_left(p) and cur < FREE_MAX else (max(1, cur + 1 - has(p, "quicklearner")), False)
+
+
+def armor_value(p):
+    worn = _int(p.get("armor"))
+    return worn + 1 if worn and has(p, "plating") else worn
 
 
 def gear_bonus(p, sid):
@@ -242,12 +306,14 @@ def lucky(p):
 
 
 def chance(p, name, dv, mod=0):
-    """How likely a check succeeds -> (skill or attribute, 0-1). "attack" = with the weapon at hand."""
+    """How likely a check succeeds -> (skill or attribute, 0-1). "attack" = with the weapon at hand. A talent that rolls a
+    failure again counts."""
     kind, sid = resolve(weapon_at_hand(p)[1] if name == "attack" else name)
     _, attr, lvl, gear, _, hurt = boni(p, kind, sid)
     need, six = dv - attr - lvl - gear - hurt - mod, range(1, 7)
     rolls = [sorted(d)[-2:] for d in itertools.product(six, repeat=3 if lucky(p) else 2)]
-    return sid, sum(a == b == 6 or a + b > 2 and a + b >= need for a, b in rolls) / len(rolls)
+    good = sum(a == b == 6 or a + b > 2 and a + b >= need for a, b in rolls) / len(rolls)
+    return sid, 1 - (1 - good) ** 2 if kind == "skill" and ready(p, REROLL.get(sid)) else good
 
 
 def option_check(text):
@@ -276,12 +342,21 @@ def check(name, dv=None, mod=0, quiet=False):
         print(f"ALREADY ROLLED for this action, this result counts: {turn.get('result')}")
         return None
     stat, attr, lvl, gear, tools, hurt = boni(p, kind, sid)
-    dice = [random.randint(1, 6) for _ in range(3 if lucky(p) and not quiet else 2)]
-    d1, d2 = sorted(dice)[-2:] if len(dice) == 3 else dice
-    if len(dice) == 3:
+    count = 3 if lucky(p) and not quiet else 2
+    plus = attr + lvl + gear + hurt + mod
+
+    def throw():
+        dice = [random.randint(1, 6) for _ in range(count)]
+        return dice, *(sorted(dice)[-2:] if count == 3 else dice)
+    dice, d1, d2 = throw()
+    again = dv is not None and kind == "skill" and d1 + d2 < 12 and (d1 + d2 == 2 or d1 + d2 + plus < dv) and spend(state, REROLL.get(sid), "day")
+    if again:
+        dice, d1, d2 = throw()
+    if count == 3:
         p["luck"] |= {"cur": _int(p["luck"]["cur"]) - 1, "on": False}
+    if count == 3 or again:
         save_state(state)
-    total = d1 + d2 + attr + lvl + gear + hurt + mod
+    total = d1 + d2 + plus
     parts = [f"{stat} {attr:+d}"] + ([f"skill {lvl}"] if kind == "skill" else []) \
         + ([f"gear +{gear} ({', '.join(tools)})"] if gear else []) + (["badly hurt -1"] if hurt else []) \
         + ([f"mod {mod:+d}"] if mod else [])
@@ -300,6 +375,13 @@ def check(name, dv=None, mod=0, quiet=False):
     if not quiet:
         remember_roll({"on": sid, "dice": [d1, d2], "stat": stat, "attr": attr, "level": lvl, "gear": [gear, ", ".join(map(str, tools))],
                        "hurt": hurt, "mod": mod, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
+        if again:
+            remember_roll({"talent": REROLL[sid]})
+        if ok and sid == "Hacking" and has(p, "datathief"):
+            n = 10 * random.randint(1, 6)
+            p["credits"] = _int(p.get("credits")) + n
+            save_state(state)
+            remember_roll({"talent": "datathief", "money": n})
         print(f"{head} → {verdict}\nThe screen shows the player this roll by itself: tell only what happens, no numbers in the scene.")
     return ok, total, crit
 
@@ -356,6 +438,19 @@ def find_foe(state, name):
     return hits[0] if hits else None if key else min(up, key=lambda x: x["hp"] / x["max_hp"], default=None)
 
 
+def attack_mod(state, p, x):
+    """What helps against this opponent: the aim taken in cover, and knowing their kind."""
+    return (AIM if state["fight"].get("aim") else 0) + (2 if has(p, "knowfoe") and x["level"] in ("tough", "boss") else 0)
+
+
+def way_out(p):
+    """How the player runs -> (skill, bonus): on foot, or with the vehicle if that is the better way."""
+    way = "Athletics"
+    if has(p, "getaway") and p.get("vehicles"):
+        way = max(("Athletics", "Driving"), key=lambda sid: sum(boni(p, "skill", sid)[1:4]))
+    return way, 3 if has(p, "sprinter") else 0
+
+
 def flee_dv(state):
     return 9 + max((list(FOES).index(x["level"]) for x in foes(state)), default=0)
 
@@ -404,16 +499,24 @@ def foe(args):
     if any(kin(x["name"]) or x["name"].lower() == name.lower() for x in up):  # told once more, not a second one
         print(f"FOE: {name} is in the fight already.")
         return
-    fight = state["fight"] if up else {"round": 0, "foes": []}
+    fight, ran = state["fight"] if up else {"round": 0, "foes": []}, []
     for n in range(1, count + 1):
         if len(up) >= FOES_MAX:
             break
         x = {"name": f"{name} {n}" if count > 1 else name, "level": level, "hp": FOES[level]["hp"], "max_hp": FOES[level]["hp"]}
+        if level == "weak" and has(p, "terror") and random.random() < 0.5:
+            ran.append(x["name"])
+            continue
         fight["foes"].append(x)
         up.append(x)
-    state["fight"] = fight
+    if up:
+        state["fight"] = fight
+    if ran:
+        note(state, f"frightened off: {', '.join(ran)}, gone without a fight")
     save_state(state)
-    print(f"FIGHT: {', '.join(x['name'] for x in up)}")
+    for who in ran:
+        remember_roll({"talent": "terror", "gone": who})
+    print(f"FIGHT: {', '.join(x['name'] for x in up) or 'nobody dares'}")
 
 
 def settle_fight(state, told=True):
@@ -424,13 +527,18 @@ def settle_fight(state, told=True):
         return ""
     levels = [x.get("level") for x in fight["foes"]]
     loot = sum(roll(FOES.get(x, FOES["normal"])["loot"][0])[0] * FOES.get(x, FOES["normal"])["loot"][1] for x in levels)
-    points = 1 if "tough" in levels or "boss" in levels or len(levels) > 2 else 0
+    points = 2 if "boss" in levels else 1 if set(levels) - {"weak"} or len(levels) > 2 else 0
     p = state["player"]
-    p["credits"], p["xp"] = _int(p.get("credits")) + loot, _int(p.get("xp")) + points
+    if has(p, "scavenger"):
+        loot = loot * 3 // 2
+    patched = min(_int(p.get("max_hp")) - _int(p.get("hp")), roll("1d6")[0]) if has(p, "patchup") and _int(p.get("hp")) > 0 else 0
+    p["credits"], p["xp"], p["hp"] = _int(p.get("credits")) + loot, _int(p.get("xp")) + points, _int(p.get("hp")) + patched
     state["fight"] = None
     save_state(state)
     if told:
         remember_roll({"won": loot, "xp": points})
+        if patched > 0:
+            remember_roll({"talent": "patchup", "hp": patched})
     return f"FIGHT WON. Found things worth {world.money(loot)}" + (f", {points} XP" if points else "") + " (booked already)."
 
 
@@ -440,15 +548,31 @@ def attack(weapon=None, dv=13, target=None):
     if weapon and not w:
         print(f"No weapon '{weapon}' in the inventory.")
         return
-    name = (w or {}).get("name", "bare hands")
+    name, skill = (w or {}).get("name", "bare hands"), (w or {}).get("skill") or "Melee"
     x = find_foe(state, target) or find_foe(state, None)
-    res = check((w or {}).get("skill") or "Melee", foe_stats(x)["dv"] if x else dv, AIM if x and state["fight"].get("aim") else 0)
+    aimed = bool(x and state["fight"].get("aim"))
+    res = check(skill, foe_stats(x)["dv"] if x else dv, attack_mod(state, p, x) if x else 0)
     if not res:
         return
+    if not x:
+        strike(w, name, skill, None, res, aimed)
+        return
+    strike(w, name, skill, x["name"], res, aimed)
+    state = load_state()
+    if foes(state) and skill == "Shooting" and spend(state, "doubleshot"):
+        save_state(state)
+        x = find_foe(state, x["name"]) or find_foe(state, None)
+        res = check(skill, foe_stats(x)["dv"], attack_mod(state, state["player"], x))
+        remember_roll({"talent": "doubleshot"})
+        if res:
+            strike(w, name, skill, x["name"], res, False)
+
+
+def strike(w, name, skill, target, res, aimed):
+    """What comes of an attack once the dice have fallen."""
     state, p = _need_char()  # luck may have been spent
-    ok, _, crit = res
+    (ok, _, crit), x = res, find_foe(state, target) if target else None
     if x:
-        x = find_foe(state, x["name"])
         state["fight"]["aim"] = False
     if not ok:
         print(f"MISS with {name}" + (f": {x['name']} is not hit." if x else "."))
@@ -456,16 +580,32 @@ def attack(weapon=None, dv=13, target=None):
             save_state(state)
         return
     total, txt = roll((w or {}).get("damage") or "1d3")
-    if crit == "crit":
+    plus, used = (2 if skill == "Melee" and has(p, "heavy") else 0) + (1 if w and has(p, "gunsmith") else 0), []
+    if plus:
+        txt, total = f"{txt} + {plus} = {total + plus}", total + plus
+    extra = ["critical"] * ((2 if has(p, "weakspot") else 1) if crit == "crit" else 0)
+    if aimed and skill == "Shooting" and has(p, "sniper"):
+        used.append("sniper")
+    if x and not _int(state["fight"].get("round")) and spend(state, "ambush"):
+        used.append("ambush")
+    for why in extra + used:
         bonus, btxt = roll("1d6")
-        txt, total = f"{txt} + critical {btxt} = {total + bonus}", total + bonus
+        txt, total = f"{txt} + {why} {btxt} = {total + bonus}", total + bonus
     if not x:
         remember_roll({"hit": (w or {}).get("name") or "", "damage": total})
         print(f"HIT with {name}: damage {txt}. Describe the effect. If the opponent still stands, add DO: foe \"<name>\" <weak, normal, tough or boss>.")
         return
-    total = max(1, total - foe_stats(x)["armor"])
+    total = max(1, total - (0 if has(p, "weakspot") else foe_stats(x)["armor"]))
     x["hp"] = max(0, x["hp"] - total)
     remember_roll({"hit": (w or {}).get("name") or "", "damage": total, "foe": x["name"], "down": not x["hp"]})
+    for tid in used:
+        remember_roll({"talent": tid})
+    if 0 < x["hp"] <= x["max_hp"] / 3 and x["level"] != "boss" and has(p, "surrender"):
+        x["hp"] = 0
+        remember_roll({"talent": "surrender", "yields": x["name"], "foe": x["name"], "down": True})
+        print(f"HIT with {name}: {x['name']} takes {total} and GIVES UP, out of the fight, alive.")
+        print(settle_fight(state))
+        return
     print(f"HIT with {name}: {x['name']} takes {total}" + (" and is DOWN, out of the fight." if not x["hp"] else
           f", still standing ({'badly hurt' if x['hp'] <= x['max_hp'] / 3 else 'hurt'})."))
     print(settle_fight(state))
@@ -477,17 +617,40 @@ def foes_act(cover=False):
     up = foes(state)
     if not up or _int(p.get("hp")) <= 0:
         return
-    defence = 10 + _int((p.get("stats") or {}).get("REF")) + (COVER if cover else 0)
+    first, strikers, told = not _int(state["fight"].get("round")), min(ATTACKERS_MAX, len(up)), []
+    defence = 10 + _int((p.get("stats") or {}).get("REF")) + ((COVER + (2 if has(p, "shadow") else 0)) if cover else 0) \
+        + (1 if has(p, "dodge") else 0) + (2 if first and has(p, "sixthsense") else 0)
+
+    def wound(tid, x, spec):
+        n = roll(spec)[0]
+        x["hp"] = max(0, x["hp"] - n)
+        told.append({"talent": tid, "hurt": n, "foe": x["name"], "down": not x["hp"]})
+        print(f"{i18n.t('talent_' + tid)}: {x['name']} takes {n}" + (" and is DOWN." if not x["hp"] else "."))
+    if cover and spend(state, "trapper"):
+        wound("trapper", random.choice(up), "1d6")
+        up = foes(state)
+        strikers = min(strikers, len(up))
+    if first and strikers and spend(state, "jam"):
+        strikers -= 1
+        told.append({"talent": "jam"})
     blows, lost = [], 0
-    for x in random.sample(up, min(ATTACKERS_MAX, len(up))):
+    for x in random.sample(up, strikers):
         f, dice = foe_stats(x), random.randint(1, 6) + random.randint(1, 6)
-        taken = max(1, roll(f["damage"])[0] - _int(p.get("armor"))) if dice == 12 or dice > 2 and dice + f["hit"] >= defence else 0
+        taken = max(1, roll(f["damage"])[0] - armor_value(p)) if dice == 12 or dice > 2 and dice + f["hit"] >= defence else 0
         blows.append([x["name"], taken])
         lost += taken
+    if has(p, "riposte") and weapon_at_hand(p)[1] == "Melee":
+        missed = next((n for n, taken in blows if not taken), None)
+        if missed:
+            wound("riposte", next(x for x in up if x["name"] == missed), "1d3")
     state["fight"]["round"] = _int(state["fight"].get("round")) + 1
     save_state(state)
-    remember_roll({"foes": blows})
-    print("THEY STRIKE BACK (booked already, no damage in DO): " + ", ".join(f"{n} {'hits for ' + str(d) if d else 'misses'}" for n, d in blows) + ".")
+    if blows:
+        remember_roll({"foes": blows})
+    for entry in told:
+        remember_roll(entry)
+    print("THEY STRIKE BACK (booked already, no damage in DO): " + ", ".join(f"{n} {'hits for ' + str(d) if d else 'misses'}" for n, d in blows) + "."
+          if blows else "NOBODY STRIKES BACK in this round.")
     if lost:
         damage(str(lost), True)
         if _int(load_state()["player"]["hp"]) <= 0:
@@ -495,6 +658,9 @@ def foes_act(cover=False):
             state["fight"] = None
             save_state(state)
             print("FIGHT LOST: the player goes down. Tell how, and stop there.")
+    state = load_state()
+    if state.get("fight") and not foes(state):
+        print(settle_fight(state))
 
 
 def fight_move(move, target):
@@ -511,7 +677,8 @@ def fight_move(move, target):
         foes_act(cover=True)
         return True
     elif move == "flee":
-        res = check("Athletics", flee_dv(state))
+        way, plus = way_out(state["player"])
+        res = check(way, flee_dv(state), plus)
         if res and res[0]:
             state = load_state()
             state["fight"] = None
@@ -536,9 +703,10 @@ def come_round(state):
 def damage(spec, ap=False):
     state, p = _need_char()
     raw, txt = roll(spec)
-    armor = 0 if ap else _int(p.get("armor"))
+    armor = 0 if ap else armor_value(p)
     taken = max(0, raw - armor) if raw <= 0 else max(1, raw - armor)  # every hit hurts a little
-    p["hp"] = max(0, _int(p.get("hp")) - taken)
+    stays = 0 < _int(p.get("hp")) <= taken and spend(state, "laststand", "day")
+    p["hp"] = 1 if stays else max(0, _int(p.get("hp")) - taken)
     conds = p.setdefault("conditions", [])
     down = i18n.t("cond_down")
     msg = f"DAMAGE {txt}" + (f" − armor {armor} = {taken}" if armor else "") + f" → HP {p['hp']}/{p.get('max_hp')}"
@@ -550,12 +718,15 @@ def damage(spec, ap=False):
     elif _hurt(p):
         msg += ". Badly hurt: -1 on all checks."
     save_state(state)
+    if stays:
+        remember_roll({"talent": "laststand"})
+        msg += " Should have gone down, but stays on their feet."
     print(msg)
 
 
-def heal(spec, times=1):
+def heal(spec, times=1, extra=None):
     state, p = _need_char()
-    rolls = [roll(spec) for _ in range(times)]
+    rolls = [roll(x) for _ in range(times) for x in (spec, extra) if x]
     amount, txt = sum(r[0] for r in rolls), " + ".join(r[1] for r in rolls)
     before = _int(p.get("hp"))
     p["hp"] = min(_int(p.get("max_hp")), before + max(0, amount))
@@ -584,7 +755,7 @@ def rest():
     if foes(state):
         print("NOT DONE: no rest in the middle of a fight.")
         return
-    p["luck"] = {"cur": LUCK_MAX, "max": LUCK_MAX}
+    p["luck"], p["used"] = {"cur": LUCK_MAX, "max": LUCK_MAX}, {}
     p["hp"] = min(_int(p.get("max_hp")), max(0, _int(p.get("hp"))) + (_int(p.get("max_hp")) + 1) // 2)
     p["conditions"] = [c for c in p.get("conditions") or [] if c != i18n.t("cond_down")]
     advance(state, 16)
@@ -710,7 +881,7 @@ def item(args):
         save_state(state)
         print(f"USED {it['name']}" + (f" x{qty}" if qty > 1 else "") + f" ({it['qty']} left)")
         if it.get("heal"):
-            heal(it["heal"], qty)
+            heal(it["heal"], qty, "1d6" if has(p, "medic") else None)
         return
     if op == "remove":
         if have > qty:
@@ -822,10 +993,11 @@ def buy(name, where=None):
     if not row:
         print(f"NOT DONE: nobody sells '{name}' here.")
         return
-    if _int(p.get("credits")) < row["price"]:
-        print(f"NOT ENOUGH MONEY: {name} costs {world.money(row['price'])}.")
+    price = buy_price(p, row)
+    if _int(p.get("credits")) < price:
+        print(f"NOT ENOUGH MONEY: {name} costs {world.money(price)}.")
         return
-    p["credits"] -= row["price"]
+    p["credits"] -= price
     row["qty"] -= 1
     if row["qty"] <= 0:
         s["stock"].remove(row)
@@ -835,31 +1007,36 @@ def buy(name, where=None):
         same["qty"] = _int(same.get("qty"), 1) + 1
     else:
         inv.append(dict(row["item"]))
-    note(state, f"bought {row['item']['name']} from {s['name']} for {world.money(row['price'])}")
+    note(state, f"bought {row['item']['name']} from {s['name']} for {world.money(price)}")
     save_state(state)
-    print(f"BOUGHT {row['item']['name']} for {row['price']}, {world.money(p['credits'])} left")
+    print(f"BOUGHT {row['item']['name']} for {price}, {world.money(p['credits'])} left")
 
 
-def sell_price(it):
+def buy_price(p, row):
+    return max(5, int(row["price"] * 0.9 / 5) * 5) if has(p, "friends") else row["price"]
+
+
+def sell_price(it, p=None):
     """Traders live on the difference."""
-    n = world.worth(it) * 2 // 5
+    n = world.worth(it) * (3 if has(p or {}, "trader") else 2) // 5
     return max(1, n - n % 5) if n else 0
 
 
 def sell(name, where=None):
     state, p = _need_char()
     s, it = find_shop(state, where), next((x for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") == name), None)
-    if not s or not it or not sell_price(it) or name in (p.get("equipped") or {}).values():
+    if not s or not it or not sell_price(it, p) or name in (p.get("equipped") or {}).values():
         print(f"NOT DONE: '{name}' can't be sold here.")
         return
-    p["credits"] = _int(p.get("credits")) + sell_price(it)
+    price = sell_price(it, p)
+    p["credits"] = _int(p.get("credits")) + price
     if _int(it.get("qty"), 1) > 1:
         it["qty"] -= 1
     else:
         p["inventory"].remove(it)
-    note(state, f"sold {name} to {s['name']} for {world.money(sell_price(it))}")
+    note(state, f"sold {name} to {s['name']} for {world.money(price)}")
     save_state(state)
-    print(f"SOLD {name} for {sell_price(it)}, {world.money(p['credits'])} now")
+    print(f"SOLD {name} for {price}, {world.money(p['credits'])} now")
 
 
 def haggle(where=None):
@@ -872,12 +1049,17 @@ def haggle(where=None):
     ok = check("Persuasion", 13, quiet=True)
     if not ok:
         return
+    state = load_state()  # a talent may have been used
+    s = find_shop(state, s["name"])
     s["haggled"] = "yes" if ok[0] else "no"
     for r in s.get("stock") or []:
         r["price"] = max(5, round(r["price"] * (0.85 if ok[0] else 1.1) / 5) * 5)
     note(state, f"haggled with {s['name']}: " + ("got a better price" if ok[0] else "the trader is annoyed, prices went up"))
     save_state(state)
     print(f"HAGGLED: {s['haggled']}")
+
+
+JOB_XP, JOB_TIP = 2, 60
 
 
 def quest(args):
@@ -903,13 +1085,17 @@ def quest(args):
         print(f"No quest '{title}'. Active: " + ", ".join(q.get("title", "?") for q in qs if isinstance(q, dict)))
         return
     elif op in ("done", "fail"):
-        news = found.get("status") == "active"
+        news, p = found.get("status") == "active", state.get("player") or {}
         found["status"] = "done" if op == "done" else "failed"
         lk = (state.get("player") or {}).get("luck")
         if op == "done" and news and isinstance(lk, dict):  # a finished job is good for the spirit
             lk["cur"] = min(_int(lk.get("max"), LUCK_MAX), _int(lk.get("cur")) + 1)
         msg = f"QUEST {found['status'].upper()}: {found['title']}" + (
-            ". Reward XP: xp 1 (2 for a big one)." if op == "done" else "")
+            f". The player learned from it: {JOB_XP} XP (booked already)." if op == "done" and news else "")
+        if op == "done" and news:
+            p["xp"] = _int(p.get("xp")) + JOB_XP
+            if has(p, "courier"):
+                p["credits"] = _int(p.get("credits")) + JOB_TIP
     elif op == "note":
         found["notes"] = notes
         msg = f"QUEST NOTE: {found['title']}"
@@ -962,18 +1148,18 @@ def upgrade(name):
     if kind != "skill":
         print(f"Unknown skill '{name}'. Skills: {', '.join(load_skills())}.")
         return
-    cur = _int((p.get("skills") or {}).get(sid))
-    if cur >= SKILL_MAX:
+    cur, price = _int((p.get("skills") or {}).get(sid)), upgrade_cost(p, sid)
+    if not price:
         print(f"{sid} is already at the maximum ({SKILL_MAX}).")
         return
-    cost = cur + 1
+    cost, free = price
     if _int(p.get("xp")) < cost:
         print(f"Not enough XP: {sid} {cur} → {cur + 1} costs {cost} XP, has {_int(p.get('xp'))}.")
         return
     p.setdefault("skills", {})[sid] = cur + 1
-    p["xp"] = _int(p.get("xp")) - cost
+    p["xp"], p["points"] = _int(p.get("xp")) - cost, points_left(p) - free
     save_state(state)
-    print(f"UPGRADE {sid} {cur} → {cur + 1} (-{cost} XP, {p['xp']} left)")
+    print(f"UPGRADE {sid} {cur} → {cur + 1} (" + (f"free, {p['points']} points left)" if free else f"-{cost} XP, {p['xp']} left)"))
 
 
 def status(most=None):
@@ -1001,12 +1187,14 @@ def status(most=None):
                      if isinstance(q, dict) and q.get("status") == "active"), "; ")
     contacts = newest((f"{k}: {v}" for k, v in (state.get("contacts") or {}).items()), "; ")
     print(f"{p.get('name')} ({p.get('role')}) at {where}, {state.get('world_time') or 'tick ' + str(state.get('world_tick', 0))}. "
-          f"HP {p.get('hp')}/{p.get('max_hp')}, armor {p.get('armor', 0)}, {world.money(p.get('credits', 0))}, "
+          f"HP {p.get('hp')}/{p.get('max_hp')}, armor {armor_value(p)}, {world.money(p.get('credits', 0))}, "
           f"luck {(p.get('luck') or {}).get('cur', 0)}, XP {p.get('xp', 0)}"
           + (f", conditions: {short(', '.join(map(str, p['conditions'])))}" if p.get("conditions") else "") + "."
           + (f" Looks: {short(str(p['look']), 120)}." if p.get("look") else ""))
     if p.get("cyberware"):
         inv += "; built in: " + newest((str(c.get("name") if isinstance(c, dict) else c) for c in p["cyberware"]), ", ")
+    if p.get("talents"):
+        inv += "; known for: " + ", ".join(i18n.t(f"talent_{x}") for x in p["talents"])
     hand = weapon_at_hand(p)[0]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}. Active quests: {quests}. Contacts: {contacts}.")
     if isinstance(state.get("present"), list) and not foes(state):
@@ -1041,12 +1229,17 @@ def add_event(text):
     print(f"EVENT WAITING: {text.strip()}")
 
 
+MEANING = {"Toughness": " (pain, poison, cold)", "Security": " (locks, alarms, traps)", "Knowledge": " (history, clues, science)",
+           "Tech": " (build, repair)"}  # the others speak for themselves
+
+
 def scene_format():
     """How a scene is written -> (the lines, what they mean): the game master's whole answer."""
     state = load_state() or {}
     known, unknown = places(state)
     own = world.current().get("skills") or {}
-    names = [own.get(sid, sid) for sid in load_skills()]
+    names = [own.get(sid) or sid + MEANING.get(sid, "") for sid in load_skills()]
+    talk = own.get("Persuasion", "Persuasion")
     fight = ("A fight is going on: the screen has buttons for attack, cover and flight, your ACTIONS are other ideas. Wounds of this round are "
              "booked. DO: foe gone \"<name>\" when one gives up or runs." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
@@ -1066,7 +1259,7 @@ HERE: <who is with the player now>
 ACTIONS: "<what the player could say next>" | "<something bolder>" [<skill> <DV>] | "<a question>"
 DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
-ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{names[8]} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
+ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 {here}
 DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
@@ -1078,7 +1271,7 @@ DO: <what this scene changes>
 LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking 13]: the player sees the chance on the button, the script rolls when it is pressed. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
-DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | xp 1 | rest (a whole night in safety)
+DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
 {fight}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.{looks}"""
@@ -1329,7 +1522,10 @@ TICK_MINUTES = 30
 
 def advance(state, ticks):
     """Move the world clock: world_tick and the readable world_time ('2089-11-14 08:00' or 'Day 1, 08:00')."""
-    state["world_tick"] = _int(state.get("world_tick")) + ticks
+    now = state["world_tick"] = _int(state.get("world_tick")) + ticks
+    p = state.get("player")
+    if isinstance(p, dict) and isinstance(p.get("used"), dict):  # talents for once a day are there again
+        p["used"] = {k: n for k, n in p["used"].items() if now - _int(n) < A_DAY}
     when = str(state.get("world_time") or "")
     delta = datetime.timedelta(minutes=ticks * TICK_MINUTES)
     try:
@@ -1570,11 +1766,15 @@ def create_character(raw):
         if it["type"] == "armor" and not armor_item:
             armor_item = it
     look = form.get("cc_look", "").strip()
-    max_hp = 10 + 2 * stats["BODY"]
+    max_hp, skills, points = 10 + 2 * stats["BODY"], dict(pack["skills"]), FREE_POINTS
+    for n in range(1, FREE_POINTS + 1):  # what the form leaves open can be spent later on the page of the character
+        kind, sid = resolve(form.get(f"cc_free{n}", ""))
+        if kind == "skill" and _int(skills.get(sid)) < FREE_MAX:
+            skills[sid], points = _int(skills.get(sid)) + 1, points - 1
     p = {
         "name": name, "handle": form.get("cc_handle", "").strip() or name, "role": role,
         "gender": gender_from(form["cc_gender"]), "look": look, "stats": stats,
-        "skills": dict(pack["skills"]), "hp": max_hp, "max_hp": max_hp,
+        "skills": skills, "points": points, "talents": [], "hp": max_hp, "max_hp": max_hp,
         "armor": _int((armor_item or {}).get("armor")), "luck": {"cur": LUCK_MAX, "max": LUCK_MAX},
         "credits": pack.get("money", 300), "xp": 0, "inventory": inventory,
         "equipped": {"weapon": weapon, "armor": (armor_item or {}).get("name")},
@@ -1737,6 +1937,8 @@ def _main(args):
         xp(a[0])
     elif cmd == "upgrade" and a:
         upgrade(" ".join(a))
+    elif cmd == "talent" and a:
+        talent(a[0])
     elif cmd == "status":
         status()
     elif cmd == "act":

@@ -13,7 +13,7 @@
   {
    "name": "Hacker",
    "about": "Kommt überall rein, wo ein Kabel liegt",
-   "skills": {"Hacking": 2, "Tech": 1, "Perception": 1, "Stealth": 1},
+   "skills": {"Hacking": 2, "Security": 1, "Tech": 1, "Stealth": 1},
    "money": 500,
    "gear": [
     {"kind": "tool", "name": "Cyberdeck", "skill": "Hacking"},
@@ -25,7 +25,7 @@
   {
    "name": "Söldner",
    "about": "Bezahlte Waffe und Leibwache",
-   "skills": {"Shooting": 2, "Melee": 2, "Athletics": 1, "Perception": 1},
+   "skills": {"Shooting": 2, "Melee": 1, "Toughness": 1, "Intimidation": 1, "Perception": 1},
    "money": 300,
    "gear": [
     {"kind": "gun", "name": "Schwere Pistole", "tier": 2},
@@ -37,7 +37,7 @@
   {
    "name": "Schrauber",
    "about": "Repariert, baut und knackt Maschinen",
-   "skills": {"Tech": 2, "Hacking": 1, "Shooting": 1, "Perception": 1},
+   "skills": {"Tech": 2, "Driving": 1, "Security": 1, "Shooting": 1},
    "money": 400,
    "gear": [
     {"kind": "tool", "name": "Werkzeugkoffer", "skill": "Tech"},
@@ -49,7 +49,7 @@
   {
    "name": "Straßenarzt",
    "about": "Flickt Leute, die keine Klinik wollen",
-   "skills": {"Medicine": 2, "Perception": 1, "Persuasion": 1, "Tech": 1},
+   "skills": {"Medicine": 2, "Knowledge": 1, "Perception": 1, "Persuasion": 1},
    "money": 400,
    "gear": [
     {"kind": "tool", "name": "Medkit", "skill": "Medicine"},
@@ -61,7 +61,7 @@
   {
    "name": "Vermittler",
    "about": "Handelt mit Jobs, Waren und Gefallen",
-   "skills": {"Persuasion": 2, "Streetwise": 2, "Perception": 1},
+   "skills": {"Persuasion": 2, "Streetwise": 2, "Knowledge": 1},
    "money": 900,
    "gear": [
     {"kind": "tool", "name": "Wegwerf-Handy voller Kontakte", "skill": "Streetwise"},
@@ -72,7 +72,7 @@
   {
    "name": "Drifter",
    "about": "Lebt auf den Straßen vor der Stadt",
-   "skills": {"Shooting": 2, "Athletics": 1, "Tech": 1, "Streetwise": 1},
+   "skills": {"Driving": 2, "Shooting": 1, "Toughness": 1, "Streetwise": 1},
    "money": 300,
    "gear": [
     {"kind": "vehicle", "name": "Motorrad"},
@@ -140,18 +140,24 @@
   {"kind": "medicine", "tier": 2, "name": "Gerinnungsschaum", "about": "schließt Wunden, brennt höllisch"},
   {"kind": "medicine", "tier": 3, "name": "Naniten-Spritze", "about": "die Kleinen wissen, was zu tun ist"},
   {"kind": "medicine", "tier": 4, "name": "Trauma-Set der Konzerne", "about": "für Leute mit Rentenanspruch"},
-  {"kind": "tool", "tier": 1, "name": "Dietrich-Set", "about": "für Türen ohne Elektronik", "skill": "Tech"},
+  {"kind": "tool", "tier": 1, "name": "Dietrich-Set", "about": "für Türen ohne Elektronik", "skill": "Security"},
   {"kind": "tool", "tier": 1, "name": "Signalschnüffler", "about": "hört jedes offene Netz", "skill": "Hacking"},
   {"kind": "tool", "tier": 2, "name": "Kletterhandschuhe", "about": "haften an nassem Beton", "skill": "Athletics"},
   {"kind": "tool", "tier": 2, "name": "Schalldämpfer-Sohlen", "about": "Schritte wie auf Schnee", "skill": "Stealth"},
   {"kind": "tool", "tier": 3, "name": "Ghost-Deck", "about": "hinterlässt keine Logs", "skill": "Hacking"},
   {"kind": "tool", "tier": 3, "name": "Drohnenauge", "about": "sieht um die Ecke", "skill": "Perception"},
   {"kind": "tool", "tier": 4, "name": "Blackbox von Shirai", "about": "öffnet, was zu bleiben soll", "skill": "Hacking"},
+  {"kind": "tool", "tier": 2, "name": "Atemmaske", "about": "filtert fast alles", "skill": "Toughness"},
+  {"kind": "tool", "tier": 2, "name": "Navi-Linse", "about": "kennt jede Abkürzung", "skill": "Driving"},
+  {"kind": "tool", "tier": 3, "name": "Alarm-Attrappe", "about": "meldet dem System, dass alles gut ist", "skill": "Security"},
+  {"kind": "tool", "tier": 1, "name": "Offline-Archiv", "about": "was die Netze vergessen haben", "skill": "Knowledge"},
   {"kind": "implant", "tier": 1, "name": "Gebrauchtes Auge", "about": "leicht falsche Farbe", "skill": "Perception"},
   {"kind": "implant", "tier": 2, "name": "Stimmmodulator", "about": "klingt vertrauenswürdig", "skill": "Persuasion"},
   {"kind": "implant", "tier": 3, "name": "Muskelgewebe", "about": "in beide Arme gewebt", "skill": "Melee"},
   {"kind": "implant", "tier": 3, "name": "Ziel-Link", "about": "ein Punkt, wo die Kugel landet", "skill": "Shooting"},
   {"kind": "implant", "tier": 4, "name": "Phantomhaut", "about": "Kameras sehen an dir vorbei", "skill": "Stealth"},
+  {"kind": "implant", "tier": 2, "name": "Schmerzdämpfer", "about": "die Rechnung kommt später", "skill": "Toughness"},
+  {"kind": "implant", "tier": 1, "name": "Raubtieraugen", "about": "leuchten, wenn du willst", "skill": "Intimidation"},
   {"kind": "gear", "tier": 1, "name": "Instantnudeln, 12er-Karton", "about": "haltbar bis: ja"},
   {"kind": "gear", "tier": 1, "name": "Regenponcho", "about": "hat jeder, keiner erinnert sich"},
   {"kind": "gear", "tier": 2, "name": "Gefälschter ID-Chip", "about": "hält einem Blick stand"},

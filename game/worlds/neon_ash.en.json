@@ -13,7 +13,7 @@
   {
    "name": "Hacker",
    "about": "Goes wherever there is a wire",
-   "skills": {"Hacking": 2, "Tech": 1, "Perception": 1, "Stealth": 1},
+   "skills": {"Hacking": 2, "Security": 1, "Tech": 1, "Stealth": 1},
    "money": 500,
    "gear": [
     {"kind": "tool", "name": "Cyberdeck", "skill": "Hacking"},
@@ -25,7 +25,7 @@
   {
    "name": "Mercenary",
    "about": "Hired gun and bodyguard",
-   "skills": {"Shooting": 2, "Melee": 2, "Athletics": 1, "Perception": 1},
+   "skills": {"Shooting": 2, "Melee": 1, "Toughness": 1, "Intimidation": 1, "Perception": 1},
    "money": 300,
    "gear": [
     {"kind": "gun", "name": "Heavy pistol", "tier": 2},
@@ -37,7 +37,7 @@
   {
    "name": "Mechanic",
    "about": "Fixes, builds and breaks machines",
-   "skills": {"Tech": 2, "Hacking": 1, "Shooting": 1, "Perception": 1},
+   "skills": {"Tech": 2, "Driving": 1, "Security": 1, "Shooting": 1},
    "money": 400,
    "gear": [
     {"kind": "tool", "name": "Toolkit", "skill": "Tech"},
@@ -49,7 +49,7 @@
   {
    "name": "Street medic",
    "about": "Patches up people who avoid hospitals",
-   "skills": {"Medicine": 2, "Perception": 1, "Persuasion": 1, "Tech": 1},
+   "skills": {"Medicine": 2, "Knowledge": 1, "Perception": 1, "Persuasion": 1},
    "money": 400,
    "gear": [
     {"kind": "tool", "name": "Medkit", "skill": "Medicine"},
@@ -61,7 +61,7 @@
   {
    "name": "Broker",
    "about": "Deals in jobs, goods and favours",
-   "skills": {"Persuasion": 2, "Streetwise": 2, "Perception": 1},
+   "skills": {"Persuasion": 2, "Streetwise": 2, "Knowledge": 1},
    "money": 900,
    "gear": [
     {"kind": "tool", "name": "Burner phone full of contacts", "skill": "Streetwise"},
@@ -72,7 +72,7 @@
   {
    "name": "Drifter",
    "about": "Lives on the road outside the city",
-   "skills": {"Shooting": 2, "Athletics": 1, "Tech": 1, "Streetwise": 1},
+   "skills": {"Driving": 2, "Shooting": 1, "Toughness": 1, "Streetwise": 1},
    "money": 300,
    "gear": [
     {"kind": "vehicle", "name": "Motorcycle"},
@@ -140,18 +140,24 @@
   {"kind": "medicine", "tier": 2, "name": "Coagulant foam", "about": "closes wounds, stings like hell"},
   {"kind": "medicine", "tier": 3, "name": "Nanite shot", "about": "the little ones know what to do"},
   {"kind": "medicine", "tier": 4, "name": "Corp trauma kit", "about": "meant for people with a pension"},
-  {"kind": "tool", "tier": 1, "name": "Lockpick set", "about": "for doors without electronics", "skill": "Tech"},
+  {"kind": "tool", "tier": 1, "name": "Lockpick set", "about": "for doors without electronics", "skill": "Security"},
   {"kind": "tool", "tier": 1, "name": "Signal sniffer", "about": "hears every open network", "skill": "Hacking"},
   {"kind": "tool", "tier": 2, "name": "Climbing gloves", "about": "stick to wet concrete", "skill": "Athletics"},
   {"kind": "tool", "tier": 2, "name": "Sound dampers", "about": "steps like on snow", "skill": "Stealth"},
   {"kind": "tool", "tier": 3, "name": "Ghost deck", "about": "leaves no logs", "skill": "Hacking"},
   {"kind": "tool", "tier": 3, "name": "Drone eye", "about": "sees around corners", "skill": "Perception"},
   {"kind": "tool", "tier": 4, "name": "Shirai black box", "about": "opens what must stay closed", "skill": "Hacking"},
+  {"kind": "tool", "tier": 2, "name": "Breather mask", "about": "filters almost everything", "skill": "Toughness"},
+  {"kind": "tool", "tier": 2, "name": "Navigation lens", "about": "knows every shortcut", "skill": "Driving"},
+  {"kind": "tool", "tier": 3, "name": "Alarm mimic", "about": "tells the system that all is well", "skill": "Security"},
+  {"kind": "tool", "tier": 1, "name": "Offline archive", "about": "what the networks have forgotten", "skill": "Knowledge"},
   {"kind": "implant", "tier": 1, "name": "Second-hand eye", "about": "slightly wrong colour", "skill": "Perception"},
   {"kind": "implant", "tier": 2, "name": "Voice modulator", "about": "sounds like someone to trust", "skill": "Persuasion"},
   {"kind": "implant", "tier": 3, "name": "Muscle weave", "about": "woven into both arms", "skill": "Melee"},
   {"kind": "implant", "tier": 3, "name": "Aim link", "about": "a dot where the bullet will go", "skill": "Shooting"},
   {"kind": "implant", "tier": 4, "name": "Phantom skin", "about": "cameras look past you", "skill": "Stealth"},
+  {"kind": "implant", "tier": 2, "name": "Pain damper", "about": "the bill comes later", "skill": "Toughness"},
+  {"kind": "implant", "tier": 1, "name": "Predator eyes", "about": "glow when you want them to", "skill": "Intimidation"},
   {"kind": "gear", "tier": 1, "name": "Cup noodles, case of 12", "about": "best before: yes"},
   {"kind": "gear", "tier": 1, "name": "Rain poncho", "about": "everybody has one, nobody remembers you"},
   {"kind": "gear", "tier": 2, "name": "Fake ID chip", "about": "good for one look"},

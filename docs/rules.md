@@ -13,12 +13,42 @@ The story comes first. The rules bring tension and fairness, not bookkeeping: th
 - **Failure moves the story on:** it goes wrong, or it works at a price (noise, time, damage, debt).
 
 ## 2. Attributes (−1 to +3, 4 points in total)
-Body (strength, toughness, melee) · Reflexes (shooting, speed, stealth) · Tech (hacking, machines) ·
-Mind (medicine, noticing things) · Presence (talking, the street)
+Body · Reflexes · Tech · Mind · Presence. Each one carries three skills.
 
-## 3. Skills (0 to 4)
-Melee, Athletics (Body) · Shooting, Stealth (Reflexes) · Hacking, Tech (Tech) · Medicine, Perception (Mind) ·
-Persuasion, Streetwise (Presence). Tools help automatically (cyberdeck +1 Hacking, medkit +1 Medicine).
+## 3. Skills (0 to 4) and talents
+| Attribute | Skills |
+|---|---|
+| Body | Melee, Athletics, Toughness (pain, poison, cold) |
+| Reflexes | Shooting, Stealth, Driving (in other worlds riding, sailing …) |
+| Tech | Hacking, Tech (build, repair), Security (locks, alarms, traps) |
+| Mind | Medicine, Perception, Knowledge (history, clues, science) |
+| Presence | Persuasion, Intimidation, Streetwise |
+
+Tools help automatically (cyberdeck +1 Hacking, medkit +1 Medicine).
+
+**Free points:** on top of your role you have 3 points for skills, up to level 2. Spend them when you create the character or later
+in the tab "Character". Characters from before this rule have them too.
+
+**Talents:** at level 3 you choose one of two talents for that skill. They work by themselves, the screen shows ✦ when one does.
+"Once a day" = again after a night in safety or 24 hours of game time.
+
+| Skill | Talent | or |
+|---|---|---|
+| Melee | **Heavy blow:** Melee hits do 2 more damage. | **Riposte:** With a melee weapon: whoever misses you takes 1d3 damage (one per round). |
+| Athletics | **Sprinter:** +3 whenever you run from a fight. | **Dodge:** Opponents always find you a little harder to hit (+1 defence). |
+| Toughness | **Thick skin:** 4 more hit points, for good. | **Last stand:** Once a day: instead of going down you stay on your feet with 1 HP. |
+| Shooting | **Double shot:** Once per fight you shoot a second time at once. | **Steady hand:** Aimed shots (after cover) do 1d6 more damage. |
+| Stealth | **Ambush:** Your first hit does 1d6 more damage, as long as they have not struck yet. | **Shadow:** In cover you are even harder to hit (+5 instead of +3). |
+| Driving | **Getaway:** With a vehicle you flee with Driving instead of Athletics if that is better. | **On time:** Every finished job brings 60 extra. |
+| Hacking | **Jammer:** In the first round of a fight one opponent fewer attacks. | **Something on the side:** Every successful check on this skill brings some money (1d6 × 10). |
+| Tech | **Gunsmith:** All your weapons do 1 more damage. | **Reinforced armor:** The armor you wear protects 1 better. |
+| Security | **Second try:** Once a day a failed check on this skill is rolled again. | **Trapper:** Once per fight: when you take cover, an opponent walks into your trap (1d6 damage). |
+| Medicine | **Practised hands:** Your medicine heals 1d6 more. | **Patch up:** After every fight you win you heal 1d6. |
+| Perception | **Weak spot:** Your hits ignore armor, critical hits do another 1d6. | **Sixth sense:** In the first round of a fight you are much harder to hit (+2). |
+| Knowledge | **Quick learner:** Every further level costs 1 XP less (at least 1). | **Know your enemy:** +2 on attacks against tough opponents and bosses. |
+| Persuasion | **Silver tongue:** Once a day a failed check on this skill is rolled again, haggling included. | **Good seller:** Traders pay you 60 % of the value instead of 40 %. |
+| Intimidation | **Terrifying:** Weak opponents often run before the fight begins (50 %). | **Give up!:** Badly hurt opponents give up after your hit (bosses never). |
+| Streetwise | **Friends everywhere:** Everything in the shops costs 10 % less. | **Scavenger:** Fights you win bring half as much loot again. |
 
 ## 4. Roles
 In Neon Ash: hacker, mercenary, mechanic, street medic, broker, drifter. Each one brings skills, gear and money.
@@ -40,7 +70,7 @@ The game runs the fight, the game master tells it. You see who still stands, and
 | boss | 18 | 12 | +4 | 2d6 | 1 |
 
 - **Your hit points:** 10 + 2 × Body. At a third or less: −1 on every check.
-- **Won:** loot in money, for strong opponents 1 XP as well.
+- **Won:** loot in money, and experience (see 8).
 - **At 0** you are out of action. Hours later you come round, badly hurt and poorer by a quarter of your money.
 - Healing: medicine, or a night in safety (half of your hit points, all of your luck).
 
@@ -60,7 +90,8 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 - The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".
 
 ## 8. Experience
-1 XP for a finished job, 2 for a big one. Raising a skill to level N costs N XP (tab "Character").
+2 XP for a finished job, 1 for a fight against opponents who are not weak (or more than two weak ones), 2 for a boss.
+Raising a skill to level N costs N XP (tab "Character").
 
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).

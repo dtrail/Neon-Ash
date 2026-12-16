@@ -24,7 +24,8 @@ BUILTIN_DIR = os.path.join(rpgpaths.RPG_ROOT, "worlds")
 WORLDS_DIR = os.path.join(rpgpaths.SAVE_DIR, "worlds")
 WORLD_PATH = os.path.join(rpgpaths.SAVE_DIR, "world.json")
 GOODS_PATH = os.path.join(rpgpaths.SAVE_DIR, "goods.json")
-SKILLS = ("Melee", "Athletics", "Shooting", "Stealth", "Hacking", "Tech", "Medicine", "Perception", "Persuasion", "Streetwise")
+SKILLS = ("Melee", "Athletics", "Toughness", "Shooting", "Stealth", "Driving", "Hacking", "Tech", "Security",
+          "Medicine", "Perception", "Knowledge", "Persuasion", "Intimidation", "Streetwise")
 TIERS = 4  # quality: 1 cheap, 2 solid, 3 good, 4 the best there is
 
 # kind -> [(price, what it does)] for each quality
@@ -243,10 +244,10 @@ def _number(v, lo, hi, default):
 def skill_id(name, labels=None):
     """'Hacking', or the name the skill has in this world -> 'Hacking' | None."""
     key = _text(name, 60).lower()
-    for sid in SKILLS:
-        if key and key in (sid.lower(), str((labels or {}).get(sid, "")).lower(), *(i18n.t("skill_" + sid, c).lower() for c in ("en", "de"))):
-            return sid
-    return None
+    if not key:
+        return None
+    own = next((sid for sid in SKILLS if key == str((labels or {}).get(sid, "")).lower()), None)  # what this world says comes first
+    return own or next((sid for sid in SKILLS if key in (sid.lower(), *(i18n.t("skill_" + sid, c).lower() for c in ("en", "de")))), None)
 
 
 def check_goods(raw, labels=None):

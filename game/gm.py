@@ -561,7 +561,7 @@ def stock_up(sett):
 
 
 # commands of the page that are no story turn
-MENU = ("equip", "upgrade", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle")
+MENU = ("equip", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle")
 
 
 def press(data, sett):

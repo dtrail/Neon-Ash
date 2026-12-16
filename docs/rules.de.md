@@ -13,12 +13,42 @@ Die Geschichte steht im Mittelpunkt. Regeln sorgen für Spannung und Fairness, n
 - **Fehlschläge treiben die Geschichte voran:** Es geht schief, oder es gelingt mit einem Preis (Lärm, Zeit, Schaden, Schulden).
 
 ## 2. Attribute (−1 bis +3, zusammen 4 Punkte)
-Körper (Kraft, Zähigkeit, Nahkampf) · Reflexe (Schießen, Tempo, Schleichen) · Technik (Hacken, Maschinen) ·
-Verstand (Medizin, Bemerken) · Präsenz (Reden, die Straße)
+Körper · Reflexe · Technik · Verstand · Präsenz. Zu jedem gehören drei Fertigkeiten.
 
-## 3. Fertigkeiten (0 bis 4)
-Nahkampf, Athletik (Körper) · Schießen, Schleichen (Reflexe) · Hacken, Technik (Technik) · Medizin, Wahrnehmung (Verstand) ·
-Überreden, Straßenwissen (Präsenz). Werkzeuge helfen automatisch (Cyberdeck +1 Hacken, Medkit +1 Medizin).
+## 3. Fertigkeiten (0 bis 4) und Talente
+| Attribut | Fertigkeiten |
+|---|---|
+| Körper | Nahkampf, Athletik, Zähigkeit (Schmerz, Gift, Kälte) |
+| Reflexe | Schießen, Schleichen, Fahren (in anderen Welten Reiten, Segeln …) |
+| Technik | Hacken, Technik (bauen, reparieren), Sicherheit (Schlösser, Alarme, Fallen) |
+| Verstand | Medizin, Wahrnehmung, Wissen (Geschichte, Spuren, Wissenschaft) |
+| Präsenz | Überreden, Einschüchtern, Straßenwissen |
+
+Werkzeug hilft von selbst (Cyberdeck +1 Hacken, Medkit +1 Medizin).
+
+**Freie Punkte:** Zusätzlich zur Rolle hast du 3 Punkte für Fertigkeiten, höchstens bis Stufe 2. Verteil sie beim Erstellen oder
+später im Tab „Charakter“. Auch Charaktere aus der Zeit vor dieser Regel bekommen sie.
+
+**Talente:** Ab Stufe 3 wählst du für die Fertigkeit eins von zwei Talenten. Sie wirken von selbst, der Bildschirm zeigt dann ✦.
+„Einmal am Tag“ = wieder nach einer Nacht in Sicherheit oder 24 Stunden Spielzeit.
+
+| Fertigkeit | Talent | oder |
+|---|---|---|
+| Nahkampf | **Wuchtschlag:** Nahkampftreffer machen 2 Schaden mehr. | **Konter:** Mit einer Nahkampfwaffe: Wer dich verfehlt, nimmt 1W3 Schaden (einer pro Runde). |
+| Athletik | **Sprinter:** +3 auf jede Flucht aus einem Kampf. | **Ausweichen:** Gegner treffen dich immer etwas schlechter (+1 Abwehr). |
+| Zähigkeit | **Dickes Fell:** 4 Trefferpunkte mehr, für immer. | **Nicht kleinzukriegen:** Einmal am Tag: Statt umzufallen, bleibst du mit 1 TP stehen. |
+| Schießen | **Doppelschuss:** Einmal pro Kampf schießt du sofort ein zweites Mal. | **Ruhige Hand:** Gezielte Schüsse (nach Deckung) machen 1W6 mehr Schaden. |
+| Schleichen | **Hinterhalt:** Dein erster Treffer macht 1W6 mehr Schaden, solange der Gegner noch nicht am Zug war. | **Schatten:** In Deckung bist du noch schwerer zu treffen (+5 statt +3). |
+| Fahren | **Fluchtweg:** Mit einem Fahrzeug fliehst du mit Fahren statt Athletik, wenn das besser ist. | **Pünktlich geliefert:** Jeder erledigte Auftrag bringt 60 extra. |
+| Hacken | **Störsignal:** In der ersten Runde eines Kampfes greift ein Gegner weniger an. | **Nebenbei mitgenommen:** Jede gelungene Probe auf diese Fertigkeit bringt etwas Geld (1W6 × 10). |
+| Technik | **Waffennarr:** Alle deine Waffen machen 1 Schaden mehr. | **Verstärkte Rüstung:** Getragene Rüstung schützt um 1 besser. |
+| Sicherheit | **Zweiter Versuch:** Einmal am Tag wird eine misslungene Probe auf diese Fertigkeit neu gewürfelt. | **Fallensteller:** Einmal pro Kampf: Gehst du in Deckung, läuft ein Gegner in deine Falle (1W6 Schaden). |
+| Medizin | **Geübte Hände:** Deine Heilmittel heilen 1W6 mehr. | **Wundversorgung:** Nach jedem gewonnenen Kampf heilst du 1W6. |
+| Wahrnehmung | **Schwachstelle:** Deine Treffer ignorieren Rüstung, kritische Treffer machen noch 1W6 mehr. | **Sechster Sinn:** In der ersten Runde eines Kampfes bist du viel schwerer zu treffen (+2). |
+| Wissen | **Schnelle Auffassung:** Jede weitere Stufe kostet 1 XP weniger (mindestens 1). | **Kenne deinen Feind:** +2 auf Angriffe gegen starke Gegner und Bosse. |
+| Überreden | **Silberzunge:** Einmal am Tag wird eine misslungene Probe auf diese Fertigkeit neu gewürfelt, auch beim Feilschen. | **Guter Verkäufer:** Händler zahlen dir 60 % statt 40 % des Werts. |
+| Einschüchtern | **Furchteinflößend:** Schwache Gegner laufen oft davon, bevor der Kampf beginnt (50 %). | **Gib auf!:** Schwer verletzte Gegner geben nach deinem Treffer auf (Bosse nie). |
+| Straßenwissen | **Freundschaftspreis:** Alles im Laden kostet 10 % weniger. | **Plünderer:** Gewonnene Kämpfe bringen die Hälfte mehr Beute. |
 
 ## 4. Rollen
 In Neon Ash: Hacker, Söldner, Schrauber, Straßenarzt, Vermittler, Drifter. Jede bringt Fertigkeiten, Ausrüstung und Geld mit.
@@ -40,7 +70,7 @@ Das Spiel führt den Kampf, der Spielleiter erzählt ihn. Du siehst, wer noch st
 | Boss | 18 | 12 | +4 | 2W6 | 1 |
 
 - **Deine Trefferpunkte:** 10 + 2 × Körper. Bei einem Drittel oder weniger: −1 auf alle Proben.
-- **Gewonnen:** Beute in Geld, für starke Gegner auch 1 EP.
+- **Gewonnen:** Beute in Geld und Erfahrung (siehe 8).
 - **Bei 0** bist du außer Gefecht. Stunden später kommst du zu dir, schwer verletzt und um ein Viertel deines Geldes ärmer.
 - Heilen: Medizin, oder eine Nacht in Sicherheit (halbe Trefferpunkte, volles Glück).
 
@@ -60,7 +90,8 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 - Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
 
 ## 8. Erfahrung
-1 EP für einen erledigten Auftrag, 2 für einen großen. Eine Fertigkeit auf Stufe N zu heben kostet N EP (Tab „Charakter“).
+2 XP für einen erledigten Auftrag, 1 für einen Kampf gegen Gegner, die nicht schwach sind (oder gegen mehr als zwei schwache), 2 für einen Boss.
+Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 
 ## 9. Zeit und Reisen
 - Jede Strecke kostet 2 Ticks zu Fuß, 1 mit Fahrzeug (1 Tick = 30 Minuten).

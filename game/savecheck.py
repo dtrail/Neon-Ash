@@ -104,7 +104,9 @@ def repair(state):
     if isinstance(luck, dict) and (_num(luck.get("cur"), 0) or 0) > (_num(luck.get("max"), 0) or 0):
         fixes.append(i18n.t("sc_luck", lang, a=luck.get("cur"), b=luck.get("max")))
         luck["cur"] = luck.get("max")
-    for key in ("inventory", "cyberware", "conditions"):
+    if "used" in p and not isinstance(p["used"], dict):
+        p["used"] = {}
+    for key in ("inventory", "cyberware", "conditions", "talents"):
         if key in p and p[key] is not None and not isinstance(p[key], (list, dict)):
             fixes.append(i18n.t("sc_not_list", lang, key=key, v=repr(p[key])))
             p[key] = [p[key]]

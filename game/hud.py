@@ -35,7 +35,7 @@ PLAYER_KEYS = {
     "name", "archetype", "gender", "hp", "max_hp", "essence", "essenz", "max_essence", "credits",
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
-    "programs", "handle", "role", "role_rank", "death_saves",
+    "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -299,6 +299,9 @@ def status_card(v):
         badges.append(badge(f"XP {v['xp']}", "primary"))
     if v["edge"] is not None:
         badges.append(badge(f"Edge {v['edge']}/{v['max_edge']}" if v["max_edge"] is not None else f"Edge {v['edge']}", "primary"))
+    if v["lite"]:
+        import engine
+        armor = engine.armor_value(v["state"].get("player") or {})
     if not isinstance(armor, dict) and armor and _num(armor) > 0:
         badges.append(badge(t("badge_armor", v=armor)))
     for k, val in v["extras"].items():
@@ -385,11 +388,11 @@ def fight_buttons(v):
     bar = lambda x: "▰" * max(1, round(6 * x["hp"] / x["max_hp"])) + "▱" * (6 - max(1, round(6 * x["hp"] / x["max_hp"])))  # noqa: E731
     out = [{"type": "card", "children": [text(t("fight_title"), "title")] + [
         text(f"{bar(x)}  {x['name']} · {t('level_' + x['level'])}") for x in up]}]
-    aim = engine.AIM if st["fight"].get("aim") else 0
     for n, x in enumerate(up[:3]):
-        chance = engine.chance(p, "attack", engine.foe_stats(x)["dv"], aim)[1]
+        chance = engine.chance(p, "attack", engine.foe_stats(x)["dv"], engine.attack_mod(st, p, x))[1]
         out.append(button(f"{t('fight_attack', foe=x['name'])} · {mark(chance)}", "filled" if n == 0 else "tonal", cmd=["act", "--fight", "attack", x["name"]]))
-    flee = mark(engine.chance(p, "Athletics", engine.flee_dv(st))[1])
+    way, plus = engine.way_out(p)
+    flee = mark(engine.chance(p, way, engine.flee_dv(st), plus)[1])
     return out + [{"type": "row", "children": [button(t("fight_cover"), cmd=["act", "--fight", "cover"]),
                                                button(f"{t('fight_flee')} · {flee}", cmd=["act", "--fight", "flee"])]}]
 
@@ -416,11 +419,26 @@ def choice_row(v, actions):
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
+def talent_line(r):
+    """'✦ Riposte (Karl: −2 HP)': a talent that has just worked."""
+    what = (f"{r['foe']}: −{r['hurt']} HP" + (" " + t("foe_down") if r.get("down") else "") if "hurt" in r else f"+{r['hp']} HP" if "hp" in r else
+            f"+{world.money(r['money'])}" if "money" in r else t("foe_runs", foe=r["gone"]) if "gone" in r else
+            t("foe_yields", foe=r["yields"]) if "yields" in r else "")
+    return f"✦ {t('talent_' + r['talent'])}" + (f" ({what})" if what else "")
+
+
 def roll_cards(rolls):
     """The dice of this scene as engine.py rolled them: what was tested, how the number came about, what came out."""
     from engine import skill_label as skill
     cards = []
     for r in rolls or []:
+        if "talent" in r:  # belongs to what it changed: the card before it
+            line = talent_line(r)
+            if cards:
+                cards[-1]["message"] += " · " + line
+            else:
+                cards.append(alert(line))
+            continue
         if "hit" in r:
             if cards:
                 cards[-1]["message"] += " · " + t("roll_hit", weapon=r["hit"] or t("roll_fists"), n=r["damage"]) + (
@@ -480,20 +498,36 @@ def tab_character(v):
     return ch
 
 def lite_character(v):
-    """Neon Ash Lite: 5 attributes, 10 skills with the value you roll, upgrades."""
+    """Neon Ash Lite: 5 attributes with 3 skills each and the value you roll, upgrades behind them, talents."""
     import engine
-    stats, p = v["stats"], v["state"].get("player") or {}
-    ch = [text(" · ".join(f"{t('stat_' + k)} {signed(stats.get(k, 0))}" for k in engine.STATS))]
-    rows, ups = [], []
-    xp = int(_num(v["xp"]) or 0)
-    for sid, info in engine.load_skills().items():
-        name, lvl = engine.skill_label(sid), int(_num(v["skills"].get(sid, 0)))
-        rows.append([f"{name} {lvl}", signed(int(_num(stats.get(info["stat"], 0))) + lvl + engine.gear_bonus(p, sid)[0])])
-        if lvl < engine.SKILL_MAX and xp > lvl:
-            ups.append((t("upgrade_to", skill=name, lvl=lvl + 1, cost=lvl + 1), sid))
-    ch.append({"type": "table", "headers": [f"{t('h_skill')} ({t('h_level')})", t("h_roll")], "rows": rows})
+    stats, p, ch, rows = v["stats"], v["state"].get("player") or {}, [], []
+    xp, free = int(_num(v["xp"]) or 0), engine.points_left(p)
+    if free:
+        ch.append(alert(t("points_hint", most=engine.FREE_MAX), t("points_left", n=free), "success"))
+    for sid, pair in engine.open_talents(p):
+        ch.append({"type": "card", "children": [text(t("talent_pick", skill=engine.skill_label(sid)), "title")] + [
+            x for tid in pair for x in (button(t("talent_" + tid), "tonal", cmd=["talent", tid]), text(t(f"talent_{tid}_info"), "caption"))]})
+    table = engine.load_skills()
+    for stat in engine.STATS:
+        rows.append({"head": [t("stat_" + stat), signed(stats.get(stat, 0)), ""]})
+        for sid in (s for s, info in table.items() if info["stat"] == stat):
+            name, lvl, cost = engine.skill_label(sid), int(_num(v["skills"].get(sid, 0))), engine.upgrade_cost(p, sid)
+            up = button("＋" if cost[1] else f"＋ {cost[0]} XP", "small", cmd=["upgrade", sid], hint=t(
+                "upgrade_free" if cost[1] else "upgrade_to", skill=name, lvl=lvl + 1, cost=cost[0])) if cost and (cost[1] or xp >= cost[0]) else ""
+            rows.append([f"{name} {lvl}", signed(int(_num(stats.get(stat, 0))) + lvl + engine.gear_bonus(p, sid)[0]), up])
+    ch.append({"type": "table", "headers": [f"{t('h_skill')} ({t('h_level')})", t("h_roll"), ""], "rows": rows})
     ch.append(text(t("sheet_hint"), "caption", color="secondary"))
-    return ch + each_button(ups, "upgrade")
+    mine = [tid for info in table.values() for tid in info["talents"] if engine.has(p, tid)]
+    ch.append(text(t("talents"), "title"))
+    ch += [text(f"✦ {t('talent_' + tid)}: {t(f'talent_{tid}_info')}" + (" " + t("talent_used") if tid in (p.get("used") or {}) else "")) for tid in mine]
+    return ch + [text(t("talents_hint", lvl=engine.TALENT_LEVEL), "caption", color="secondary")]
+
+
+def news(v):
+    """Tabs where something waits for the player."""
+    import engine
+    p = v["state"].get("player") or {}
+    return ["character"] if v["lite"] and (engine.points_left(p) or engine.open_talents(p)) else []
 
 
 def dice(spec):
@@ -578,7 +612,8 @@ def tab_shop(v):
             ch.append({"type": "card", "children": [
                 text(it["name"] + (f" ({r['qty']}x)" if r["qty"] > 1 else ""), bold=True),
                 text(" • ".join(x for x in (t("kind_" + world._kind(it)), item_effect(it), str(it.get("effect") or "")) if x), "caption"),
-                button(t("shop_buy", v=world.money(r["price"])), "tonal", cmd=["buy", it["name"], s["name"]], enabled=_num(v["credits"]) >= r["price"])]})
+                button(t("shop_buy", v=world.money(engine.buy_price(p, r))), "tonal", cmd=["buy", it["name"], s["name"]],
+                       enabled=_num(v["credits"]) >= engine.buy_price(p, r))]})
         if not s.get("stock"):
             ch.append(text(t("shop_empty")))
         elif not s.get("haggled"):
@@ -586,10 +621,10 @@ def tab_shop(v):
         else:
             ch.append(text(t("haggled_" + s["haggled"]), "caption"))
         worn = set(map(str, (p.get("equipped") or {}).values()))
-        mine = [it for it in p.get("inventory") or [] if isinstance(it, dict) and engine.sell_price(it) and str(it.get("name")) not in worn]
+        mine = [it for it in p.get("inventory") or [] if isinstance(it, dict) and engine.sell_price(it, p) and str(it.get("name")) not in worn]
         if mine:
             ch += [text(t("shop_sell_title"), "title"), {"type": "row", "children": [
-                button(t("shop_sell", name=it["name"], v=world.money(engine.sell_price(it))), cmd=["sell", it["name"], s["name"]]) for it in mine]}]
+                button(t("shop_sell", name=it["name"], v=world.money(engine.sell_price(it, p))), cmd=["sell", it["name"], s["name"]]) for it in mine]}]
     return ch
 
 
@@ -757,7 +792,7 @@ def page(st, paint):
             "status": status_card(v), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
             "events": [fmt(e) for e in v["pending_events"][-MAX_EVENTS:]],
             "chat": chat, "buttons": part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
-            "hint": t("free_action_hint", name=v["name"]),
+            "hint": t("free_action_hint", name=v["name"]), "news": news(v),
             "tabs": {"quests": part(tab_quests), "character": part(tab_character), "inventory": part(tab_inventory), "shop": part(tab_shop), "map": part(tab_map)}}
 
 
@@ -809,23 +844,29 @@ def creation_form():
     ch = [text(f"{here['name']}: {t('new_character')}", "headline"), text(here.get("about") or "", "caption")]
     if draft.get("errors") and any(val.values()):
         ch.append(alert(" ".join(draft["errors"]), t("fix_errors"), "error"))
-    ids = ["cc_name", "cc_handle", "cc_gender", "cc_role"] + ["cc_" + k for k in engine.STATS] + ["cc_look"]
+    extra = [f"cc_free{n}" for n in range(1, engine.FREE_POINTS + 1)]
+    ids = ["cc_name", "cc_handle", "cc_gender", "cc_role"] + ["cc_" + k for k in engine.STATS] + extra + ["cc_look"]
     ch.append({"type": "card", "children": [
         {"type": "text_input", "id": "cc_name", "label": t("f_name"), "value": val.get("cc_name", "")},
         {"type": "text_input", "id": "cc_handle", "label": t("f_handle"), "value": val.get("cc_handle", "")},
         {"type": "radio_group", "id": "cc_gender", "label": t("f_gender"), "options": genders,
          "selected": sel_gender},
         {"type": "select", "id": "cc_role", "label": t("f_role"), "options": role_opts, "selected": sel_role},
+        text("\n".join(f"{r}: " + ", ".join(f"{engine.skill_label(s)} {n}" for s, n in d["skills"].items()) for r, d in roles.items()), "caption"),
     ]})
     sliders = [text(t("stats_title"), "title"),
                alert(t("stats_hint", total=engine.STAT_POINTS), t("stats_points"), "info")]
     start = engine.STAT_START
     for k in engine.STATS:
         sliders.append({"type": "slider", "id": "cc_" + k, "label": t("stat_" + k) + " · " + (", ".join(
-            engine.skill_label(s) for s, x in engine.load_skills().items() if x["stat"] == k) if here.get("skills") else t("stat_" + k + "_hint")),
+            engine.skill_label(s) for s, x in engine.load_skills().items() if x["stat"] == k)),
                         "min": engine.STAT_MIN, "max": engine.STAT_MAX, "step": 1,
                         "value": int(_num(val.get("cc_" + k, start[k]), start[k]))})
     ch.append({"type": "card", "children": sliders})
+    later = [t("free_later")] + [engine.skill_label(s) for s in engine.load_skills()]
+    ch.append({"type": "card", "children": [text(t("free_title", n=engine.FREE_POINTS), "title"), text(t("free_hint", most=engine.FREE_MAX), "caption")] + [
+        {"type": "select", "id": x, "label": f"{n}.", "options": later, "selected": val.get(x) if val.get(x) in later else later[0]}
+        for n, x in enumerate(extra, 1)]})
     ch.append({"type": "card", "children": [
         {"type": "text_input", "id": "cc_look", "label": t("f_look"), "placeholder": t("f_look_hint"),
          "value": val.get("cc_look", ""), "multiline": True},

@@ -80,7 +80,7 @@ def texts(ui):
 
 def commands(ui):
     """{button label: what it does}"""
-    return {b["label"]: b.get("cmd") or b.get("form") for b in each(ui, "button")}
+    return {b.get("hint") or b["label"]: b.get("cmd") or b.get("form") for b in each(ui, "button")}
 
 
 def form(body=0, **other):
@@ -328,7 +328,7 @@ def lite_state(lang="de"):
             {"name": "Light pistol", "type": "weapon", "damage": "1d6", "skill": "Shooting", "value": 50},
             {"name": "Stimpack", "type": "consumable", "heal": "1d6", "qty": 2, "value": 60},
             {"name": "Vest", "type": "armor", "armor": 1, "value": 100}],
-        "equipped": {"weapon": "Light pistol", "armor": "Vest"},
+        "equipped": {"weapon": "Light pistol", "armor": "Vest"}, "points": 0,
         "cyberware": [{"name": "Neural link", "effect": "deck port"}]})
     return st
 
@@ -408,10 +408,11 @@ class LiteRulesTests(unittest.TestCase):
 
     def test_quests_contacts_xp_upgrade_status(self):
         self.run_engine("quest", "add", "Find Mira", "Dataflow bar")
-        self.assertIn("xp 1", self.run_engine("quest", "done", "find mira"))
+        self.assertIn("2 XP (booked already)", self.run_engine("quest", "done", "find mira"))
+        self.assertNotIn("XP", self.run_engine("quest", "done", "find mira"))  # told twice, paid once
         self.run_engine("contact", "Mira", "bartender, owes you")
         self.assertIn("costs 3 XP", self.run_engine("upgrade", "Hacking"))
-        self.run_engine("xp", "3")
+        self.run_engine("xp", "1")
         self.assertIn("2 → 3", self.run_engine("upgrade", "hacken"))
         self.assertEqual((self.p()["skills"]["Hacking"], self.p()["xp"]), (3, 0))
         st = rpgpaths.load_json(rpgpaths.STATE_PATH)
@@ -532,8 +533,8 @@ class MapTests(unittest.TestCase):
         self.assertEqual([b["value"] for b in each(ui["status"], "badge")], ["HP 12/12", "Glück 3/3", "500 Cr", "XP 2", "Rüst 1"])
         self.assertIn("Zustände: digital markiert", texts(ui["status"]))
         sheet = ui["tabs"]["character"]
-        self.assertIn(["Hacken 2", "+5"], next(each(sheet, "table"))["rows"])  # TECH 2 + 2 + Cyberdeck 1
-        self.assertIn("Körper +1", texts(sheet))
+        self.assertIn(["Hacken 2", "+5", ""], next(each(sheet, "table"))["rows"])  # TECH 2 + 2 + Cyberdeck 1
+        self.assertIn({"head": ["Körper", "+1", ""]}, next(each(sheet, "table"))["rows"])
         self.assertEqual(commands(sheet)["Schießen → 2 (2 XP)"], ["upgrade", "Shooting"])
         self.assertNotIn("Hacken → 3", texts(sheet))  # costs 3
         self.assertEqual(commands(ui["tabs"]["inventory"])["Nutzen: Stimpack"], ["act", "--use", "Stimpack"])
@@ -981,8 +982,8 @@ class LanguageTests(unittest.TestCase):
         for name in ("hud.py", "engine.py", "mapview.py", "savecheck.py"):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:
                 used |= set(re.findall(r'\bt\("([a-z_A-Z]+)"', f.read()))
-        used |= {"stat_" + k for k in self.engine.STATS} | {"stat_" + k + "_hint" for k in self.engine.STATS}
-        used |= {"skill_" + k for k in self.engine.load_skills()}
+        used |= {"stat_" + k for k in self.engine.STATS} | {"skill_" + k for k in self.engine.load_skills()}
+        used |= {f"talent_{x}{end}" for info in self.engine.load_skills().values() for x in info["talents"] for end in ("", "_info")}
         used = {k for k in used if not k.endswith("_")}  # t("stat_" + k): prefixes, covered above
         self.assertEqual(sorted(used - set(en)), [])
 
@@ -1008,9 +1009,9 @@ class LanguageTests(unittest.TestCase):
         self.assertIn("Hacker – ", dumped)
         self.assertIn("CREATED", self.run_engine("create", form(body=0, cc_gender="female")))
         p = rpgpaths.load_json(rpgpaths.STATE_PATH)["player"]
-        self.assertIn("Perception", p["skills"])
+        self.assertEqual((p["skills"], p["points"]), ({"Hacking": 2, "Security": 1, "Tech": 1, "Stealth": 1}, 3))
         self.assertEqual(p["inventory"][1]["name"], "Light pistol")
-        self.assertIn("CHECK Perception (MIND +1, skill 1)", self.run_engine("check", "Wahrnehmung", "13"))
+        self.assertIn("CHECK Security (TECH +2, skill 1)", self.run_engine("check", "Sicherheit", "13"))
         ui = json.dumps(page(), ensure_ascii=False)
         for german in ("Aktion", "Rucksack", "Reisen", "Glück", "Ausrüsten", "Standort", "Fertigkeit"):
             self.assertNotIn(german, ui)
