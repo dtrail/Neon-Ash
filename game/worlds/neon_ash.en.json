@@ -1,0 +1,162 @@
+{
+ "format": 1,
+ "id": "neon_ash",
+ "name": "Neon Ash",
+ "language": "en",
+ "about": "A rain-soaked city between corporations and gangs. You start with a chip, a debt and a few contacts.",
+ "setting": "A rain-soaked megacity in the year 2089. Corporations like Kurogane (weapons, security) and Shirai (networks, data) own the towers, gangs like the Rust Angels the streets below. Implants and hacking are everyday things, trust is not. Neon, wet concrete, noodle stalls, drones. Mood: dark, dry humour, small people against big machines.",
+ "currency": "Cr",
+ "time": "2089-11-14 08:00",
+ "skills": {},
+ "implants": "Cyberware",
+ "roles": [
+  {
+   "name": "Hacker",
+   "about": "Goes wherever there is a wire",
+   "skills": {"Hacking": 2, "Tech": 1, "Perception": 1, "Stealth": 1},
+   "money": 500,
+   "gear": [
+    {"kind": "tool", "name": "Cyberdeck", "skill": "Hacking"},
+    {"kind": "gun", "name": "Light pistol"},
+    {"kind": "medicine", "name": "Stimpack"}
+   ],
+   "trait": {"name": "Neural link", "effect": "a socket behind the ear for the cyberdeck"}
+  },
+  {
+   "name": "Mercenary",
+   "about": "Hired gun and bodyguard",
+   "skills": {"Shooting": 2, "Melee": 2, "Athletics": 1, "Perception": 1},
+   "money": 300,
+   "gear": [
+    {"kind": "gun", "name": "Heavy pistol", "tier": 2},
+    {"kind": "blade", "name": "Combat knife"},
+    {"kind": "armor", "name": "Armored jacket", "tier": 2}
+   ],
+   "trait": {"name": "Reflex booster", "effect": "hands faster than the thought"}
+  },
+  {
+   "name": "Mechanic",
+   "about": "Fixes, builds and breaks machines",
+   "skills": {"Tech": 2, "Hacking": 1, "Shooting": 1, "Perception": 1},
+   "money": 400,
+   "gear": [
+    {"kind": "tool", "name": "Toolkit", "skill": "Tech"},
+    {"kind": "gun", "name": "Shotgun", "tier": 2},
+    {"kind": "armor", "name": "Work vest"}
+   ],
+   "trait": {"name": "Tool hand", "effect": "built-in tools in the fingers"}
+  },
+  {
+   "name": "Street medic",
+   "about": "Patches up people who avoid hospitals",
+   "skills": {"Medicine": 2, "Perception": 1, "Persuasion": 1, "Tech": 1},
+   "money": 400,
+   "gear": [
+    {"kind": "tool", "name": "Medkit", "skill": "Medicine"},
+    {"kind": "medicine", "name": "Stimpack", "qty": 3},
+    {"kind": "gun", "name": "Light pistol"}
+   ],
+   "trait": {"name": "Bio-monitor", "effect": "sees pulse and fever at a glance"}
+  },
+  {
+   "name": "Broker",
+   "about": "Deals in jobs, goods and favours",
+   "skills": {"Persuasion": 2, "Streetwise": 2, "Perception": 1},
+   "money": 900,
+   "gear": [
+    {"kind": "tool", "name": "Burner phone full of contacts", "skill": "Streetwise"},
+    {"kind": "gun", "name": "Light pistol"},
+    {"kind": "armor", "name": "Lined coat"}
+   ]
+  },
+  {
+   "name": "Drifter",
+   "about": "Lives on the road outside the city",
+   "skills": {"Shooting": 2, "Athletics": 1, "Tech": 1, "Streetwise": 1},
+   "money": 300,
+   "gear": [
+    {"kind": "vehicle", "name": "Motorcycle"},
+    {"kind": "gun", "name": "Shotgun", "tier": 2},
+    {"kind": "armor", "name": "Leather jacket"}
+   ]
+  }
+ ],
+ "places": [
+  {"id": "safehouse", "name": "Safehouse – Sector 1", "type": "home", "x": 20, "y": 70, "danger": 1, "known": true},
+  {"id": "datenfluss", "name": "Bar 'Dataflow' – Sector 3", "type": "bar", "x": 42, "y": 58, "danger": 2, "known": true},
+  {"id": "kiosk", "name": "Kiosk 24/7 – Sector 1", "type": "shop", "x": 14, "y": 52, "danger": 1, "known": true},
+  {"id": "clinic", "name": "Back-alley clinic 'Needle' – Sector 3", "type": "clinic", "x": 55, "y": 75, "danger": 2, "known": false},
+  {"id": "markt", "name": "Rust Alley black market – Sector 4", "type": "market", "x": 68, "y": 52, "danger": 3, "known": false},
+  {"id": "bahnhof", "name": "Maglev station – Sector 2", "type": "transit", "x": 36, "y": 35, "danger": 2, "known": false},
+  {"id": "kurogane", "name": "Kurogane Tower – Sector 5", "type": "power", "x": 62, "y": 18, "danger": 4, "known": false},
+  {"id": "shirai", "name": "Shirai relay – Sector 2", "type": "power", "x": 22, "y": 20, "danger": 4, "known": false},
+  {"id": "rostengel", "name": "Rust Angels turf – Sector 6", "type": "gang", "x": 85, "y": 72, "danger": 4, "known": false},
+  {"id": "hafen", "name": "Container port – Sector 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false}
+ ],
+ "roads": [
+  ["safehouse", "kiosk"],
+  ["safehouse", "datenfluss"],
+  ["kiosk", "bahnhof"],
+  ["datenfluss", "bahnhof"],
+  ["datenfluss", "clinic"],
+  ["datenfluss", "markt"],
+  ["clinic", "markt"],
+  ["markt", "rostengel"],
+  ["markt", "hafen"],
+  ["bahnhof", "shirai"],
+  ["bahnhof", "kurogane"],
+  ["kurogane", "hafen"]
+ ],
+ "factions": ["Kurogane Corp", "Shirai Corp", "Rust Angels", "Broker network"],
+ "foes": [
+  {"name": "Street thug", "level": "weak"},
+  {"name": "Patrol drone", "level": "weak"},
+  {"name": "Rust Angel", "level": "normal"},
+  {"name": "Corp guard", "level": "normal"},
+  {"name": "Combat drone", "level": "tough"},
+  {"name": "Kurogane enforcer", "level": "tough"},
+  {"name": "Cyborg hunter", "level": "boss"}
+ ],
+ "picture_style": "",
+ "goods": [
+  {"kind": "gun", "tier": 1, "name": "Saturday special", "about": "jams in the rain"},
+  {"kind": "gun", "tier": 1, "name": "Printed revolver", "about": "good for six shots, maybe"},
+  {"kind": "gun", "tier": 2, "name": "Kite-9 machine pistol", "about": "small, loud, popular with couriers"},
+  {"kind": "gun", "tier": 2, "name": "Sawed-off shotgun", "about": "ends discussions in corridors"},
+  {"kind": "gun", "tier": 3, "name": "Shirai smart rifle", "about": "the bullet looks for its way"},
+  {"kind": "gun", "tier": 3, "name": "Riot cannon", "about": "stolen from a police drone"},
+  {"kind": "gun", "tier": 4, "name": "Kurogane railgun", "about": "goes through the wall and the one behind it"},
+  {"kind": "blade", "tier": 1, "name": "Rebar club", "about": "free, if you look around"},
+  {"kind": "blade", "tier": 1, "name": "Switchblade", "about": "fits into every sleeve"},
+  {"kind": "blade", "tier": 2, "name": "Shock baton", "about": "half charged, fully convincing"},
+  {"kind": "blade", "tier": 3, "name": "Heat machete", "about": "glows orange after two seconds"},
+  {"kind": "blade", "tier": 4, "name": "Monofilament katana", "about": "cuts rain in half"},
+  {"kind": "armor", "tier": 1, "name": "Padded courier jacket", "about": "smells of the last owner"},
+  {"kind": "armor", "tier": 2, "name": "Kevlar vest", "about": "one hole, patched"},
+  {"kind": "armor", "tier": 3, "name": "Security plate set", "about": "logo scratched off"},
+  {"kind": "armor", "tier": 4, "name": "Kurogane ghost suit", "about": "officially it does not exist"},
+  {"kind": "medicine", "tier": 1, "name": "Stimpack", "about": "one push and you stand again"},
+  {"kind": "medicine", "tier": 1, "name": "Street bandage", "about": "sterile, says the label"},
+  {"kind": "medicine", "tier": 2, "name": "Coagulant foam", "about": "closes wounds, stings like hell"},
+  {"kind": "medicine", "tier": 3, "name": "Nanite shot", "about": "the little ones know what to do"},
+  {"kind": "medicine", "tier": 4, "name": "Corp trauma kit", "about": "meant for people with a pension"},
+  {"kind": "tool", "tier": 1, "name": "Lockpick set", "about": "for doors without electronics", "skill": "Tech"},
+  {"kind": "tool", "tier": 1, "name": "Signal sniffer", "about": "hears every open network", "skill": "Hacking"},
+  {"kind": "tool", "tier": 2, "name": "Climbing gloves", "about": "stick to wet concrete", "skill": "Athletics"},
+  {"kind": "tool", "tier": 2, "name": "Sound dampers", "about": "steps like on snow", "skill": "Stealth"},
+  {"kind": "tool", "tier": 3, "name": "Ghost deck", "about": "leaves no logs", "skill": "Hacking"},
+  {"kind": "tool", "tier": 3, "name": "Drone eye", "about": "sees around corners", "skill": "Perception"},
+  {"kind": "tool", "tier": 4, "name": "Shirai black box", "about": "opens what must stay closed", "skill": "Hacking"},
+  {"kind": "implant", "tier": 1, "name": "Second-hand eye", "about": "slightly wrong colour", "skill": "Perception"},
+  {"kind": "implant", "tier": 2, "name": "Voice modulator", "about": "sounds like someone to trust", "skill": "Persuasion"},
+  {"kind": "implant", "tier": 3, "name": "Muscle weave", "about": "woven into both arms", "skill": "Melee"},
+  {"kind": "implant", "tier": 3, "name": "Aim link", "about": "a dot where the bullet will go", "skill": "Shooting"},
+  {"kind": "implant", "tier": 4, "name": "Phantom skin", "about": "cameras look past you", "skill": "Stealth"},
+  {"kind": "gear", "tier": 1, "name": "Cup noodles, case of 12", "about": "best before: yes"},
+  {"kind": "gear", "tier": 1, "name": "Rain poncho", "about": "everybody has one, nobody remembers you"},
+  {"kind": "gear", "tier": 2, "name": "Fake ID chip", "about": "good for one look"},
+  {"kind": "gear", "tier": 2, "name": "Smoke grenade", "about": "thirty seconds of nobody"},
+  {"kind": "gear", "tier": 3, "name": "Corp uniform", "about": "with a name tag that is not yours"},
+  {"kind": "gear", "tier": 4, "name": "Clean identity", "about": "born, taxed, unremarkable"}
+ ]
+}

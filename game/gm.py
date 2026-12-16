@@ -24,6 +24,7 @@ import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
 import scene_tags  # noqa: E402
 import turn as turn_py  # noqa: E402
+import world  # noqa: E402
 
 PROVIDERS = [  # name, address, where to get a key
     ("OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys"),
@@ -37,8 +38,8 @@ PROVIDERS = [  # name, address, where to get a key
     ("Ollama", "http://127.0.0.1:11434/v1", ""),
 ]
 GEMINI_HOST = "generativelanguage.googleapis.com"
-PROMPT = os.path.join(rpgpaths.RPG_ROOT, "prompts", "gm.txt")
-MAX_TOKENS = 4000
+PROMPTS = os.path.join(rpgpaths.RPG_ROOT, "prompts")
+MAX_TOKENS, LONG = 4000, 12000  # a scene, a whole world
 SILENCE, FIRST_WORD, WHOLE_ANSWER = 60, 90, 240  # seconds until the next connection gets its chance
 t = i18n.t
 
@@ -137,17 +138,17 @@ def models(conn):
 _fits = {}  # (address, model) -> which of the extras it accepts, learned from its first answer
 
 
-def extras(url):
+def extras(url, most=MAX_TOKENS):
     """Thinking costs the player waiting time and the scripts have done it already: off, else as little as possible, else
     nothing of it, for providers that refuse a field they do not know."""
     off, low = ({"reasoning": {"enabled": False}}, {"reasoning": {"effort": "low"}}) if (
         urlsplit(url).hostname or "").endswith("openrouter.ai") else ({"reasoning_effort": "none"}, {"reasoning_effort": "low"})
-    size = {"max_tokens": MAX_TOKENS}
+    size = {"max_tokens": most}
     return [size | off, size | low, size, {}]
 
 
-def _open(conn, messages):
-    tries, key = extras(conn["url"]), (conn["url"], conn["model"])
+def _open(conn, messages, most):
+    tries, key = extras(conn["url"], most), (conn["url"], conn["model"])
     for n in range(_fits.get(key, 0), len(tries)):
         try:
             r = urllib.request.urlopen(_request(conn, "/chat/completions", {
@@ -174,11 +175,11 @@ def _words(data, conn):
     return text or ""
 
 
-def ask(conn, messages, stopped=lambda: False):
+def ask(conn, messages, stopped=lambda: False, most=MAX_TOKENS):
     """The model's answer, piece by piece; '' = still thinking."""
     start, wrote, ended = time.monotonic(), False, False
     try:
-        with _open(conn, messages) as r:
+        with _open(conn, messages, most) as r:
             if "json" in (r.headers.get("Content-Type") or ""):  # the provider does not stream
                 yield _words(json.loads(r.read()), conn)
                 return
@@ -236,21 +237,31 @@ def wanted_roll(raw, finished=False):
     return m[1].strip(" .*_`[]") if m and (rest or finished or raw.endswith("\n")) else None
 
 
+def prompt(text, /, **words):
+    """A text from prompts/ with its {gaps} filled. Other braces stay as they are, they belong to the JSON in it."""
+    with open(os.path.join(PROMPTS, text + ".txt"), encoding="utf-8") as f:
+        return re.sub(r"\{(\w+)\}", lambda m: str(words.get(m[1], m[0])), f.read())
+
+
 def messages(brief, may_roll, first):
     import engine
+    here = world.current()
+    foes = "; ".join(f"{x['name']} ({x['level']})" for x in here.get("foes") or [])
     lines, meaning = engine.scene_format()
     task = ""
     if first:
         task = "This is the FIRST scene of a new game: a calm arrival and one quiet hook.\n\n"
-    elif "ROLLED for this action" in brief:
-        task = "Tell exactly the outcome that was ROLLED.\n\n"
+    elif "ROLLED for this action" in brief or "RESULT of this action" in brief and not may_roll:
+        task = "Tell exactly the outcome that was ROLLED or is the RESULT, all of it.\n\n"
     elif may_roll:
         task = ("FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
                 "someone threatens or hunts the player)? Then answer ONLY with this one line, the script rolls and asks you again:\n"
                 "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
-    with open(PROMPT, encoding="utf-8") as f:
-        return [{"role": "system", "content": f.read()},
-                {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in these lines:\n{lines}\n\n{meaning}"}]
+    if may_roll and "RESULT of this action" in brief:
+        task += "The RESULT above has happened as well, tell it in the scene.\n\n"
+    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"),
+                                                 foes=f"\nTypical opponents: {foes}." if foes else "")},
+            {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in these lines:\n{lines}\n\n{meaning}"}]
 
 
 # --------------------------------------------------------------------------
@@ -287,7 +298,11 @@ class Turn:
         self.rev += 1
 
     def state(self):
-        story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
+        if self.step in ("world", "goods"):  # what the model has come up with so far
+            names = re.findall(r'"name"\s*:\s*"([^"\\]{2,48})"', self.raw)[-12:]
+            story = [hud.text(" · ".join(names), "caption")] if names else []
+        else:
+            story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
         return {"id": self.id, "rev": self.rev, "action": self.action, "step": self.step, "error": self.error, "note": self.note,
                 "done": self.done, "ui": hud.roll_cards(self.rolls) + story}  # the dice have fallen before the story goes on
 
@@ -308,13 +323,33 @@ def start(args, sett, background=True):
             raise GMError(t("gm_busy"))
         if not connections(sett):
             raise GMError(t("gm_none"))
-        shown = [a for a in args if a not in ("--pick", "--use")]
-        current = Turn(" ".join(shown))
+        import engine
+        current = Turn(engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in args if a not in ("--pick", "--use")))
+    return _begin(play, args, sett, background)
+
+
+def _begin(job, what, sett, background=True):
     if background:
-        threading.Thread(target=_run, args=(current, args, sett), daemon=True).start()
+        threading.Thread(target=_run, args=(current, job, what, sett), daemon=True).start()
     else:
-        _run(current, args, sett)
+        _run(current, job, what, sett)
     return current
+
+
+def start_world(fields, sett, background=True):
+    global current
+    with _lock:
+        if busy():
+            raise GMError(t("gm_busy"))
+        idea = " ".join(str(fields.get("wg_idea") or "").split())
+        if not idea:
+            raise GMError(t("err_world_idea"))
+        if not connections(sett):
+            raise GMError(t("gm_none"))
+        if rpgpaths.has_character(rpgpaths.load_json(rpgpaths.STATE_PATH)):
+            raise GMError(t("gm_busy"))
+        current = Turn(t("world_making", idea=idea[:200]))
+    return _begin(make_world, fields, sett, background)
 
 
 def stop():
@@ -323,9 +358,9 @@ def stop():
         current.show(done=True, step="stopped")
 
 
-def _run(turn, args, sett):
+def _run(turn, job, what, sett):
     try:
-        play(turn, args, sett)
+        job(turn, what, sett)
         turn.show(step="done", done=True, note="")
     except Stopped:
         pass
@@ -336,6 +371,8 @@ def _run(turn, args, sett):
         print(f"gm.py: {type(e).__name__}: {e}", file=sys.stderr)
         if not turn.stopped:
             turn.show(error=t("gm_err_script", err=f"{type(e).__name__}: {e}"), done=True)
+    if job is play and turn.step == "done":
+        stock_up(sett)
 
 
 def open_turn(args):
@@ -404,7 +441,7 @@ REFUSED = re.compile(r"^DO (?:failed|skipped) (?!.*(?:already done|not paid)).*$
 def play(turn, args, sett):
     brief = open_turn(args)
     last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
-    may_roll = not args[0].startswith("--") and "ROLLED for this action" not in brief
+    may_roll = not args[0].startswith("--") and not re.search(r"ROLLED for this action|FIGHT LOST|HOURS LATER", brief)
     errors = []
     for conn in connections(sett):
         try:
@@ -429,7 +466,97 @@ def play(turn, args, sett):
             script("turn.py", text=turn_py.parse(text)[0] + "\n" + do)
 
 
-MENU = ("equip", "upgrade", "toggle", "language", "newgame")  # commands of the page that are no story turn
+# --------------------------------------------------------------------------
+# Worlds and the goods of their shops
+# --------------------------------------------------------------------------
+def long_answer(conn, talk, stopped, show=lambda raw: None):
+    raw, shown = "", 0.0
+    for piece in ask(conn, talk, stopped, LONG):
+        raw += piece
+        if time.monotonic() - shown > 0.4:
+            shown = time.monotonic()
+            show(raw)
+    return THINK.sub("", raw)
+
+
+def ask_goods(conn, place, lang, stopped=lambda: False, show=lambda raw: None):
+    """The list of everything the shops of a world can have -> [] if the answer is of no use."""
+    wish = prompt("goods", name=place["name"], setting=place["setting"], language=i18n.name(lang), skills=", ".join(world.SKILLS),
+                  implants=place.get("implants") or "cyberware")
+    return world.check_goods(long_answer(conn, [{"role": "user", "content": wish}], stopped, show), place.get("skills"))
+
+
+def make_world(turn, fields, sett):
+    """The player's idea -> a world with places, roles, opponents and goods, ready for a character."""
+    lang = i18n.current() or i18n.DEFAULT
+    wishes = "\n".join(f"- {name}: {' '.join(str(fields.get(key) or '').split())[:600]}" for key, name in (
+        ("wg_idea", "Idea"), ("wg_place", "Place and time"), ("wg_mood", "Mood"), ("wg_foes", "Opponents and powers"),
+        ("wg_avoid", "Must NOT appear")) if str(fields.get(key) or "").strip())
+    wish, errors = {"role": "user", "content": prompt("world", language=i18n.name(lang), wishes=wishes)}, []
+    halt, show = lambda: turn.stopped, lambda raw: turn.show(raw=raw)
+    for conn in connections(sett):
+        try:
+            turn.show(step="world", raw="")
+            raw = long_answer(conn, [wish], halt, show)
+            made, wrong = world.check_world(raw, lang)
+            if not made:  # once more, with what is missing
+                turn.show(step="check")
+                raw = long_answer(conn, [wish, {"role": "assistant", "content": raw}, {"role": "user", "content": " ".join(wrong)
+                                  + " Answer again with the whole JSON object, complete and correct."}], halt)
+                made, wrong = world.check_world(raw, lang)
+            if made:
+                break
+            errors.append(f"{conn['model']}: {t('gm_err_world')}")
+        except GMError as e:
+            errors.append(str(e))
+        turn.show(note=errors[-1])
+    else:
+        raise GMError("\n".join(errors))
+    for conn in [conn] + [c for c in connections(sett) if c is not conn]:
+        try:
+            turn.show(step="goods", raw="")
+            made["goods"] = ask_goods(conn, made, lang, halt, show)
+        except GMError as e:  # a world without it can be played: asked for again after the first scene
+            print(f"gm.py: no goods: {e}", file=sys.stderr)
+        if made.get("goods"):
+            break
+    if turn.stopped:
+        raise Stopped()
+    script("engine.py", "world", world.keep(made)["id"])
+
+
+GOODS_TRIES = 3
+_goods = {"game": None, "tries": 0}
+
+
+def _game():
+    """Which game is running: an answer that comes late must not end up in the next one."""
+    p = (rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player") or {})
+    return [world.current().get("id"), i18n.current(), p.get("name"), p.get("handle"), p.get("role")]
+
+
+def stock_up(sett):
+    """After a scene, while the player reads: has the model filled the shops of this game yet? Never more than a few tries."""
+    game = _game()
+    if _goods["game"] != game:
+        _goods.update(game=game, tries=0)
+    if world.has_goods() or _goods["tries"] >= GOODS_TRIES:
+        return
+    _goods["tries"] += 1
+    for conn in connections(sett):
+        try:
+            found = ask_goods(conn, world.current(), i18n.current() or i18n.DEFAULT)
+        except GMError as e:
+            print(f"gm.py: no goods: {e}", file=sys.stderr)
+            continue
+        if found and _game() == game:
+            world.keep_goods(found)
+        if found:
+            return
+
+
+# commands of the page that are no story turn
+MENU = ("equip", "upgrade", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle")
 
 
 def press(data, sett):
@@ -450,6 +577,8 @@ def press(data, sett):
         if out.startswith("CREATED") and connections(sett):
             return {"turn": start([t("gm_begin")], sett).id}
         return {"changed": True}
+    if data.get("form") == "world":
+        return {"turn": start_world(fields, sett).id}
     cmd = [str(x) for x in data.get("cmd") or []]
     if cmd[:1] == ["act"] and len(cmd) > 1 and cmd[-1]:
         return {"turn": start(cmd[1:], sett).id}

@@ -14,6 +14,7 @@ import engine  # noqa: E402
 import gm  # noqa: E402
 import hud  # noqa: E402
 import rpgpaths  # noqa: E402
+import world  # noqa: E402
 
 MOODS = ["Der Regen trommelt auf das Vordach, irgendwo heult eine Sirene", "Neonlicht flackert über nassen Beton und niemand sagt ein Wort",
          "Ein Aufzug rattert nach oben, es riecht nach Ozon und altem Öl"]
@@ -74,15 +75,15 @@ class GameTests(unittest.TestCase):
         for f in ("history.jsonl", "open_turn.json", "latest_scene.json", "log.md", "state.json", "settings.json"):
             if os.path.exists(os.path.join(SAVE, f)):
                 os.remove(os.path.join(SAVE, f))
-        rpgpaths.ensure_save_dir("neon_ash", "de")
+        world.start_save("de")
         st = rpgpaths.load_json(rpgpaths.STATE_PATH)
         st |= {"language": "de", "character_created": True}
-        st["player"] |= {"name": "Vex", "role": "Netrunner", "hp": 10, "max_hp": 10, "credits": 100}
+        st["player"] |= {"name": "Vex", "role": "Hacker", "hp": 10, "max_hp": 10, "credits": 100}
         rpgpaths.save_json(rpgpaths.STATE_PATH, st)
         Provider.script.clear()
         Provider.seen.clear()
         gm._fits.clear()
-        gm.current = None
+        gm.current, gm.GOODS_TRIES = None, 0
         self.use("one")
 
     def use(self, *models, key="secret"):
@@ -140,7 +141,7 @@ class GameTests(unittest.TestCase):
         self.assertIn("Chip Eins", json.dumps(page["tabs"]["inventory"], ensure_ascii=False))
         self.assertFalse(os.path.exists(rpgpaths.OPEN_TURN_PATH))
         sent = Provider.seen[0]["messages"][1]["content"]
-        for needed in ("PLAYER ACTION: Ich sehe mich um", "Vex (Netrunner)", "FIRST scene", "ACTIONS:"):
+        for needed in ("PLAYER ACTION: Ich sehe mich um", "Vex (Hacker)", "FIRST scene", "ACTIONS:"):
             self.assertIn(needed, sent)
         for machinery in ("engine.py", "turn.py", "EOF", "python3"):  # nothing here is run or copied by the model
             self.assertNotIn(machinery, sent)
@@ -259,8 +260,10 @@ class GameTests(unittest.TestCase):
         self.assertEqual(hud.history(), [])
         self.assertIn("form", self.page())
         self.client.post("/api/play", json={"cmd": ["language", "de"]})
+        self.assertIn("wg_idea", json.dumps(self.page()["form"]))
+        self.client.post("/api/play", json={"cmd": ["world", "neon_ash"]})
         self.assertIn("cc_name", json.dumps(self.page()["form"]))
-        form = {"cc_name": "", "cc_gender": "weiblich", "cc_role": "Netrunner"} | {"cc_" + k: "0" for k in engine.STATS}
+        form = {"cc_name": "", "cc_gender": "weiblich", "cc_role": "Hacker"} | {"cc_" + k: "0" for k in engine.STATS}
         self.client.post("/api/play", json={"form": "character", "fields": form})
         self.assertIn("form", self.page())
         with mock.patch.object(gm, "start", return_value=mock.Mock(id="t")) as start:

@@ -96,6 +96,7 @@ def finish(raw):
     for place in opts["AT"][-1:]:
         engine.at(place)
     rpgpaths.save_json(path, book | {"did": did})  # at once: a call that is stopped halfway and repeated must not book twice
+    engine.settle()
     if unpaid:  # the scene may tell of a purchase that never happened: player and next turn get the truth
         opts["ALERT"].append(f"{i18n.t('unpaid_title')}|{unpaid}|warning")
         opts["LOG"].append(unpaid)

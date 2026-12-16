@@ -31,6 +31,7 @@ from urllib.parse import quote, urlencode
 
 import i18n
 import rpgpaths
+import world
 
 TTS_DIR = os.path.join(rpgpaths.SAVE_DIR, "tts")
 VENV_DIR = os.path.join(TTS_DIR, "venv")
@@ -337,6 +338,8 @@ def find_image(name):
 
 def full_prompt(kind, prompt, sett):
     style = sett.get("image_style", DEFAULT_IMAGE_STYLE)
+    if style == DEFAULT_IMAGE_STYLE:  # nobody has written a style of their own: the one of the world
+        style = world.current().get("picture_style") or style
     if kind == "portrait":
         prompt = f"portrait of {prompt}, head and shoulders, looking at the viewer"
     elif kind == "location":

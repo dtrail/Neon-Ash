@@ -17,6 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
+import world  # noqa: E402
 
 BACKUP_DIR = os.path.join(rpgpaths.SAVE_DIR, "backups")
 KEEP = 30
@@ -168,7 +169,7 @@ def check(path=None):
             rpgpaths.save_json(path, saved)
             return saved, [i18n.t("sc_restored", i18n.current(saved), name=name, broken=os.path.basename(broken))]
         os.remove(path)  # only the state is rebuilt; log.md and rules.md stay
-        rpgpaths.ensure_save_dir("neon_ash", lang or "en")
+        world.start_save(lang or "en")
         state = rpgpaths.load_json(path)
         if lang:
             state["language"] = lang

@@ -18,6 +18,7 @@ import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
 import scene_tags  # noqa: E402
 import hud  # noqa: E402
+import world  # noqa: E402
 
 STATE = {
     "name": "Godis", "archetype": "Netrunner", "hp": 9, "max_hp": 11, "essenz": 5.5,
@@ -84,7 +85,7 @@ def commands(ui):
 
 def form(body=0, **other):
     """The answer of the character form."""
-    return json.dumps({"cc_name": "Vex", "cc_handle": "Glitch", "cc_gender": "weiblich", "cc_role": "Netrunner", "cc_BODY": body, "cc_REF": 1,
+    return json.dumps({"cc_name": "Vex", "cc_handle": "Glitch", "cc_gender": "weiblich", "cc_role": "Hacker", "cc_BODY": body, "cc_REF": 1,
                        "cc_TECH": 2, "cc_MIND": 1, "cc_PRES": 0, "cc_look": "silberner Undercut", "cc_background": "Straße"} | other)
 
 
@@ -293,10 +294,7 @@ if __name__ == "__main__":
 
 def red_state(lang="de"):
     """Fresh copy of the Neon Ash template (map, no character yet) in a game language."""
-    with open(os.path.join(ROOT, "templates", "neon_ash", f"state.{lang}.json"), encoding="utf-8") as f:
-        st = json.load(f)
-    st["language"] = lang
-    return st
+    return world.start_state(world.builtin(lang), lang) | {"world": "neon_ash"}
 
 
 def full_state():
@@ -321,7 +319,7 @@ def lite_state(lang="de"):
     st["paused"] = False
     st["ruleset"] = "neon_ash_lite"
     st["player"].update({
-        "name": "Vex", "handle": "Glitch", "role": "Netrunner", "gender": "female",
+        "name": "Vex", "handle": "Glitch", "role": "Hacker", "gender": "female",
         "stats": {"BODY": 1, "REF": 1, "TECH": 2, "MIND": 0, "PRES": 0},
         "skills": {"Hacking": 2, "Tech": 1, "Perception": 1, "Stealth": 1, "Shooting": 1},
         "hp": 12, "max_hp": 12, "armor": 1, "credits": 500, "xp": 0,
@@ -389,7 +387,7 @@ class LiteRulesTests(unittest.TestCase):
         self.assertIn("No weapon", self.run_engine("attack", "Railgun"))
 
     def test_money_and_items_cannot_go_wrong(self):
-        self.assertIn("NOT ENOUGH CREDITS", self.run_engine("credits", "-600"))
+        self.assertIn("NOT ENOUGH MONEY", self.run_engine("credits", "-600"))
         self.assertIn("= 450", self.run_engine("credits", "-50"))
         self.run_engine("item", "use", "Stimpack")
         self.run_engine("item", "use", "Stimpack")
@@ -445,10 +443,34 @@ class LiteRulesTests(unittest.TestCase):
         self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH)["pending_events"], [])
 
     def test_luck(self):
-        self.assertIn("2/3", self.run_engine("luck"))
-        self.run_engine("luck"), self.run_engine("luck")
+        """A switch before the dice fall: three dice, the best two count. It costs a point only when it was used."""
+        luck = lambda: rpgpaths.load_json(rpgpaths.STATE_PATH)["player"]["luck"]["cur"]  # noqa: E731
+        usual = self.engine.chance(lite_state()["player"], "Hacking", 15)[1]
+        self.assertIn("ON", self.run_engine("luck"))
+        self.assertIn("OFF", self.run_engine("luck"))
+        self.assertEqual(luck(), 3)
+        self.run_engine("luck")
+        self.assertGreater(self.engine.chance(rpgpaths.load_json(rpgpaths.STATE_PATH)["player"], "Hacking", 15)[1], usual)
+        with mock.patch("random.randint", side_effect=[1, 5, 4]):
+            self.assertIn("2d6 [4, 5] with luck → 14", self.run_engine("check", "Hacking", "13"))
+        self.assertEqual(luck(), 2)
+        self.assertIn("2d6 [", self.run_engine("check", "Hacking", "13"))  # only the one roll
+        self.assertEqual(luck(), 2)
+        self.run_engine("quest", "add", "Der Chip", "Bring ihn zurück")
+        self.run_engine("quest", "done", "Der Chip")
+        self.run_engine("quest", "done", "Der Chip")
+        self.assertEqual(luck(), 3)  # a finished job brings one back, once
+        for _ in range(3):
+            self.run_engine("luck")
+            self.run_engine("check", "Hacking", "13")
         self.assertIn("No luck left", self.run_engine("luck"))
-        self.assertIn("3/3", self.run_engine("luck", "rest"))
+        self.change_hp(4)
+        self.assertIn("RESTED: HP 10/12, luck 3", self.run_engine("rest"))
+
+    def change_hp(self, hp):
+        st = rpgpaths.load_json(rpgpaths.STATE_PATH)
+        st["player"]["hp"] = hp
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
 
     def test_at_moves_the_circle_lifts_the_fog_and_costs_time(self):
         st = lambda: rpgpaths.load_json(rpgpaths.STATE_PATH)  # noqa: E731
@@ -471,12 +493,12 @@ class LiteRulesTests(unittest.TestCase):
         self.assertEqual(st(), before)
         self.run_engine("at", "Safehouse")
         self.assertEqual(st()["location"]["node"], "safehouse")
-        self.assertIn("Discovered", self.run_engine("discover", "Ripperdoc"))
+        self.assertIn("Discovered", self.run_engine("discover", "Hinterhofklinik"))
         self.assertEqual(st()["location"]["node"], "safehouse")
 
     def test_init_from_template_never_overwrites(self):
         rpgpaths.save_json(rpgpaths.STATE_PATH, {"mine": True})
-        rpgpaths.ensure_save_dir("neon_ash")
+        world.start_save()
         self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH), {"mine": True})
 
 
@@ -894,14 +916,14 @@ class CharacterCreationTests(unittest.TestCase):
         self.assertLessEqual({n["id"] for n in each(form) if n.get("id")}, set(create["fields"]))  # nothing typed gets lost
 
     def test_create_valid_character(self):
-        out = self.run_engine("create", form(body=0, cc_role="Netrunner – whatever the description says",
+        out = self.run_engine("create", form(body=0, cc_role="Hacker – whatever the description says",
                                                  cc_look="young woman, neon green braids, scar"))
         self.assertIn("CREATED", out)
         st = rpgpaths.load_json(rpgpaths.STATE_PATH)
         p = st["player"]
         self.assertTrue(st["character_created"])
         self.assertFalse(st["paused"])
-        self.assertEqual((p["name"], p["gender"], p["role"]), ("Vex", "female", "Netrunner"))
+        self.assertEqual((p["name"], p["gender"], p["role"]), ("Vex", "female", "Hacker"))
         self.assertEqual(p["stats"], {"BODY": 0, "REF": 1, "TECH": 2, "MIND": 1, "PRES": 0})
         self.assertEqual((p["hp"], p["max_hp"], p["luck"]), (10, 10, {"cur": 3, "max": 3}))  # 10 + 2 x BODY
         self.assertEqual(p["skills"]["Hacking"], 2)
@@ -979,9 +1001,11 @@ class LanguageTests(unittest.TestCase):
         st = rpgpaths.load_json(rpgpaths.STATE_PATH)
         self.assertEqual(st["language"], "en")
         self.assertIn("Sector 1", st["location"]["name"])
+        self.assertEqual(commands(hud.creation_form())["Play here"], ["world", "neon_ash"])
+        self.run_engine("world", "neon_ash")
         dumped = json.dumps(hud.creation_form(), ensure_ascii=False)
         self.assertIn('"options": ["male", "female"]', dumped)
-        self.assertIn("Netrunner – ", dumped)
+        self.assertIn("Hacker – ", dumped)
         self.assertIn("CREATED", self.run_engine("create", form(body=0, cc_gender="female")))
         p = rpgpaths.load_json(rpgpaths.STATE_PATH)["player"]
         self.assertIn("Perception", p["skills"])
@@ -1030,7 +1054,7 @@ class LanguageTests(unittest.TestCase):
         self.run_engine("newgame")
         self.assertIn("buttons and menus stay English", self.run_engine("language", "Español"))
         self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH)["language"], "es")
-        self.assertIn("New character", json.dumps(hud.creation_form()))  # English until installed
+        self.assertIn("Which world", json.dumps(hud.creation_form()))  # English until installed
 
     def test_voices_follow_the_language(self):
         import providers
@@ -1057,12 +1081,20 @@ class LanguageTests(unittest.TestCase):
         for sid, info in skills.items():
             self.assertIn(info["stat"], self.engine.STATS)
             self.assertEqual(self.engine.resolve(info["de"]), ("skill", sid))
-        for role, pack in self.engine.load_roles().items():
-            self.assertEqual(len(pack["desc"]), 2, role)
-            for g in pack["gear"]:
-                self.assertIn(g["kind"], ("weapon", "armor", "consumable", "tool", "vehicle", "gear"), role)
-                if g["kind"] == "weapon":
-                    self.assertIn(g["skill"], skills, role)
+        shape = lambda x: {k: shape(v) for k, v in x.items()} if isinstance(x, dict) else [shape(v) for v in x] if isinstance(x, list) else x if isinstance(x, int) else 0  # noqa: E731
+        en, de = world.builtin("en"), world.builtin("de")
+        for key in en:
+            self.assertEqual(shape(en[key]), shape(de[key]), key)  # the same world in both languages
+        for lang, w in (("en", en), ("de", de)):
+            self.assertEqual(len(world.check_goods(json.dumps(w["goods"], ensure_ascii=False))), len(w["goods"]), lang)
+            for kind in world.ITEMS:
+                self.assertEqual({g["tier"] for g in w["goods"] if g["kind"] == kind}, {1, 2, 3, 4}, kind)
+            ids = {p["id"] for p in w["places"]}
+            self.assertLessEqual({i for r in w["roads"] for i in r}, ids)
+            for role in w["roles"]:
+                self.assertTrue(role["about"])
+                for g in role["gear"]:
+                    self.assertIn(g["kind"], [*world.ITEMS, "vehicle"])
         self.assertEqual([n["id"] for n in red_state("en")["map"]["nodes"]],
                          [n["id"] for n in red_state("de")["map"]["nodes"]])
 
@@ -1217,7 +1249,7 @@ class TurnScriptTests(unittest.TestCase):
         had = self.player()["inventory"]
         for _ in range(2):  # the second call is refused as well and not "already done"
             r = self.run_turn(buy)
-            for want in ("NOT ENOUGH CREDITS", "DO skipped 'item add sturmgewehr': not paid"):
+            for want in ("NOT ENOUGH MONEY", "DO skipped 'item add sturmgewehr': not paid"):
                 self.assertIn(want, r.stdout)
             self.assertIn("Du hast nur 500 Cr", texts(page()["chat"][-1]))  # the text tells of a purchase: the player must know
             p = self.player()
@@ -1286,6 +1318,8 @@ class NoCharacterTests(unittest.TestCase):
         picker = [b for b in each(hud.creation_form(), "button") if b.get("form") == "language"]
         self.assertEqual(picker[0]["fields"], ["lang_other"])
         self.run_engine("language", "Deutsch")
+        self.assertEqual([b["form"] for b in each(hud.creation_form(), "button") if b.get("form")], ["world"])
+        self.run_engine("world", "neon_ash")
         self.assertEqual([b["form"] for b in each(hud.creation_form(), "button")], ["character"])
         self.assertIn("NOT CREATED", self.run_engine("create", form(body=0, cc_name="")))
         self.assertIn("Glitch", json.dumps(hud.creation_form()))  # the other answers are still there
@@ -1451,7 +1485,7 @@ class ReviewRound2Tests(unittest.TestCase):
     # --- form, buttons, map
     def test_form_needs_five_numbers(self):
         rpgpaths.save_json(rpgpaths.STATE_PATH, red_state())
-        out = self.run_engine("create", "name: Godis, gender: m, role: Netrunner, body: slim, ref: 1, tech: 1, mind: 1, pres: 0")
+        out = self.run_engine("create", "name: Godis, gender: m, role: Hacker, body: slim, ref: 1, tech: 1, mind: 1, pres: 0")
         self.assertIn("NOT CREATED", out)
 
     def test_special_characters_survive(self):
@@ -1530,7 +1564,7 @@ class GuttedSaveTests(unittest.TestCase):
         self.assertEqual(st["language"], "en")
         self.assertIn("Sector 1", st["location"]["name"])
         self.assertFalse(st["character_created"])
-        self.assertIn("New character", ui)
+        self.assertIn("Which world", ui)
 
     def test_gutted_without_language_gets_picker(self):
         rpgpaths.save_json(rpgpaths.STATE_PATH, {"foo": 1})
@@ -1595,7 +1629,7 @@ class StoryTurnTests(unittest.TestCase):
         self.assertFalse(arrived())
         ask = " ".join(self.engine.scene_format())
         self.assertIn("AT = Safehouse or Bar 'Datenfluss' or Kiosk 24/7, copied exactly", ask)
-        self.assertIn("Ripperdoc 'Nadel'", ask)  # next to a known place, the story may lead there
+        self.assertIn("Hinterhofklinik 'Nadel'", ask)  # next to a known place, the story may lead there
         self.assertNotIn("Containerhafen", ask)
         self.assertIn("AT:", ask)
         self.run_engine("act", "Zur Bar")
@@ -1621,11 +1655,11 @@ class StoryTurnTests(unittest.TestCase):
         self.change(hp=1)
         with mock.patch("random.randint", return_value=3):
             out = self.run_engine("act", "--use", "Stimpack")
-            for want in ("PLAYER ACTION: use Stimpack", "already in the save", "USED Stimpack"):
+            for want in ("PLAYER ACTION: use Stimpack", "booked already", "USED Stimpack"):
                 self.assertIn(want, out)
             after = rpgpaths.load_json(rpgpaths.STATE_PATH)["player"]
             self.assertGreater(after["hp"], 1)
-            self.assertIn("used up already", self.run_engine("act", "--use", "Stimpack"))
+            self.assertIn("USED Stimpack (1 left)" if "1 left" in out else "USED Stimpack", self.run_engine("act", "--use", "Stimpack"))  # the same answer, nothing used again
             self.turn("[Narrator]: Besser.\nDO: item use \"Stimpack\"")  # the GM books it once more
         self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH)["player"], after)
 
@@ -1664,7 +1698,7 @@ class StoryTurnTests(unittest.TestCase):
 
     def test_act_opens_the_turn_and_the_scene_closes_it(self):
         out = self.run_engine("act", "Den Chip nehmen")
-        for want in ("PLAYER ACTION: Den Chip nehmen", "Vex (Netrunner)"):
+        for want in ("PLAYER ACTION: Den Chip nehmen", "Vex (Hacker)"):
             self.assertIn(want, out)
         self.assertTrue(os.path.exists(rpgpaths.OPEN_TURN_PATH))
         self.turn("[Narrator]: Der Chip ist warm.")
@@ -1711,7 +1745,7 @@ class StoryTurnTests(unittest.TestCase):
         ui = self.turn("[Narrator]: Die Drohne sucht dich.\nACTIONS: Drohne hacken [Hacking 13] | Leise gehen (Schleichen DV 10) | "
                        "Schießen [attack 18] | Warten [leise]")
         labels = list(commands(ui["buttons"]))
-        self.assertEqual([x.split(" · ")[0] for x in labels], ["Drohne hacken", "Leise gehen", "Schießen", "Warten [leise]"])
+        self.assertEqual([x.split(" · ")[0] for x in labels], ["Drohne hacken", "Leise gehen", "Schießen", "Warten [leise]", "🍀 Glück einsetzen (3/3)"])
         self.assertRegex(labels[0], " · [🟢🟡🔴] Hacken$")
         self.assertRegex(labels[1], " · [🟢🟡🔴] Schleichen$")
         self.assertRegex(labels[2], " · 🔴 Schießen$")
@@ -1723,9 +1757,6 @@ class StoryTurnTests(unittest.TestCase):
         for again in (("act", "--pick", "Drohne hacken"), ("check", "Hacken", "10")):  # no second try until it fits
             self.assertIn("CRITICAL FAILURE", self.run_engine(*again))
         self.assertEqual(len(load(rpgpaths.OPEN_TURN_PATH)["rolls"]), 1)
-        self.run_engine("luck")
-        self.assertRegex(self.run_engine("check", "Hacken", "10"), "SUCCESS|FAILURE")  # luck buys one
-        self.assertEqual(len(load(rpgpaths.OPEN_TURN_PATH)["rolls"]), 2)
         self.assertIn("🎲 Hacken: Kritischer Fehlschlag", texts(self.turn("[Narrator]: Alarm!\nACTIONS: Auf sie schießen [Shooting 10] | Weg")))
         self.change(equipped={"weapon": "Pistole"}, inventory=[{"name": "Pistole", "skill": "Shooting", "damage": "1d6"}])
         with mock.patch("random.randint", side_effect=[6, 6, 4, 3]):

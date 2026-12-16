@@ -109,6 +109,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     <button data-tab="quests" class="ingame">{{w_tab_quests}}</button>
     <button data-tab="character" class="ingame">{{w_tab_character}}</button>
     <button data-tab="inventory" class="ingame">{{w_tab_inventory}}</button>
+    <button data-tab="shop" id="nav-shop" hidden>{{w_tab_shop}}</button>
     <button data-tab="map" class="ingame">{{w_tab_map}}</button>
     <button data-tab="settings">{{w_tab_settings}}</button>
 </nav>
@@ -144,6 +145,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     <section id="tab-quests" class="page"></section>
     <section id="tab-character" class="page"></section>
     <section id="tab-inventory" class="page"></section>
+    <section id="tab-shop" class="page"></section>
     <section id="tab-map" class="page"></section>
     <section id="tab-settings" class="page">
         <div class="card" id="gm-card">
@@ -346,8 +348,10 @@ const NODES = {
     },
     button: n => {
         const b = el('button', n.variant || 'filled', n.label);
-        b.disabled = n.enabled === false;
+        b.disabled = b.off = n.enabled === false;
         b.onclick = () => {
+            if (n.tab) { switchTab(n.tab); return; }
+            if (n.fill) { for (const [id, words] of Object.entries(n.fill)) document.querySelector('[data-field="' + id + '"]').value = words; return; }
             const what = {cmd: n.cmd, form: n.form, fields: {}};
             for (const id of n.fields || []) {
                 const f = document.querySelector('[data-field="' + id + '"]');
@@ -407,7 +411,7 @@ async function refresh() {
     if (form) {
         put('form', [data.form]);
         for (const id of ['chat', 'choices']) put(id, []);
-        $('status').hidden = true; shownScene = '';
+        $('status').hidden = $('nav-shop').hidden = true; shownScene = '';
         if (!was) switchTab('game');
     } else {
         status(data);
@@ -416,6 +420,8 @@ async function refresh() {
         for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
         $('say').placeholder = data.hint;
         $('c-pause').textContent = data.paused ? T.w_paused : '';
+        $('nav-shop').hidden = !data.tabs.shop.length;
+        if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);
     }
     if (data.turn && !running) follow(data.turn);  // the page was closed while the game master was writing
@@ -458,7 +464,7 @@ function lock() {
     $('choices').hidden = !!running;
     $('send').disabled = off;
     $('choices').querySelectorAll('button').forEach(b => { b.disabled = off; });
-    document.querySelectorAll('#tab-quests button, #tab-inventory button, #tab-character button').forEach(b => { b.disabled = !!running; });
+    document.querySelectorAll('#form button, #tab-quests button, #tab-inventory button, #tab-character button, #tab-shop button').forEach(b => { b.disabled = !!running || !!b.off; });
 }
 function trouble(text, retry) {
     $('trouble').hidden = !text;

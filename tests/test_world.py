@@ -1,0 +1,373 @@
+"""Fights, shops and worlds: everything where the model brings the names and the scripts the numbers."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_game  # noqa: E402
+from client import SAVE  # noqa: E402
+
+import engine  # noqa: E402
+import gm  # noqa: E402
+import hud  # noqa: E402
+import rpgpaths  # noqa: E402
+import world  # noqa: E402
+
+WORLD = {
+    "name": "Salzkrone", "about": "Inseln und Flüche.", "setting": "Eine Inselkette um 1720. " * 6, "currency": "Dublonen", "time": "Tag 1, 08:00",
+    "skills": {"Hacking": "Schlösser", "Shooting": "Schießen", "Unsinn": "x"}, "implants": "Tattoos",
+    "roles": [{"name": n, "about": "…", "skills": ["Schlösser", "Melee", "Stealth"], "trait": "Seebeine", "gear": [
+        {"kind": "blade", "name": "Entermesser"}, {"kind": "tool", "name": "Dietrich", "skill": "Schlösser"}, {"kind": "kanone", "name": "x"}, "y"]}
+        for n in ("Freibeuter", "Navigatorin", "Schmuggler", "Schmuggler")],
+    "places": [{"name": "Kajüte", "type": "home", "danger": 1, "near": ["Hafen"]}, {"name": "Hafen", "type": "market", "danger": 2, "near": ["Kajüte", "Taverne"]},
+               {"name": "Taverne", "type": "bar", "danger": "3", "near": []}, {"name": "Bucht", "type": "lagune", "danger": 99, "near": ["Nirgendwo"]},
+               {"name": "Ruine", "type": "ruin", "near": "Bucht"}, {"name": "Fort", "type": "power", "danger": 4, "near": ["Ruine"]}],
+    "factions": ["Krone", "Bruderschaft", 7], "foes": [{"name": "Seewolf", "level": "weak"}, {"name": "Kapitän Rabe", "level": "gott"}],
+    "picture_style": "oil painting, golden light"}
+
+
+def goods_list(n=30):
+    return "Gern! [" + ",\n".join(json.dumps({"kind": list(world.ITEMS)[i % 7], "tier": i % 4 + 1, "name": f"Ware {i}", "about": "alt", "skill": "Stealth", "price": 1})
+                                  for i in range(n)) + ',\n{"kind": "gun", "ti'
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        for f in ("history.jsonl", "open_turn.json", "latest_scene.json", "log.md", "state.json", "world.json", "goods.json", "creation_draft.json"):
+            if os.path.exists(os.path.join(SAVE, f)):
+                os.remove(os.path.join(SAVE, f))
+        shutil.rmtree(world.WORLDS_DIR, ignore_errors=True)
+        world.start_save("de")
+        self.change(hp=12, max_hp=12, armor=0, credits=500, name="Vex", role="Hacker", stats={"REF": 1}, skills={"Shooting": 2},
+                    inventory=[{"name": "Pistole", "type": "weapon", "damage": "1d6", "skill": "Shooting", "value": 60}], equipped={"weapon": "Pistole"})
+
+    def state(self):
+        return rpgpaths.load_json(rpgpaths.STATE_PATH)
+
+    def change(self, **player):
+        st = self.state()
+        st["character_created"] = True
+        st["player"].update(player)
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+
+    def run_engine(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            engine.main(list(args))
+        return out.getvalue()
+
+    def turn(self, scene):
+        import turn
+        with contextlib.redirect_stdout(io.StringIO()):
+            turn.finish(scene)
+        return self.page()
+
+    def page(self):
+        return hud.page(self.state(), lambda items: ({}, False))
+
+    def buttons(self, ui):
+        found = []
+
+        def walk(x):
+            if isinstance(x, dict):
+                if x.get("type") == "button":
+                    found.append(x)
+                x = list(x.values())
+            if isinstance(x, list):
+                for y in x:
+                    walk(y)
+        walk(ui)
+        return {b["label"]: b for b in found}
+
+
+class FightTests(Base):
+    def fight(self, do='foe "Rostengel" normal'):
+        return self.turn(f"[Narrator]: Jemand zieht ein Messer und kommt näher.\nACTIONS: Schießen [attack 13] | Reden [Persuasion 10]\nDO: {do}")
+
+    def test_the_script_runs_the_fight(self):
+        ui = self.fight()
+        labels = list(self.buttons(ui["buttons"]))
+        self.assertTrue(labels[0].startswith("Rostengel angreifen · "))
+        self.assertFalse(any(x.startswith("Schießen") for x in labels))  # the script's attack has the true chance
+        self.assertTrue(any(x.startswith("Reden") for x in labels))
+        with mock.patch("random.randint", side_effect=[5, 4, 2, 1, 1]):  # hit for 2, the opponent rolls a double one
+            out = self.run_engine("act", "--fight", "attack", "Rostengel")
+        self.assertIn("Rostengel takes 2, still standing", out)
+        self.assertIn("Rostengel misses", out)
+        self.assertEqual(self.state()["fight"]["foes"][0]["hp"], 4)
+        with mock.patch("random.randint", side_effect=AssertionError("rolled twice")):  # a failed request repeats nothing
+            self.assertIn("takes 2", self.run_engine("act", "--fight", "attack", "Rostengel"))
+        ui = self.turn("[Narrator]: Er taumelt, fängt sich und hebt das Messer.\nACTIONS: Reden\nDO: damage 5 | foe \"Rostengel\" normal")
+        self.assertEqual(self.state()["player"]["hp"], 12)  # the hits of the round were booked by the script
+        self.assertEqual(len(self.state()["fight"]["foes"]), 1)
+        self.assertIn("Gegner am Zug", json.dumps(ui["chat"][-1], ensure_ascii=False))
+
+    def test_victory_brings_loot_once_and_the_dead_stay_down(self):
+        self.fight('foe "Kampfdrohne" tough')
+        st = self.state()
+        st["fight"]["foes"][0]["hp"] = 1
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        with mock.patch("random.randint", return_value=5):
+            out = self.run_engine("act", "--fight", "attack", "Kampfdrohne")
+        self.assertIn("FIGHT WON", out)
+        self.assertNotIn("STRIKE BACK", out)
+        p = self.state()["player"]
+        self.assertEqual((p["credits"], p["xp"], self.state()["fight"]), (650, 1, None))
+        ui = self.turn('[Narrator]: Die Drohne stürzt in den Regen und liegt still.\nACTIONS: Weiter\nDO: foe "Kampfdrohne" tough')
+        self.assertFalse(self.state()["fight"])
+        self.assertIn("Kampf gewonnen", json.dumps(ui["chat"][-1], ensure_ascii=False))
+
+    def test_many_names_and_levels(self):
+        self.fight('foe "Schläger" weak 3 | foe "Boss Karl" endgegner | foe Ratte | foe "Noch einer" weak')
+        self.assertEqual([(x["name"], x["level"]) for x in self.state()["fight"]["foes"]], [
+            ("Schläger 1", "weak"), ("Schläger 2", "weak"), ("Schläger 3", "weak"), ("Boss Karl", "boss"), ("Ratte", "normal")])
+        self.run_engine("foe", "gone", "Karl")
+        self.run_engine("foe", "hurt", "Ratte", "99")
+        self.assertEqual([x["name"] for x in engine.foes(self.state())], ["Schläger 1", "Schläger 2", "Schläger 3"])
+        self.run_engine("fight", "end")
+        self.assertFalse(engine.foes(self.state()))
+
+    def test_cover_flight_and_a_good_idea(self):
+        self.fight()
+        with mock.patch("random.randint", side_effect=[6, 5]):  # 11 + 2 against 10 + REF 1 + cover 3
+            self.assertIn("misses", self.run_engine("act", "--fight", "cover"))
+        self.assertTrue(self.state()["fight"]["aim"])
+        self.turn("[Narrator]: Kugeln schlagen in den Beton, du bleibst unten.\nACTIONS: Reden [Persuasion 10]")
+        with mock.patch("random.randint", side_effect=[6, 6]):
+            out = self.run_engine("act", "--pick", "Reden")
+        self.assertIn("SUCCESS", out)
+        self.assertNotIn("STRIKE BACK", out)
+        self.turn("[Narrator]: Der Mann zögert und senkt das Messer ein Stück.\nACTIONS: Reden")
+        with mock.patch("random.randint", side_effect=[6, 5]):
+            self.assertIn("ESCAPED", self.run_engine("act", "--fight", "flee"))
+        self.assertFalse(self.state()["fight"])
+
+    def test_typed_words_in_a_fight_cost_the_round(self):
+        self.fight()
+        out = self.run_engine("act", "Ich werfe einen Stuhl nach ihm")
+        self.assertIn("RESULT of this action: THEY STRIKE BACK", out)
+        self.assertNotIn("ROLLED", out)
+        self.assertRegex(self.run_engine("try", "Athletics 10"), "^ROLLED")
+        self.assertEqual(sum("foes" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)["rolls"]), 1)
+
+    def test_going_down_ends_no_game(self):
+        self.change(hp=1, credits=400)
+        self.fight('foe "Cyborg" boss')
+        with mock.patch("random.randint", side_effect=[1, 2, 6, 6, 5, 5]):
+            out = self.run_engine("act", "--fight", "attack", "Cyborg")
+        self.assertIn("FIGHT LOST", out)
+        self.assertFalse(self.state()["fight"])
+        self.turn("[Narrator]: Dir wird schwarz vor Augen, der Regen wird leise.\nACTIONS: Aufwachen | Träumen")
+        out = self.run_engine("act", "--pick", "Aufwachen")
+        self.assertIn("HOURS LATER", out)
+        p = self.state()["player"]
+        self.assertEqual((p["hp"], p["credits"], p["conditions"]), (4, 300, []))
+
+    def test_no_rest_in_a_fight(self):
+        self.fight()
+        self.assertIn("NOT DONE", self.run_engine("rest"))
+
+
+class ShopTests(Base):
+    def test_a_shop_on_the_map_opens_when_the_player_comes(self):
+        self.assertEqual(self.page()["tabs"]["shop"], [])
+        self.turn("[Narrator]: Dichtes Gedränge zwischen den Ständen, es riecht nach Öl.\nAT: Schwarzmarkt\nACTIONS: Weiter")
+        (shop,) = self.state()["shops"]
+        self.assertGreaterEqual(len(shop["stock"]), 5)
+        ui = self.page()
+        self.assertTrue(any(x.startswith("🛒") for x in self.buttons(ui["buttons"])))
+        stock = [r["item"]["name"] for r in shop["stock"]]
+        self.turn("[Narrator]: Du gehst zurück, die Tür fällt schwer ins Schloss.\nAT: Safehouse\nACTIONS: Weiter")
+        self.assertEqual(self.page()["tabs"]["shop"], [])
+        self.turn("[Narrator]: Wieder der Markt, dieselben Stände, derselbe Rauch.\nAT: Schwarzmarkt\nACTIONS: Weiter")
+        self.assertEqual([r["item"]["name"] for r in self.state()["shops"][0]["stock"]], stock)  # still the same goods
+        st = self.state()
+        st["world_tick"] += engine.RESTOCK
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        engine.settle()
+        self.assertNotEqual([r["item"]["name"] for r in self.state()["shops"][0]["stock"]], stock)
+
+    def trader(self):
+        self.turn('[Narrator]: Eine Frau klappt ihren Mantel auf, innen glänzt Metall.\nDO: shop "Rosa" Waffen und Medizin\nACTIONS: Weiter')
+        return self.state()["shops"][-1]
+
+    def test_buying_selling_haggling_need_no_model(self):
+        shop = self.trader()
+        self.assertEqual((shop["name"], set(shop["kinds"]), shop["place"]), ("Rosa", {"gun", "blade", "medicine"}, self.state()["location"]["name"]))
+        with mock.patch("random.randint", return_value=6):
+            self.run_engine("haggle", "Rosa")
+        self.assertIn("NOT DONE", self.run_engine("haggle", "Rosa"))
+        row = min(self.state()["shops"][-1]["stock"], key=lambda r: r["price"])
+        self.assertIn("BOUGHT", self.run_engine("buy", row["item"]["name"], "Rosa"))
+        p = self.state()["player"]
+        self.assertEqual(p["credits"], 500 - row["price"])
+        self.assertIn(row["item"]["name"], [x["name"] for x in p["inventory"]])
+        self.assertIn("NOT DONE", self.run_engine("sell", "Pistole", "Rosa"))  # it is in the hand
+        self.assertIn("SOLD", self.run_engine("sell", row["item"]["name"], "Rosa"))
+        self.assertLess(self.state()["player"]["credits"], 500)  # nobody gets rich by buying and selling
+        out = self.run_engine("act", "Weiter")
+        self.assertIn(f"bought {row['item']['name']} from Rosa", out)  # the story gets to know it, once
+        self.turn("[Narrator]: Rosa nickt und verschwindet im Dampf der Küchen.\nACTIONS: Weiter")
+        self.assertNotIn("bought", self.run_engine("act", "Los"))
+
+    def test_what_is_not_there_or_too_dear(self):
+        self.trader()
+        self.change(credits=0)
+        name = self.state()["shops"][-1]["stock"][0]["item"]["name"]
+        self.assertIn("NOT ENOUGH MONEY", self.run_engine("buy", name, "Rosa"))
+        self.assertIn("NOT DONE", self.run_engine("buy", "Mond", "Rosa"))
+        self.assertIn("NOT DONE", self.run_engine("buy", name, "Niemand"))
+        self.assertTrue(all(b["enabled"] is False for x, b in self.buttons(self.page()["tabs"]["shop"]).items() if x.startswith("Kaufen")))
+
+    def test_shops_differ_and_numbers_come_from_the_table(self):
+        stocks = [tuple(r["item"]["name"] for r in world.stock(("gun", "armor", "gear", "tool"))) for _ in range(12)]
+        self.assertGreater(len(set(stocks)), 6)
+        for kind, rows in world.ITEMS.items():
+            values = [world.make_item(kind, n, "x")["value"] for n in range(1, 5)]
+            self.assertEqual(values, sorted(values))
+        self.assertEqual(world.make_item("gun", 99, "x")["damage"], "2d6+2")
+
+    def test_implants_are_built_in_and_help(self):
+        for n in range(4):
+            self.change(inventory=self.state()["player"]["inventory"] + [world.make_item("implant", 4, f"Auge {n}", "", "Perception")])
+        p = self.state()["player"]
+        self.assertEqual(engine.gear_bonus(p, "Perception")[0], 0)  # not yet
+        for n in range(3):
+            self.run_engine("equip", f"Auge {n}")
+        self.assertIn("NO ROOM", self.run_engine("equip", "Auge 3"))
+        p = self.state()["player"]
+        self.assertEqual((len(p["cyberware"]), engine.gear_bonus(p, "Perception")[0]), (3, 3))  # the best one counts, not the sum
+
+    def test_old_saves_play_on(self):
+        st = self.state()
+        for key in ("fight", "shops", "world"):
+            st.pop(key, None)
+        node = next(n for n in st["map"]["nodes"] if n["id"] == "clinic")
+        node |= {"id": "ripperdoc", "type": "ripperdoc"}
+        st["location"] = {"name": node["name"], "node": "ripperdoc"}
+        st["player"] |= {"role": "Netrunner", "cyberware": ["Alt", {"name": "Neural", "effect": "x"}]}
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        ui = self.turn("[Narrator]: Es riecht nach Desinfektion, eine Lampe summt.\nACTIONS: Weiter")
+        self.assertTrue(ui["tabs"]["shop"])
+        self.assertNotIn("lässt sich gerade nicht anzeigen", json.dumps(ui, ensure_ascii=False))
+
+
+class WorldTests(Base):
+    def test_a_made_world_is_checked_and_completed(self):
+        made, wrong = world.check_world("Klar:\n```json\n" + json.dumps(WORLD) + "\n```", "de")
+        self.assertEqual(wrong, [])
+        self.assertEqual([r["name"] for r in made["roles"]], ["Freibeuter", "Navigatorin", "Schmuggler"])
+        self.assertEqual(list(made["roles"][0]["skills"].items())[:2], [("Hacking", 2), ("Melee", 2)])
+        self.assertEqual([g["name"] for g in made["roles"][0]["gear"]], ["Entermesser", "Dietrich"])
+        self.assertEqual([p["type"] for p in made["places"]], ["home", "market", "bar", "place", "ruin", "power"])
+        self.assertEqual([p["danger"] for p in made["places"]], [1, 2, 3, 5, 2, 4])
+        self.assertEqual(made["foes"][1]["level"], "normal")
+        reached = {made["places"][0]["id"]}
+        for _ in made["places"]:
+            reached |= {x for r in made["roads"] if reached & set(r) for x in r}
+        self.assertEqual(len(reached), 6)  # no place without a way to it
+        self.assertEqual(len({(p["x"], p["y"]) for p in made["places"]}), 6)
+
+    def test_useless_answers_say_what_is_wrong(self):
+        for raw in ("", "Sorry!", "[]", "{", json.dumps({"name": 5, "places": "x", "roles": None, "skills": []}), json.dumps(WORLD)[:400]):
+            made, wrong = world.check_world(raw, "de")
+            self.assertIsNone(made)
+            self.assertTrue(wrong)
+
+    def test_goods_survive_a_broken_end(self):
+        found = world.check_goods(goods_list())
+        self.assertEqual(len(found), 30)
+        self.assertNotIn("price", found[0])
+        self.assertEqual(world.check_goods(goods_list(5)), [])
+        self.assertEqual(world.check_goods('[{"kind": "gun"}, {"kind": ["x"], "name": {}}, 7]'), [])
+
+
+class GeneratorTests(Base):
+    """From the player's idea to the first scene, with a pretend provider."""
+
+    @classmethod
+    def setUpClass(cls):
+        test_game.GameTests.setUpClass.__func__(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        test_game.GameTests.tearDownClass.__func__(cls)
+
+    def setUp(self):
+        super().setUp()
+        self.provider = test_game.Provider
+        self.provider.script.clear()
+        self.provider.seen.clear()
+        gm._fits.clear()
+        gm.current, gm.GOODS_TRIES = None, 3
+        gm._goods.update(game=None, tries=0)
+        test_game.GameTests.use(self, "one", "two")
+        self.sett = rpgpaths.load_dict(rpgpaths.SETTINGS_PATH)
+
+    def make(self, *answers, **fields):
+        self.run_engine("newgame")
+        self.run_engine("language", "de")
+        self.provider.script[:] = answers
+        return gm.start_world({"wg_idea": "Piraten"} | fields, self.sett, background=False).state()
+
+    def test_idea_to_first_scene(self):
+        end = self.make(json.dumps(WORLD), goods_list(), wg_avoid="Spinnen")
+        self.assertEqual((end["step"], end["error"]), ("done", ""))
+        asked = self.provider.seen[0]["messages"][0]["content"]
+        self.assertIn("- Idea: Piraten", asked)
+        self.assertIn("- Must NOT appear: Spinnen", asked)
+        self.assertNotRegex(asked, r"\{(language|wishes)\}")
+        form = json.dumps(self.client.get("/api/page").json()["form"], ensure_ascii=False)
+        for want in ("Salzkrone", "Freibeuter", "cc_name"):
+            self.assertIn(want, form)
+        out = io.StringIO('{"cc_name": "Anne", "cc_gender": "weiblich", "cc_role": "Freibeuter – …"}')
+        with mock.patch("sys.stdin", out):
+            self.assertIn("300 Dublonen", self.run_engine("create"))
+        self.provider.script[:] = [test_game.scene("Eins").replace("Safehouse", "Hafen")]
+        gm.start(["los"], self.sett, background=False)
+        system = self.provider.seen[-1]["messages"][0]["content"]
+        self.assertIn('Game Master of "Salzkrone"', system)
+        self.assertIn("Seewolf (weak)", system)
+        self.assertNotIn("Neon", system)
+        self.assertIn("Schlösser", self.provider.seen[-1]["messages"][1]["content"])
+        ui = self.page()
+        self.assertIn("Ware ", json.dumps(ui["tabs"]["shop"], ensure_ascii=False))
+        self.assertNotIn("lässt sich gerade nicht anzeigen", json.dumps(ui, ensure_ascii=False))
+        self.assertEqual(self.provider.script, [])  # the goods are there already: no further request
+        self.run_engine("newgame")  # the world stays for the next game
+        self.run_engine("language", "de")
+        self.assertIn("Salzkrone", json.dumps(hud.creation_form(), ensure_ascii=False))
+        self.run_engine("world", "salzkrone")
+        self.assertEqual(self.state()["location"]["name"], "Kajüte")
+        self.assertTrue(world.has_goods())
+
+    def test_repair_next_model_and_failure(self):
+        end = self.make("{}", json.dumps(WORLD), "nichts", goods_list())
+        self.assertEqual(end["error"], "")
+        self.assertIn("places", self.provider.seen[1]["messages"][-1]["content"])
+        end = self.make((500, "kaputt"), "{}", "{}")
+        self.assertIn("keine spielbare Welt", end["error"])
+        self.assertFalse(self.state().get("world"))  # back at the choice
+
+    def test_goods_come_after_a_scene_and_never_into_another_game(self):
+        self.provider.script[:] = [test_game.scene("Eins"), goods_list()]
+        gm.start(["los"], self.sett, background=False)
+        self.assertTrue(world.has_goods())
+        os.remove(world.GOODS_PATH)
+        with mock.patch.object(gm, "ask_goods", side_effect=lambda *a: self.change(name="Andere") or world.check_goods(goods_list())):
+            gm.stock_up(self.sett)
+        self.assertFalse(world.has_goods())
+
+    def test_an_idea_is_needed(self):
+        self.run_engine("newgame")
+        for press in ({"form": "world", "fields": {"wg_idea": " "}}, {"cmd": ["world", "../../settings"]}):
+            self.client.post("/api/play", json=press)
+        self.assertFalse(self.state().get("world"))
+
+
+if __name__ == "__main__":
+    unittest.main()

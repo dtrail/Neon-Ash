@@ -1,0 +1,10 @@
+Fill the shops of a text RPG. The world "{name}": {setting}
+
+Write every name and text in {language}. Answer ONLY with a JSON array, no comment, no Markdown. One line for each thing:
+{"kind": "gun", "tier": 1, "name": "<1-4 words>", "about": "<one short, witty or telling detail>", "skill": "<only for tool and implant>"}
+
+kind: gun (any weapon that hits from afar), blade (any weapon for close combat), armor, medicine (heals), tool (helps with a skill), implant ({implants}: improves the body for good), gear (everything else people here buy)
+tier: 1 cheap and shabby, 2 solid, 3 good, 4 rare and the best there is
+skill: one of {skills}
+
+42 things: for every kind one or two of each tier. Everything fits this world and its time, every name is different. No prices, no numbers, no rules.

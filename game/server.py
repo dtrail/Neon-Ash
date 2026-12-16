@@ -22,6 +22,7 @@ import i18n  # noqa: E402
 import providers  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
+import world  # noqa: E402
 import scene_tags  # noqa: E402
 from web import App, HTTPException, Response  # noqa: E402
 
@@ -637,7 +638,7 @@ def pitch_shift_pcm16(pcm, factor):
     return out.tobytes()
 
 
-rpgpaths.ensure_save_dir()
+world.start_save()
 
 
 if not os.path.exists(SETTINGS_PATH):
@@ -921,7 +922,7 @@ def api_page():
     """Everything the game page draws. form = there is no character yet: language or character creation."""
     st = rpgpaths.load_json(STATE_PATH)
     if not rpgpaths.has_character(st):  # a new game, or the save is missing or broken: the same repair as after every turn
-        rpgpaths.ensure_save_dir()
+        world.start_save()
         st, _ = savecheck.check()
     sett = _settings_or_empty()
     out = {"ready": bool(gm.connections(sett)), "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}

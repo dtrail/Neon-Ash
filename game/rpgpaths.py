@@ -6,7 +6,6 @@ settings.json never get near the code. Another place: environment variable NEON_
 import json
 import os
 import re
-import shutil
 
 RPG_ROOT = os.path.dirname(os.path.abspath(__file__))
 SAVE_DIR = os.environ.get("NEON_ASH_SAVE") or os.path.join(os.path.expanduser("~"), "neon-ash-save")
@@ -21,47 +20,27 @@ CHARACTERS_PATH = os.path.join(SAVE_DIR, "characters.json")
 VOICE_CATALOG_PATH = os.path.join(SAVE_DIR, "voice_catalog.json")
 
 
-def _pick(*paths):
-    return next((p for p in paths if os.path.exists(p)), None)
-
-
-def ensure_save_dir(template="neon_ash", lang="en", overwrite=False):
-    """Create the save dir and copy the world template in the game language.
-
-    templates/neon_ash/state.<lang>.json + log.<lang>.md.
-    Languages without their own template get the English one. Existing files are kept
-    unless overwrite=True (used when the language is chosen before character creation).
-    """
-    os.makedirs(SAVE_DIR, mode=0o700, exist_ok=True)  # holds the API keys: not for other users of this computer
-    tdir = os.path.join(RPG_ROOT, "templates", template)
-    if not os.path.isdir(tdir):
-        tdir = os.path.join(RPG_ROOT, "templates", "neon_ash")
-    sources = {name: _pick(os.path.join(tdir, f"{stem}.{lang or 'en'}.{ext}"), os.path.join(tdir, f"{stem}.en.{ext}"))
-               for name, stem, ext in (("state.json", "state", "json"), ("log.md", "log", "md"))}
-    for name, src in sources.items():
-        dst = os.path.join(SAVE_DIR, name)
-        if src and (overwrite or not os.path.exists(dst)):
-            shutil.copyfile(src, dst)
-
-
 def _lenient(raw):
     """Repair what models typically break in hand-written JSON: '+1' numbers and trailing commas."""
     raw = re.sub(r'(:\s*|\[\s*|,\s*)\+(\d)', r'\1\2', raw)
     return re.sub(r',(\s*[}\]])', r'\1', raw)
 
 
-def load_json(path, default=None):
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = f.read()
-    except (OSError, UnicodeDecodeError):  # a model saved it in another encoding / cut a character in half
-        return default
+def parse_json(raw, default=None):
     for candidate in (raw, _lenient(raw)):
         try:
             return json.loads(candidate)
         except ValueError:
             continue
     return default
+
+
+def load_json(path, default=None):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return parse_json(f.read(), default)
+    except (OSError, UnicodeDecodeError):  # a model saved it in another encoding / cut a character in half
+        return default
 
 
 def load_dict(path):

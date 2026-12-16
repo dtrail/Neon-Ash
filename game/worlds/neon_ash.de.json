@@ -1,0 +1,162 @@
+{
+ "format": 1,
+ "id": "neon_ash",
+ "name": "Neon Ash",
+ "language": "de",
+ "about": "Eine verregnete Stadt zwischen Konzernen und Gangs. Du beginnst mit einem Chip, Schulden und ein paar Kontakten.",
+ "setting": "Eine verregnete Megastadt im Jahr 2089. Konzernen wie Kurogane (Waffen, Sicherheit) und Shirai (Netze, Daten) gehören die Türme, Gangs wie den Rostengeln die Straßen darunter. Implantate und Hacken sind Alltag, Vertrauen nicht. Neon, nasser Beton, Nudelstände, Drohnen. Stimmung: düster, trockener Humor, kleine Leute gegen große Maschinen.",
+ "currency": "Cr",
+ "time": "2089-11-14 08:00",
+ "skills": {},
+ "implants": "Cyberware",
+ "roles": [
+  {
+   "name": "Hacker",
+   "about": "Kommt überall rein, wo ein Kabel liegt",
+   "skills": {"Hacking": 2, "Tech": 1, "Perception": 1, "Stealth": 1},
+   "money": 500,
+   "gear": [
+    {"kind": "tool", "name": "Cyberdeck", "skill": "Hacking"},
+    {"kind": "gun", "name": "Leichte Pistole"},
+    {"kind": "medicine", "name": "Stimpack"}
+   ],
+   "trait": {"name": "Neural-Link", "effect": "Buchse hinterm Ohr fürs Cyberdeck"}
+  },
+  {
+   "name": "Söldner",
+   "about": "Bezahlte Waffe und Leibwache",
+   "skills": {"Shooting": 2, "Melee": 2, "Athletics": 1, "Perception": 1},
+   "money": 300,
+   "gear": [
+    {"kind": "gun", "name": "Schwere Pistole", "tier": 2},
+    {"kind": "blade", "name": "Kampfmesser"},
+    {"kind": "armor", "name": "Panzerjacke", "tier": 2}
+   ],
+   "trait": {"name": "Reflex-Booster", "effect": "Hände schneller als der Gedanke"}
+  },
+  {
+   "name": "Schrauber",
+   "about": "Repariert, baut und knackt Maschinen",
+   "skills": {"Tech": 2, "Hacking": 1, "Shooting": 1, "Perception": 1},
+   "money": 400,
+   "gear": [
+    {"kind": "tool", "name": "Werkzeugkoffer", "skill": "Tech"},
+    {"kind": "gun", "name": "Schrotflinte", "tier": 2},
+    {"kind": "armor", "name": "Arbeitsweste"}
+   ],
+   "trait": {"name": "Werkzeughand", "effect": "Werkzeug in den Fingern"}
+  },
+  {
+   "name": "Straßenarzt",
+   "about": "Flickt Leute, die keine Klinik wollen",
+   "skills": {"Medicine": 2, "Perception": 1, "Persuasion": 1, "Tech": 1},
+   "money": 400,
+   "gear": [
+    {"kind": "tool", "name": "Medkit", "skill": "Medicine"},
+    {"kind": "medicine", "name": "Stimpack", "qty": 3},
+    {"kind": "gun", "name": "Leichte Pistole"}
+   ],
+   "trait": {"name": "Bio-Monitor", "effect": "sieht Puls und Fieber auf einen Blick"}
+  },
+  {
+   "name": "Vermittler",
+   "about": "Handelt mit Jobs, Waren und Gefallen",
+   "skills": {"Persuasion": 2, "Streetwise": 2, "Perception": 1},
+   "money": 900,
+   "gear": [
+    {"kind": "tool", "name": "Wegwerf-Handy voller Kontakte", "skill": "Streetwise"},
+    {"kind": "gun", "name": "Leichte Pistole"},
+    {"kind": "armor", "name": "Gefütterter Mantel"}
+   ]
+  },
+  {
+   "name": "Drifter",
+   "about": "Lebt auf den Straßen vor der Stadt",
+   "skills": {"Shooting": 2, "Athletics": 1, "Tech": 1, "Streetwise": 1},
+   "money": 300,
+   "gear": [
+    {"kind": "vehicle", "name": "Motorrad"},
+    {"kind": "gun", "name": "Schrotflinte", "tier": 2},
+    {"kind": "armor", "name": "Lederjacke"}
+   ]
+  }
+ ],
+ "places": [
+  {"id": "safehouse", "name": "Safehouse – Sektor 1", "type": "home", "x": 20, "y": 70, "danger": 1, "known": true},
+  {"id": "datenfluss", "name": "Bar 'Datenfluss' – Sektor 3", "type": "bar", "x": 42, "y": 58, "danger": 2, "known": true},
+  {"id": "kiosk", "name": "Kiosk 24/7 – Sektor 1", "type": "shop", "x": 14, "y": 52, "danger": 1, "known": true},
+  {"id": "clinic", "name": "Hinterhofklinik 'Nadel' – Sektor 3", "type": "clinic", "x": 55, "y": 75, "danger": 2, "known": false},
+  {"id": "markt", "name": "Schwarzmarkt Rostgasse – Sektor 4", "type": "market", "x": 68, "y": 52, "danger": 3, "known": false},
+  {"id": "bahnhof", "name": "Maglev-Bahnhof – Sektor 2", "type": "transit", "x": 36, "y": 35, "danger": 2, "known": false},
+  {"id": "kurogane", "name": "Kurogane-Turm – Sektor 5", "type": "power", "x": 62, "y": 18, "danger": 4, "known": false},
+  {"id": "shirai", "name": "Shirai-Relais – Sektor 2", "type": "power", "x": 22, "y": 20, "danger": 4, "known": false},
+  {"id": "rostengel", "name": "Rostengel-Revier – Sektor 6", "type": "gang", "x": 85, "y": 72, "danger": 4, "known": false},
+  {"id": "hafen", "name": "Containerhafen – Sektor 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false}
+ ],
+ "roads": [
+  ["safehouse", "kiosk"],
+  ["safehouse", "datenfluss"],
+  ["kiosk", "bahnhof"],
+  ["datenfluss", "bahnhof"],
+  ["datenfluss", "clinic"],
+  ["datenfluss", "markt"],
+  ["clinic", "markt"],
+  ["markt", "rostengel"],
+  ["markt", "hafen"],
+  ["bahnhof", "shirai"],
+  ["bahnhof", "kurogane"],
+  ["kurogane", "hafen"]
+ ],
+ "factions": ["Kurogane-Konzern", "Shirai-Konzern", "Rostengel", "Vermittlernetz"],
+ "foes": [
+  {"name": "Straßenschläger", "level": "weak"},
+  {"name": "Patrouillendrohne", "level": "weak"},
+  {"name": "Rostengel", "level": "normal"},
+  {"name": "Konzernwache", "level": "normal"},
+  {"name": "Kampfdrohne", "level": "tough"},
+  {"name": "Vollstrecker von Kurogane", "level": "tough"},
+  {"name": "Cyborg-Jäger", "level": "boss"}
+ ],
+ "picture_style": "",
+ "goods": [
+  {"kind": "gun", "tier": 1, "name": "Billigpistole", "about": "klemmt bei Regen"},
+  {"kind": "gun", "tier": 1, "name": "Gedruckter Revolver", "about": "hält sechs Schuss, vielleicht"},
+  {"kind": "gun", "tier": 2, "name": "Maschinenpistole Kite-9", "about": "klein, laut, bei Kurieren beliebt"},
+  {"kind": "gun", "tier": 2, "name": "Abgesägte Schrotflinte", "about": "beendet Gespräche im Flur"},
+  {"kind": "gun", "tier": 3, "name": "Smart-Gewehr von Shirai", "about": "die Kugel sucht sich ihren Weg"},
+  {"kind": "gun", "tier": 3, "name": "Aufruhrkanone", "about": "aus einer Polizeidrohne gestohlen"},
+  {"kind": "gun", "tier": 4, "name": "Railgun von Kurogane", "about": "geht durch die Wand und die dahinter"},
+  {"kind": "blade", "tier": 1, "name": "Moniereisen", "about": "gratis, wenn man sich umsieht"},
+  {"kind": "blade", "tier": 1, "name": "Springmesser", "about": "passt in jeden Ärmel"},
+  {"kind": "blade", "tier": 2, "name": "Schockstock", "about": "halb geladen, voll überzeugend"},
+  {"kind": "blade", "tier": 3, "name": "Hitzemachete", "about": "glüht nach zwei Sekunden orange"},
+  {"kind": "blade", "tier": 4, "name": "Monofil-Katana", "about": "schneidet Regen in zwei Hälften"},
+  {"kind": "armor", "tier": 1, "name": "Gepolsterte Kurierjacke", "about": "riecht nach dem Vorbesitzer"},
+  {"kind": "armor", "tier": 2, "name": "Kevlarweste", "about": "ein Loch, geflickt"},
+  {"kind": "armor", "tier": 3, "name": "Plattenpanzer vom Wachdienst", "about": "Logo weggekratzt"},
+  {"kind": "armor", "tier": 4, "name": "Geisteranzug von Kurogane", "about": "gibt es offiziell nicht"},
+  {"kind": "medicine", "tier": 1, "name": "Stimpack", "about": "ein Druck, und du stehst wieder"},
+  {"kind": "medicine", "tier": 1, "name": "Straßenverband", "about": "steril, sagt das Etikett"},
+  {"kind": "medicine", "tier": 2, "name": "Gerinnungsschaum", "about": "schließt Wunden, brennt höllisch"},
+  {"kind": "medicine", "tier": 3, "name": "Naniten-Spritze", "about": "die Kleinen wissen, was zu tun ist"},
+  {"kind": "medicine", "tier": 4, "name": "Trauma-Set der Konzerne", "about": "für Leute mit Rentenanspruch"},
+  {"kind": "tool", "tier": 1, "name": "Dietrich-Set", "about": "für Türen ohne Elektronik", "skill": "Tech"},
+  {"kind": "tool", "tier": 1, "name": "Signalschnüffler", "about": "hört jedes offene Netz", "skill": "Hacking"},
+  {"kind": "tool", "tier": 2, "name": "Kletterhandschuhe", "about": "haften an nassem Beton", "skill": "Athletics"},
+  {"kind": "tool", "tier": 2, "name": "Schalldämpfer-Sohlen", "about": "Schritte wie auf Schnee", "skill": "Stealth"},
+  {"kind": "tool", "tier": 3, "name": "Ghost-Deck", "about": "hinterlässt keine Logs", "skill": "Hacking"},
+  {"kind": "tool", "tier": 3, "name": "Drohnenauge", "about": "sieht um die Ecke", "skill": "Perception"},
+  {"kind": "tool", "tier": 4, "name": "Blackbox von Shirai", "about": "öffnet, was zu bleiben soll", "skill": "Hacking"},
+  {"kind": "implant", "tier": 1, "name": "Gebrauchtes Auge", "about": "leicht falsche Farbe", "skill": "Perception"},
+  {"kind": "implant", "tier": 2, "name": "Stimmmodulator", "about": "klingt vertrauenswürdig", "skill": "Persuasion"},
+  {"kind": "implant", "tier": 3, "name": "Muskelgewebe", "about": "in beide Arme gewebt", "skill": "Melee"},
+  {"kind": "implant", "tier": 3, "name": "Ziel-Link", "about": "ein Punkt, wo die Kugel landet", "skill": "Shooting"},
+  {"kind": "implant", "tier": 4, "name": "Phantomhaut", "about": "Kameras sehen an dir vorbei", "skill": "Stealth"},
+  {"kind": "gear", "tier": 1, "name": "Instantnudeln, 12er-Karton", "about": "haltbar bis: ja"},
+  {"kind": "gear", "tier": 1, "name": "Regenponcho", "about": "hat jeder, keiner erinnert sich"},
+  {"kind": "gear", "tier": 2, "name": "Gefälschter ID-Chip", "about": "hält einem Blick stand"},
+  {"kind": "gear", "tier": 2, "name": "Rauchgranate", "about": "dreißig Sekunden Niemand"},
+  {"kind": "gear", "tier": 3, "name": "Konzernuniform", "about": "mit fremdem Namensschild"},
+  {"kind": "gear", "tier": 4, "name": "Saubere Identität", "about": "geboren, versteuert, unauffällig"}
+ ]
+}
