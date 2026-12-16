@@ -125,8 +125,8 @@ Settings → *Enable voice narration*. New scenes are read as soon as they are t
 
 | Engine | Cost | Needs |
 |---|---|---|
-| Gemini | free tier with a daily limit | Gemini key |
-| ElevenLabs | per character | ElevenLabs key |
+| Gemini | generous free tier with a daily limit (make sure you create a seperate account for this one**)| Gemini key |
+| ElevenLabs | generous free tier with 10k credits | ElevenLabs key |
 | Azure | free allowance, then per character | Azure Speech key |
 | Edge | free, online | Settings → *Set up the free voices* |
 | Offline voices (German, English) | free, no network | Settings → *Set up the free voices* |
@@ -134,6 +134,8 @@ Settings → *Enable voice narration*. New scenes are read as soon as they are t
 *Set up the free voices* downloads extra packages into your save folder. On Debian and Ubuntu it needs the system package
 `python3-venv`. The game runs without all this, and not every system can
 install both: if it fails on your phone, use one of the others.
+
+** If you use a free Gemini API key for the gamemaster role, it's better to use a secondary account for another free API key - otherwise your single key will share the limits between voice generation and storytelling!
 
 ## Pictures (optional)
 
