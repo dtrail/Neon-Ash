@@ -7,6 +7,7 @@
 <style>
 /* A field terminal you read a novel on: the device speaks in a typewriter face, the story in a book face. */
 :root { --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
+        --said: #1d2a47; --mine: #35182f;
         --mono: 'Courier New', 'Droid Sans Mono', monospace; --book: Georgia, 'Noto Serif', serif; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -57,38 +58,43 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .you::before { content: '> '; }
 .scene .body { font: 1.08rem/1.6 var(--book); margin: 0 0 12px; white-space: pre-wrap; }
 .scene img.picture { width: 100%; max-height: 46vh; object-fit: cover; display: block; margin-bottom: 12px; }
-.say { margin: 0 0 14px; padding-left: 12px; border-left: 2px solid var(--accent); min-height: 24px; }
+/* spoken lines stand apart: indented, on a ground of their own, a small round picture of the speaker beside the first one */
+.say { margin: 0 0 12px 24px; }
+.say > div { background: var(--said); border-left: 3px solid var(--accent); border-radius: 2px 10px 10px 2px; padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
 .say b { display: block; color: var(--accent); font-size: .85rem; }
 .say p { font: 1.08rem/1.55 var(--book); margin: 2px 0 0; white-space: pre-wrap; }
-.say.face { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding-left: 0; border-left: 0; }
-.say.face img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--accent); }
+.say.face { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: start; margin-left: 0; }
+.say.face img { width: 52px; height: 52px; object-fit: cover; border-radius: 50%; border: 2px solid var(--accent); }
 #step { color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 #step::before { content: ''; width: 9px; height: 18px; background: var(--accent); animation: blink 1.1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #step::before { animation: none; } }
 /* what the player says stands on the other side */
-.mine { display: flex; flex-direction: row-reverse; gap: 12px; margin: 0 0 14px; }
-.mine img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--accent2); flex: none; }
-.mine p { font: 1.08rem/1.55 var(--book); margin: 0; padding: 0 12px 0 0; border-right: 2px solid var(--accent2); text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mine { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 10px; margin: 0 0 14px; }
+.mine img { width: 52px; height: 52px; object-fit: cover; border-radius: 50%; border: 2px solid var(--accent2); flex: none; }
+.mine p { font: 1.08rem/1.55 var(--book); margin: 0; padding: 8px 12px; background: var(--mine); border-right: 3px solid var(--accent2); border-radius: 10px 2px 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 
 /* the stage: the place behind, who speaks in front, one line at a time */
-#stage { position: relative; height: min(64dvh, 640px); min-height: 300px; margin: -12px -12px 12px; overflow: hidden; background: #070a12; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
+#stage { --h: max(300px, min(56dvh, 600px)); position: relative; height: var(--h); margin: -12px -12px 12px; overflow: hidden; background: #070a12; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
 #stage-place { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .62; }
-#stage .cast { position: absolute; left: 12px; right: 12px; bottom: 34%; height: 56%; display: flex; align-items: flex-end; justify-content: flex-start; pointer-events: none; }
-#stage .cast.mine-side { justify-content: flex-end; }
-#stage .cast img { height: 100%; max-width: 74%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--accent); }
-#stage .cast.mine-side img { border-color: var(--accent2); }
 #stage-box { position: relative; min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .93); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
 #stage-box.me { border-top-color: var(--accent2); }
+#stage-line { flex: 1; display: flex; gap: 12px; align-items: flex-start; }
+#stage-box.me #stage-line { flex-direction: row-reverse; }
+#stage-face { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 50%; border: 2px solid var(--accent); }
+#stage-box.me #stage-face { border-color: var(--accent2); }
+#stage-words { flex: 1; min-width: 0; }
+#stage-box.speech #stage-words { background: var(--said); border-left: 3px solid var(--accent); border-radius: 2px 10px 10px 2px; padding: 6px 12px 10px; }
+#stage-box.speech.me #stage-words { background: var(--mine); border-left: 0; border-right: 3px solid var(--accent2); border-radius: 10px 2px 2px 10px; }
 #stage-who { color: var(--accent); font-weight: bold; font-size: .9rem; min-height: 1.3em; }
 #stage-box.me #stage-who { color: var(--accent2); text-align: right; }
-#stage-text { flex: 1; overflow-y: auto; overscroll-behavior: contain; font: 1.1rem/1.5 var(--book); white-space: pre-wrap; overflow-wrap: anywhere; }
+#stage-text { max-height: calc(var(--h) * .78 - 100px); overflow-y: auto; overscroll-behavior: contain; font: 1.1rem/1.5 var(--book); white-space: pre-wrap; overflow-wrap: anywhere; }
 #stage-text .alert { font: .9rem/1.4 var(--mono); }
 #stage-foot { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: 4px; }
 #stage-foot button { color: var(--text); }
 #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #stage-log { position: absolute; top: 8px; right: 8px; background: rgba(11, 15, 25, .85); }
-#stage.ended { height: min(46dvh, 640px); min-height: 260px; }  /* on a phone the choices must fit below it */
+#stage.ended { --h: max(260px, min(46dvh, 600px)); }  /* on a phone the choices must fit below it */
 .staged #chat, .staged #now-ui, .staged #now-action { display: none; }
 .staged #now { border: 0; margin: 0; padding: 0; }
 
@@ -153,9 +159,9 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="chat">{{w_loading_save}}</div>
             <div id="stage" role="button" tabindex="0" aria-live="polite" hidden>
                 <img id="stage-place" alt="" hidden>
-                <div class="cast" id="stage-cast" hidden><img id="stage-face" alt=""></div>
                 <button class="small" id="stage-log">{{w_log}}</button>
-                <div id="stage-box"><div id="stage-who"></div><div id="stage-text"></div>
+                <div id="stage-box"><div id="stage-line"><div id="stage-cast" hidden><img id="stage-face" alt=""></div>
+                    <div id="stage-words"><div id="stage-who"></div><div id="stage-text"></div></div></div>
                     <div id="stage-foot"><button class="small" id="stage-back">◂ {{w_back}}</button><span id="stage-count"></span><span id="stage-next">{{w_next}} ▸</span></div></div>
             </div>
             <div id="now" class="scene" hidden>
@@ -462,7 +468,7 @@ function showStage() {
     const place = page.stage && page.stage.background;
     $('stage-place').hidden = !place; if (place) $('stage-place').src = local(place);
     $('stage-cast').hidden = !face; if (face) $('stage-face').src = local(face);
-    $('stage-cast').classList.toggle('mine-side', me);
+    $('stage-box').classList.toggle('speech', me || !!n.who);
     $('stage-box').classList.toggle('me', me);
     $('stage-who').textContent = me ? page.name : n.who || '';
     const now = JSON.stringify(n);
