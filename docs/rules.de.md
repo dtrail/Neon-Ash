@@ -59,7 +59,7 @@ Das Spiel führt den Kampf, der Spielleiter erzählt ihn. Du siehst, wer noch st
 - **Angreifen:** eine Probe gegen den Gegner. Ein Treffer würfelt den Schaden deiner Waffe, seine Rüstung geht davon ab.
 - **Deckung:** In dieser Runde bist du schwerer zu treffen (+3), dein nächster Angriff ist gezielt (+2).
 - **Flucht:** eine Probe auf Athletik. Je stärker die Gegner, desto schwerer.
-- **Andere Ideen:** Knöpfe der Szene oder eigene Worte. Gelingt die Probe eines Knopfs, kommen die Gegner in dieser Runde nicht zum Zug.
+- **Andere Ideen:** Knöpfe der Szene oder eigene Worte. Auch was du selbst schreibst, wird im Kampf ausgewürfelt. Gelingt die Probe, kommen die Gegner in dieser Runde nicht zum Zug.
 - Danach schlagen bis zu drei Gegner zurück: 2W6 + ihr Wert gegen 10 + deine Reflexe. Rüstung hält Schaden ab, mindestens 1 kommt durch.
 
 | Gegner | Trefferpunkte | nötig zum Treffen | greift an mit | Schaden | Rüstung |

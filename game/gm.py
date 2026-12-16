@@ -254,6 +254,9 @@ def messages(brief, may_roll, first):
         task = "This is the FIRST scene of a new game: a calm arrival and one quiet hook.\n\n"
     elif "ROLLED for this action" in brief or "RESULT of this action" in brief and not may_roll:
         task = "Tell exactly the outcome that was ROLLED or is the RESULT, all of it.\n\n"
+    elif may_roll and engine.lucky(rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player") or {}):
+        task = ("The player has switched on LUCK for this action, so it is decided by the dice. Answer ONLY with this one line, the script rolls "
+                "and asks you again:\nROLL: <skill> <DV>\n\n")
     elif may_roll:
         task = ("FIRST decide: do these words lie, threaten, or ask for something the other would rather not give? Then answer ONLY with this one "
                 "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (

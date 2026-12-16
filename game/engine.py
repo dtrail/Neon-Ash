@@ -1338,6 +1338,30 @@ def fight_text(words):
     return i18n.t("fight_" + move, foe=" ".join(words[1:])) if move in ("attack", *STANCE) else " ".join(words)
 
 
+DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight
+    "Shooting": "schieß schiess schuss feuer baller ziel shoot fire aim",
+    "Melee": "schlag prügel tret trit stech stich box würg hau entwaffn entreiß reiß pack ramm stoß ruck faust hand punch hit kick stab strike disarm grab tackle wrestle slam",
+    "Athletics": "spring kletter renn lauf flieh flücht weich hecht jump climb run dodge sprint escape flee",
+    "Stealth": "schleich versteck unbemerkt sneak hide",
+    "Hacking": "hack virus system netz deck", "Tech": "reparier sabotier bastel kurzschl repair sabotage rig",
+    "Security": "schloss schlöss knack alarm falle lock trap", "Driving": "fahr lenk drive steer ride",
+    "Medicine": "verbind heil behandel verarzt bandag treat heal", "Perception": "such beobacht lausch spür search listen look",
+    "Knowledge": "erinner analys remember", "Toughness": "aushalt ertrag endure",
+    "Intimidation": "droh bedroh einschüchter brüll threat intimidat scare", "Persuasion": "überred überzeug lüg bluff verhandel beruhig lie convince persuade negotiat",
+    "Streetwise": "bestech bribe"}
+NO_DEED = re.compile(r"\b(?:wart|nichts|ergeb|ergib|aufgeb|sag|frag|red|sprech|wait|nothing|surrender|say|ask|talk|tell)", re.I)
+
+
+def deed(text):
+    """What a typed action in a fight rests on -> a skill, or None if nothing is tried. The most hits win, then the first one."""
+    found = {}
+    for sid, words in DEEDS.items():
+        hits = [m.start() for m in re.finditer(rf"\b(?:{'|'.join(words.split())})", text, re.I)]
+        if hits and sid in load_skills():
+            found[sid] = (-len(hits), hits[0])
+    return min(found, key=found.get) if found else None if NO_DEED.search(text) else "Athletics"
+
+
 def resolve_action(how, words, what):
     """Everything that can be decided before a word is written: items, dice, the moves of a fight -> the result, kept in the
     open turn so that a repeated request tells the same."""
@@ -1364,6 +1388,13 @@ def resolve_action(how, words, what):
             else:
                 res = check(name, dv)
                 quiet = bool(res and res[0])  # a good idea that works costs them their chance
+        elif fighting and how is None and not option and deed(what):  # no free blow only because the model forgets to ask for the dice
+            sid, x = deed(what), find_foe(state, None)
+            if sid == weapon_at_hand(_need_char()[1])[1]:
+                attack(target=next((f["name"] for f in foes(state) if f["name"].lower() in what.lower()), None))
+            else:
+                res = check(sid, foe_stats(x)["dv"] + 2)
+                quiet = bool(res and res[0])
         if fighting and not quiet:
             foes_act()
     return keep_result(out.getvalue())

@@ -59,7 +59,7 @@ The game runs the fight, the game master tells it. You see who still stands, and
 - **Attack:** a check against the opponent. A hit rolls the damage of your weapon, less the opponent's armor.
 - **Cover:** you are harder to hit in this round (+3), and your next attack is aimed (+2).
 - **Run:** a check on Athletics. The stronger the opponents, the harder it is.
-- **Other ideas:** the buttons of the scene, or your own words. If the check of a button succeeds, they don't get to strike in this round.
+- **Other ideas:** the buttons of the scene, or your own words. What you type is decided by the dice as well in a fight. If the check succeeds, they don't get to strike in this round.
 - After that, up to three opponents strike back: 2d6 + their bonus against 10 + your Reflexes. Armor stops damage, at least 1 gets through.
 
 | Opponent | Hit points | needed to hit | attacks with | Damage | Armor |
