@@ -345,5 +345,7 @@
   "w_next": "Weiter",
   "w_stage_on": "Neueste Szene als Bühne zeigen (Zeile für Zeile, mit großem Bild)",
   "w_remote": "Funk",
-  "w_say_to": "Sag etwas zu {name}"
+  "w_say_to": "Sag etwas zu {name}",
+  "w_text_off": "Text aus",
+  "w_text_on": "Text ein"
 }

@@ -345,5 +345,7 @@
   "w_next": "Next",
   "w_stage_on": "Show the newest scene as a stage (line by line, with a large picture)",
   "w_remote": "radio",
-  "w_say_to": "Say something to {name}"
+  "w_say_to": "Say something to {name}",
+  "w_text_off": "Hide text",
+  "w_text_on": "Show text"
 }

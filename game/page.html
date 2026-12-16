@@ -42,7 +42,7 @@ nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
 main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .page { display: none; min-height: 0; overflow-y: auto; padding: 12px; }
 .page.active { display: block; }
-#tab-game.active { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#tab-game.active { display: flex; flex-direction: column; padding: 0; overflow: hidden; position: relative; isolation: isolate; }
 #scroll { flex: 1; overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
 @media (min-width: 900px) {  /* at a desk: the story stays open beside the other pages */
     main { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
@@ -74,10 +74,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .mine img { width: 52px; height: 52px; object-fit: cover; border-radius: 50%; border: 2px solid var(--accent2); flex: none; }
 .mine p { font: 1.08rem/1.55 var(--book); margin: 0; padding: 8px 12px; background: var(--mine); border-right: 3px solid var(--accent2); border-radius: 10px 2px 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 
-/* the stage: the place behind, who speaks in front, one line at a time */
-#stage { --h: max(300px, min(56dvh, 600px)); position: relative; height: var(--h); margin: -12px -12px 12px; overflow: hidden; background: #070a12; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
-#stage-place { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .62; }
-#stage-box { position: relative; min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .93); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
+/* the stage: the place fills the whole page, everything else lies on it like glass; one line at a time */
+#stage { --h: max(300px, min(56dvh, 600px)); height: var(--h); margin-bottom: 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; user-select: none; }
+#stage-place { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+#stage-box { --said: rgba(38, 56, 96, .62); --mine: rgba(84, 30, 66, .62); min-height: 36%; max-height: 78%; display: flex; flex-direction: column; background: rgba(11, 15, 25, .58); backdrop-filter: blur(3px); text-shadow: 0 1px 3px #000; border: 1px solid rgba(147, 165, 196, .35); border-top: 2px solid var(--accent); padding: 10px 14px 8px; }
 #stage-box.me { border-top-color: var(--accent2); }
 #stage-line { flex: 1; display: flex; gap: 12px; align-items: flex-start; }
 #stage-box.me #stage-line { flex-direction: row-reverse; }
@@ -93,10 +93,18 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #stage-foot { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: 4px; }
 #stage-foot button { color: var(--text); }
 #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#stage-log { position: absolute; top: 8px; right: 8px; background: rgba(11, 15, 25, .85); }
+#view { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+#view button { background: rgba(11, 15, 25, .78); }
+.staged #view { position: absolute; top: 0; right: 0; z-index: 1; border: 0; }
+.staged #choices .card, .staged #choices .caption, .staged #now, .staged #voice { background: rgba(11, 15, 25, .72); padding: 8px 12px; }
+.staged #choices button:not(.filled) { background: rgba(11, 15, 25, .78); }
+.staged #choices button:disabled { opacity: 1; color: var(--dim); }
+.bare #stage { --h: 100%; }  /* only the picture, until the next tap */
+.bare #stage-box, .bare #choices, .bare #voice { display: none; }
 #stage.ended { --h: max(260px, min(46dvh, 600px)); }  /* on a phone the choices must fit below it */
 .staged #chat, .staged #now-ui, .staged #now-action { display: none; }
-.staged #now { border: 0; margin: 0; padding: 0; }
+.staged #now { border: 0; margin: 0 0 12px; }
+.staged #step { margin: 0; }
 
 /* who can be spoken to */
 #people { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; flex: none; }
@@ -154,12 +162,12 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 </nav>
 <main>
     <section id="tab-game" class="page active">
+        <img id="stage-place" alt="" hidden>
+        <div id="view" hidden><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
         <div id="scroll">
             <div id="form" hidden></div>
             <div id="chat">{{w_loading_save}}</div>
             <div id="stage" role="button" tabindex="0" aria-live="polite" hidden>
-                <img id="stage-place" alt="" hidden>
-                <button class="small" id="stage-log">{{w_log}}</button>
                 <div id="stage-box"><div id="stage-line"><div id="stage-cast" hidden><img id="stage-face" alt=""></div>
                     <div id="stage-words"><div id="stage-who"></div><div id="stage-text"></div></div></div>
                     <div id="stage-foot"><button class="small" id="stage-back">◂ {{w_back}}</button><span id="stage-count"></span><span id="stage-next">{{w_next}} ▸</span></div></div>
@@ -174,7 +182,6 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="choices"></div>
             <div id="voice">
                 <div class="row">
-                    <button class="small" id="to-stage" onclick="useStage(true)">{{w_stage}}</button>
                     <button class="small" onclick="playLatest(true)">{{w_narrate}}</button>
                     <button class="small" onclick="stopAudio()">⏹ Stop</button>
                     <label style="margin:0"><input type="checkbox" id="auto-narrate" onchange="saveSettings(true)"> {{w_auto}}</label>
@@ -441,7 +448,7 @@ function put(id, nodes) {
 }
 
 // --- The stage: the newest scene like a visual novel, one line at a time ---
-let stageOn = localStorage.getItem('stage') !== 'off';
+let stageOn = localStorage.getItem('stage') !== 'off', bare = false;  // bare = the text is away, only the place is there
 const stage = {lines: [], pos: 0, key: null, live: false};  // key = which scene it shows, live = it is still being written
 const staged = () => stageOn && !form;
 function useStage(on) {
@@ -454,6 +461,7 @@ function setStage(key, lines, live) {
     const more = key === stage.key || stage.live && !live;
     const end = stage.pos >= stage.lines.length - 1;
     const seen = !live && key !== stage.key && localStorage.getItem('seen') === String(key);  // read before: the page was opened again, or a turn failed
+    if (key !== stage.key) bare = false;
     Object.assign(stage, {key, lines, live, pos: seen ? Math.max(0, lines.length - 1) : more ? Math.min(stage.pos, Math.max(0, lines.length - 1)) : 0});
     if (more && !seen && end && !stage.pos && lines.length > 1 && lines[0].me) stage.pos = 1;  // own words need no second look
     showStage();
@@ -462,11 +470,15 @@ const stageEnd = () => !stage.live && stage.pos >= stage.lines.length - 1;
 function showStage() {
     const on = staged();
     document.body.classList.toggle('staged', on);
-    $('stage').hidden = !on; $('to-stage').hidden = stageOn; $('stage-on').checked = stageOn;
+    const place = on && page.stage && page.stage.background;
+    bare = bare && !!place;
+    document.body.classList.toggle('bare', bare);
+    $('stage').hidden = !on; $('stage-on').checked = stageOn;
+    $('view').hidden = !!form; $('stage-log').textContent = stageOn ? T.w_log : T.w_stage;
+    $('text-off').hidden = !place; $('text-off').textContent = bare ? T.w_text_on : T.w_text_off;
+    $('stage-place').hidden = !place; if (place) $('stage-place').src = local(place);
     if (!on) return;
     const n = stage.lines[stage.pos] || {}, me = !!n.me, face = me ? page.face : n.face || (n.who && (page.people || []).filter(x => x.name === n.who).map(x => x.face)[0]);
-    const place = page.stage && page.stage.background;
-    $('stage-place').hidden = !place; if (place) $('stage-place').src = local(place);
     $('stage-cast').hidden = !face; if (face) $('stage-face').src = local(face);
     $('stage-box').classList.toggle('speech', me || !!n.who);
     $('stage-box').classList.toggle('me', me);
@@ -486,13 +498,15 @@ function turnStage(step, byVoice) {
     if (!byVoice) voiceTo(stage.lines[to]);
     showStage(); lock();
 }
-$('stage').addEventListener('click', () => turnStage(1));
+function hideText(on) { bare = on; showStage(); }
+$('stage').addEventListener('click', () => bare ? hideText(false) : turnStage(1));
+$('text-off').addEventListener('click', () => hideText(!bare));
 $('stage').addEventListener('keydown', e => {
     const step = {Enter: 1, ' ': 1, ArrowRight: 1, ArrowLeft: -1}[e.key];
-    if (step && e.target === $('stage')) { e.preventDefault(); turnStage(step); }
+    if (step && e.target === $('stage')) { e.preventDefault(); if (bare) hideText(false); else turnStage(step); }
 });
 $('stage-back').addEventListener('click', e => { e.stopPropagation(); turnStage(-1); });
-$('stage-log').addEventListener('click', e => { e.stopPropagation(); useStage(false); const all = $('chat').children; if (all.length) top_(all[all.length - 1]); });
+$('stage-log').addEventListener('click', () => { useStage(!stageOn); if (stageOn) return; const all = $('chat').children; if (all.length) top_(all[all.length - 1]); });
 
 // The voices: cues = where each part of the scene begins in the recording (0-1). The stage follows them, and they follow the player.
 let cues = [];
