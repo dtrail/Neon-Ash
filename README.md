@@ -8,14 +8,14 @@ scene aloud with a voice for each character.
 you use another app. On a wide screen the quests and the character sheet open next to the story.
 
 ***************************************************************************************
-***I was sick of all the expensive suscriptions and paywalls that such apps expect us to pay! I know that we can have the same kind of fun - FOR FREE!
+***I was sick of all the expensive subscriptions and paywalls that such apps expect us to pay! I know that we can have the same kind of fun - FOR FREE!
 Including voices, images, visual-novel-style story telling, etc. All without paying a dime!***
 
 - It won't eat millions of tokens just for the setup!
-- It won't greet you with a craash because some too weak model produced malformed json files/structures!
+- It won't greet you with a crash because some too weak model produced malformed json files/structures!
 - It won't require you to connect your expensive paid API!
-- And it will NEVER charge you anything!
-- Keep attention to the model recommendations to make sure it stays free - with all the features we love for a good solo RPG! (MP in the works too, btw...)
+- And the game itself will NEVER charge you anything! (You *can* connect a paid provider if you want to. You just don't need one.)
+- Keep attention to the [model recommendations](#which-model) to make sure it stays free - with all the features we love for a good solo RPG! (MP in the works too, btw...)
 
 ***That's why I've built this! I hope you'll enjoy it :-)***
 ****************************************************************************************
@@ -75,6 +75,17 @@ may stop the game or the voices in the background.
 
 The model only writes the scene. It needs no tool calls, no big context window and no skill with numbers, so a small, fast model is a
 good choice. With a fast one a turn takes a few seconds.
+
+**A free setup that works**, the one the author plays with:
+
+| | Provider | Model |
+|---|---|---|
+| First | Google Gemini | `gemini-3.5-flash-lite` |
+| Fallback | OpenRouter | `nvidia/nemotron-3.5-lightning:free` |
+
+Free offers have limits and change from time to time, so check the provider's page. With two providers the game goes on when one of
+them is out of quota. **Paid models work too**, if you want to connect one: the game charges nothing, the provider does. They are no
+real advantage here, because the model only has to write a short scene.
 
 - **One request per turn**, sometimes a second one for a roll or a missing line. A request has about 5,000 characters, in the
   first turn and in the hundredth.
