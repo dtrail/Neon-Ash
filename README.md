@@ -26,6 +26,8 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 > **Status:** young and playable. Expect changes.
 
+**NOTE:** Screenshots are outdated! New ones will follow soon...
+
 <p align="center">
 <a href="screenshots/UI_main.jpeg"><img src="screenshots/UI_main.jpeg" width="24%" alt="The story with choices"></a>
 <a href="screenshots/UI_Character.jpeg"><img src="screenshots/UI_Character.jpeg" width="24%" alt="Character sheet"></a>
