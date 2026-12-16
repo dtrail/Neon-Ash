@@ -63,6 +63,21 @@ curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | s
 irm https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.ps1 | iex
 ```
 
+**Android without a shell:** let an AI app with a Linux sandbox do it, for example [Kai 9000](https://kai9000.com). Open a normal chat and
+paste this prompt:
+
+```text
+Install the game "Neon Ash" in your Linux sandbox, with your shell tool:
+1. Run: curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | NEON_ASH_NO_START=1 sh
+   If curl or tar is missing, install it first.
+2. Run: python3 ~/neon-ash/start.py --background --no-browser
+3. Check that http://127.0.0.1:8001/ answers. If not, show me the error message.
+Then tell me to open http://127.0.0.1:8001/ in the browser of my phone. Change no files and do not play the game yourself.
+```
+
+Kai only installs and starts the game here, you play in the browser with the model from the game's own settings. Keep Kai open in the
+background (its setting *Daemon Mode* helps). If the page is gone later, tell Kai: *Run python3 ~/neon-ash/start.py --background --no-browser*.
+
 The game then runs at **http://127.0.0.1:8001/**.
 
 | | |
