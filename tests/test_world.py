@@ -154,7 +154,7 @@ class FightTests(Base):
 
     def test_typed_words_in_a_fight_cost_the_round(self):
         self.fight()
-        out = self.run_engine("act", "Ich werfe einen Stuhl nach ihm")
+        out = self.run_engine("act", "Ich rede auf ihn ein")  # nothing the script would roll by itself, the model may still ask for it
         self.assertIn("RESULT of this action: THEY STRIKE BACK", out)
         self.assertNotIn("ROLLED", out)
         self.assertRegex(self.run_engine("try", "Athletics 10"), "^ROLLED")
@@ -172,6 +172,26 @@ class FightTests(Base):
         self.assertIn("HOURS LATER", out)
         p = self.state()["player"]
         self.assertEqual((p["hp"], p["credits"], p["conditions"]), (4, 300, []))
+
+    def test_a_typed_deed_in_a_fight_is_rolled_by_the_script(self):
+        """2026-12-16: the player disarmed a guard with luck switched on. The model asked for no roll: a free success, no luck spent."""
+        self.fight('foe "Konzernwache" normal')
+        self.run_engine("luck")
+        with mock.patch("random.randint", side_effect=[5, 1, 5]):  # 10 + Melee 0 against 9 + 2: not enough; then they strike
+            with mock.patch.object(engine, "foes_act") as strike:
+                out = self.run_engine("act", "Mit der freien Hand zieh ich den Konzerne mit einem ruck herunter und enteaffne ihn.")
+        self.assertRegex(out, "CHECK Melee .*with luck → 10 → FAILURE vs DV 11")
+        self.assertTrue(strike.called)
+        self.assertEqual(self.state()["player"]["luck"], {"cur": 2, "max": 3, "on": False})
+
+    def test_what_a_typed_deed_rests_on(self):
+        self.fight('foe "Wache" normal | foe "Drohne" normal')
+        for words, sid in (("Ich schieße auf die Drohne", "Shooting"), ("Ich springe über den Tresen", "Athletics"), ("ich verstecke mich hinter der Kiste", "Stealth"),
+                           ("I hack the drone", "Hacking"), ("Irgendwas Verrücktes", "Athletics"), ("Ich warte ab", None), ("Ich ergebe mich", None),
+                           ("Ich sage nichts", None), ("Ich überrede ihn aufzugeben", "Persuasion"), ("Ich trete ihm die Waffe weg", "Melee")):
+            self.assertEqual(engine.deed(words), sid, words)
+        with mock.patch("random.randint", side_effect=[5, 5, 2]), mock.patch.object(engine, "foes_act"):
+            self.assertIn("Drohne takes 2", self.run_engine("act", "Ich schieße auf die Drohne"))  # with the gun in the hand: a real attack
 
     def test_no_rest_in_a_fight(self):
         self.fight()
