@@ -1,0 +1,209 @@
+{
+  "campaign": "Neon Ash",
+  "ruleset": "neon_ash_lite",
+  "paused": true,
+  "character_created": false,
+  "world_tick": 0,
+  "world_time": "2089-11-14 08:00",
+  "player": {
+    "name": "Runner",
+    "handle": "",
+    "role": "",
+    "gender": "",
+    "look": "",
+    "stats": {
+      "BODY": 0,
+      "REF": 0,
+      "TECH": 0,
+      "MIND": 0,
+      "PRES": 0
+    },
+    "skills": {},
+    "hp": 10,
+    "max_hp": 10,
+    "armor": 0,
+    "luck": {
+      "cur": 3,
+      "max": 3
+    },
+    "credits": 0,
+    "xp": 0,
+    "inventory": [],
+    "equipped": {
+      "weapon": null,
+      "armor": null
+    },
+    "cyberware": [],
+    "conditions": []
+  },
+  "location": {
+    "name": "Safehouse – Sektor 1",
+    "node": "safehouse",
+    "danger_level": 1,
+    "notes": ""
+  },
+  "map": {
+    "nodes": [
+      {
+        "id": "safehouse",
+        "name": "Safehouse – Sektor 1",
+        "type": "safehouse",
+        "x": 20,
+        "y": 70,
+        "danger": 1,
+        "discovered": true,
+        "visited": true
+      },
+      {
+        "id": "datenfluss",
+        "name": "Bar 'Datenfluss' – Sektor 3",
+        "type": "bar",
+        "x": 42,
+        "y": 58,
+        "danger": 2,
+        "discovered": true,
+        "visited": false
+      },
+      {
+        "id": "kiosk",
+        "name": "Kiosk 24/7 – Sektor 1",
+        "type": "shop",
+        "x": 14,
+        "y": 52,
+        "danger": 1,
+        "discovered": true,
+        "visited": false
+      },
+      {
+        "id": "ripperdoc",
+        "name": "Ripperdoc 'Nadel' – Sektor 3",
+        "type": "ripperdoc",
+        "x": 55,
+        "y": 75,
+        "danger": 2,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "markt",
+        "name": "Schwarzmarkt Rostgasse – Sektor 4",
+        "type": "market",
+        "x": 68,
+        "y": 52,
+        "danger": 3,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "bahnhof",
+        "name": "Maglev-Bahnhof – Sektor 2",
+        "type": "transit",
+        "x": 36,
+        "y": 35,
+        "danger": 2,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "kurogane",
+        "name": "Kurogane-Turm – Sektor 5",
+        "type": "corp",
+        "x": 62,
+        "y": 18,
+        "danger": 4,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "shirai",
+        "name": "Shirai-Relais – Sektor 2",
+        "type": "corp",
+        "x": 22,
+        "y": 20,
+        "danger": 4,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "rostengel",
+        "name": "Rostengel-Revier – Sektor 6",
+        "type": "gang",
+        "x": 85,
+        "y": 72,
+        "danger": 4,
+        "discovered": false,
+        "visited": false
+      },
+      {
+        "id": "hafen",
+        "name": "Containerhafen – Sektor 7",
+        "type": "danger",
+        "x": 88,
+        "y": 30,
+        "danger": 5,
+        "discovered": false,
+        "visited": false
+      }
+    ],
+    "edges": [
+      [
+        "safehouse",
+        "kiosk"
+      ],
+      [
+        "safehouse",
+        "datenfluss"
+      ],
+      [
+        "kiosk",
+        "bahnhof"
+      ],
+      [
+        "datenfluss",
+        "bahnhof"
+      ],
+      [
+        "datenfluss",
+        "ripperdoc"
+      ],
+      [
+        "datenfluss",
+        "markt"
+      ],
+      [
+        "ripperdoc",
+        "markt"
+      ],
+      [
+        "markt",
+        "rostengel"
+      ],
+      [
+        "markt",
+        "hafen"
+      ],
+      [
+        "bahnhof",
+        "shirai"
+      ],
+      [
+        "bahnhof",
+        "kurogane"
+      ],
+      [
+        "kurogane",
+        "hafen"
+      ]
+    ]
+  },
+  "quests": [],
+  "factions": {
+    "Kurogane_Corp": 0,
+    "Shirai_Corp": 0,
+    "Rostengel_Gang": 0,
+    "Fixer_Netzwerk": 0
+  },
+  "pending_events": [],
+  "available_jobs": [],
+  "contacts": {}
+}

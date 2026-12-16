@@ -1,0 +1,117 @@
+"""The end of a turn: the game master's answer comes in on stdin, everything it changes goes into the save.
+
+    [Narrator]: Rain drums on the window. The datapad blinks.
+    [Mira|f|calm, mocking]: "You're late, runner."
+    [Narrator]: She slides a chip across the table.
+    ACTIONS: Take the chip | Haggle for more [Persuasion 13] | Leave
+    DO: contact "Mira" "offers a job in the Dataflow bar" | item add "Data chip"
+    LOG: Met Mira in the Dataflow bar, she offers a job.
+    AT: Dataflow bar
+    LOOK: Mira=young woman, silver undercut, red jacket
+    PLACE: smoky bar, neon signs, rain on the windows
+
+Lines starting with ACTIONS:, DO:, LOG:, AT:, LOOK:, PLACE: or ALERT: (Title|Text|success) are instructions, everything else is
+the scene. [<skill> <DV>] behind an option: the button shows the chance, the script rolls when it is pressed. DO = commands of
+engine.py. AT = where the player is at the end of the scene. LOOK and PLACE describe new people and places for their picture.
+The same call twice changes nothing twice: to correct a DO line that was refused, send the same scene once more.
+"""
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine  # noqa: E402
+import hud  # noqa: E402
+import i18n  # noqa: E402
+import rpgpaths  # noqa: E402
+import scene_tags  # noqa: E402
+
+KEYS = ("ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "TAB")
+ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT"}
+MARKUP = r"[*_`#>\s]*"  # models like **ACTIONS:** or "- ACTIONS:"
+KEY_RE = re.compile(rf"\s*(?:-\s+)?{MARKUP}({'|'.join(KEYS + tuple(ALIASES))}){MARKUP}:{MARKUP}(.*)$", re.I)
+BULLET_RE = re.compile(r"\s*(?:[-*•]|\d+[.)])\s+(.+)$")
+
+
+def parse(raw):
+    scene, opts = [], {k: [] for k in KEYS}
+    in_list = None  # after an empty "ACTIONS:" or "DO:" the entries may follow as a list
+    for line in raw.splitlines():
+        m = KEY_RE.match(line)
+        if m:
+            key, val = m.group(1).upper(), m.group(2).strip().rstrip("*_`").strip()
+            key = ALIASES.get(key, key)
+            in_list = key if key in ("ACTIONS", "DO") and not val else None
+            if val:
+                opts[key].append(val)
+            continue
+        b = BULLET_RE.match(line) if in_list else None
+        if in_list and not line.strip():
+            continue
+        if b or (in_list and "|" in line and not line.lstrip().startswith("[")):
+            opts[in_list].append((b.group(1) if b else line).strip().strip("*_`").strip())
+            continue
+        in_list = None
+        scene.append(line)
+    return "\n".join(scene).strip(), opts
+
+
+def slug(label):
+    s = re.sub(r"[\W_]+", "_", label.strip().lower()).strip("_")
+    return s[:40] or "action"
+
+
+CHECK_RE = re.compile(r"\s*[\[(]([^\[\]()]+)[\])]\W*$")
+
+
+def option(label):
+    """'Hack the drone [Hacking 13]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 13]}."""
+    m = CHECK_RE.search(label)
+    check = engine.option_check(m[1]) if m else None
+    if check or m and "<" in m[1]:  # "[<skill> <DV>]": copied from the template
+        label = label[:m.start()].strip()
+    return {"label": label, "event": slug(label)} | ({"check": check} if check else {})
+
+
+def corrected(old, new, alike=0.5):
+    """The last scene once more with a better text. A new scene shares only tags and small words with it."""
+    import difflib
+    return difflib.SequenceMatcher(None, old.split()[:300], new.split()[:300], autojunk=False).ratio() > alike
+
+
+def finish(raw):
+    """Books the changes, stores the scene. What could not be done is printed (DO failed … / DO skipped …), gm.py reads it."""
+    scene, opts = parse(raw)
+    before = rpgpaths.load_json(rpgpaths.STATE_PATH)
+    if not scene or not rpgpaths.has_character(before):
+        print("Nothing saved: " + ("there is no character yet." if scene else "no scene text."))
+        return 2
+    last, turn = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    text, old = scene_tags.normalize_scene(scene), str(last.get("text") or "")
+    repeated = text == old or not turn and corrected(old, text)
+    book, path = (last, rpgpaths.LATEST_SCENE_PATH) if repeated else (
+        turn or {"action": "", "at": int(time.time()), "did": last.get("late"), "rolls": last.get("late_rolls")}, rpgpaths.OPEN_TURN_PATH)
+    did, unpaid = engine.do(opts["DO"], book.get("did") or [])
+    for place in opts["AT"][-1:]:
+        engine.at(place)
+    rpgpaths.save_json(path, book | {"did": did})  # at once: a call that is stopped halfway and repeated must not book twice
+    if unpaid:  # the scene may tell of a purchase that never happened: player and next turn get the truth
+        opts["ALERT"].append(f"{i18n.t('unpaid_title')}|{unpaid}|warning")
+        opts["LOG"].append(unpaid)
+    logged = "\n".join(engine.last_log(5)) if repeated else ""
+    for x in opts["LOG"]:
+        if x not in logged:
+            engine.log(x)
+    labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()]
+    hud.save_scene(scene, [option(x) for x in labels[:4]], opts["LOOK"], "".join(opts["PLACE"][-1:]), opts["ALERT"], did)
+    st, seen = rpgpaths.load_json(rpgpaths.STATE_PATH), before.get("pending_events")
+    if isinstance(st, dict) and isinstance(st.get("pending_events"), list) and st["pending_events"]:
+        # shown with this scene; only those: another one may have come in meanwhile
+        st["pending_events"] = [e for e in st["pending_events"] if e not in seen] if isinstance(seen, list) else []
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(finish(sys.stdin.read()))

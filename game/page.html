@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="{{_lang}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+<title>Neon Ash</title>
+<style>
+/* A field terminal you read a novel on: the device speaks in a typewriter face, the story in a book face. */
+:root { --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
+        --mono: 'Courier New', 'Droid Sans Mono', monospace; --book: Georgia, 'Noto Serif', serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--mono); display: flex; flex-direction: column; height: 100dvh; }
+h2 { font-size: 1.1rem; margin: 0 0 10px; color: var(--accent); }
+h3 { font-size: 1rem; margin: 18px 0 6px; color: var(--accent); }
+a { color: var(--accent); }
+button, select, input, textarea { font: inherit; border-radius: 2px; }
+button { background: none; color: var(--text); border: 1px solid var(--line); padding: 9px 12px; min-height: 42px; cursor: pointer; text-align: left; }
+button:hover:not(:disabled), button:focus-visible { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.filled { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: bold; }
+button.tonal { background: var(--panel); border-color: var(--accent); }
+button.text { border-color: transparent; color: var(--accent); padding-left: 0; }
+button.small { min-height: 34px; padding: 5px 10px; font-size: .85rem; }
+input, select, textarea { background: #070a12; color: var(--text); border: 1px solid var(--line); padding: 9px 10px; width: 100%; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--accent); }
+input[type=range] { padding: 0; border: 0; accent-color: var(--accent); }
+label { display: block; font-size: .85rem; margin: 8px 0 3px; color: var(--dim); }
+
+/* what the device shows: status on top, then the tabs */
+#status { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#status img { width: 46px; height: 46px; object-fit: cover; border: 1px solid var(--accent); flex: none; }
+#status .card { border: 0; padding: 0; margin: 0; background: none; min-width: 0; }
+#status .row { gap: 4px 12px; }
+#status .caption { font-size: .78rem; }
+nav { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none; scrollbar-width: none; }
+nav button { border: 0; border-bottom: 3px solid transparent; color: var(--dim); white-space: nowrap; border-radius: 0; }
+nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.page { display: none; min-height: 0; overflow-y: auto; padding: 12px; }
+.page.active { display: block; }
+#tab-game.active { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#scroll { flex: 1; overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
+@media (min-width: 900px) {  /* at a desk: the story stays open beside the other pages */
+    main { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
+    #tab-game { display: flex; flex-direction: column; padding: 0; overflow: hidden; border-right: 1px solid var(--line); grid-row: 1; grid-column: 1; }
+    .page:not(#tab-game) { grid-row: 1; grid-column: 2; }
+    nav [data-tab=game] { display: none; }
+    #scroll > * { max-width: 44rem; margin-left: auto; margin-right: auto; }
+}
+
+/* the story */
+.scene { padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.you { color: var(--accent2); margin: 0 0 10px; overflow-wrap: anywhere; }
+.you::before { content: '> '; }
+.scene .body { font: 1.08rem/1.6 var(--book); margin: 0 0 12px; white-space: pre-wrap; }
+.scene img.picture { width: 100%; max-height: 46vh; object-fit: cover; display: block; margin-bottom: 12px; }
+.say { margin: 0 0 14px; padding-left: 12px; border-left: 2px solid var(--accent); min-height: 24px; }
+.say b { display: block; color: var(--accent); font-size: .85rem; }
+.say p { font: 1.08rem/1.55 var(--book); margin: 2px 0 0; white-space: pre-wrap; }
+.say.face { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding-left: 0; border-left: 0; }
+.say.face img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--accent); }
+#step { color: var(--dim); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+#step::before { content: ''; width: 9px; height: 18px; background: var(--accent); animation: blink 1.1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #step::before { animation: none; } }
+#choices { display: grid; gap: 8px; margin-bottom: 14px; }
+#composer { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+#composer textarea { resize: none; height: 44px; max-height: 30vh; }
+#voice { font-size: .8rem; color: var(--dim); border-top: 1px solid var(--line); padding-top: 8px; }
+#voice .row { align-items: center; margin-bottom: 4px; }
+
+/* nodes of hud.py */
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.column { display: grid; gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; margin-bottom: 12px; }
+.card > .column, .card > .body { margin-bottom: 8px; }
+.body { margin: 0 0 8px; }
+.headline { font-size: 1.15rem; font-weight: bold; margin: 0 0 10px; }
+.title { font-weight: bold; color: var(--accent); margin: 14px 0 6px; }
+.caption { font-size: .82rem; color: var(--dim); margin: 4px 0; white-space: pre-line; }
+.error { color: #ff6b94; }
+.badge { font-weight: bold; }
+.badge.secondary { color: var(--dim); }
+.badge.error { color: var(--accent2); }
+.alert { border-left: 4px solid var(--line); background: var(--panel); padding: 8px 12px; margin-bottom: 10px; font-size: .9rem; overflow-wrap: anywhere; }
+.alert b { display: block; }
+.alert.success { border-color: var(--accent); } .alert.warning { border-color: var(--warn); } .alert.error { border-color: var(--accent2); color: inherit; }
+table { border-collapse: collapse; width: 100%; margin-bottom: 8px; font-size: .9rem; }
+td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); }
+td:not(:first-child), th:not(:first-child) { text-align: right; }
+ul { margin: 0 0 8px; padding-left: 18px; }
+#tab-map img { width: 100%; height: auto; display: block; }
+.stats { display: grid; grid-template-columns: 1fr 2.2em; align-items: center; gap: 0 8px; }
+.stats label { grid-column: 1 / -1; }
+.model .row > * { flex: 1 1 130px; }
+.picks { border: 1px solid var(--accent); border-top: 0; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+.picks button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); min-height: 44px; overflow-wrap: anywhere; }
+.picks p { margin: 0; padding: 8px 12px; }
+.status-line { font-size: .82rem; color: var(--dim); overflow-wrap: anywhere; white-space: pre-line; }
+</style>
+</head>
+<body>
+<header id="status" hidden></header>
+<nav id="tabs">
+    <button class="active" data-tab="game">{{w_tab_game}}</button>
+    <button data-tab="quests" class="ingame">{{w_tab_quests}}</button>
+    <button data-tab="character" class="ingame">{{w_tab_character}}</button>
+    <button data-tab="inventory" class="ingame">{{w_tab_inventory}}</button>
+    <button data-tab="map" class="ingame">{{w_tab_map}}</button>
+    <button data-tab="settings">{{w_tab_settings}}</button>
+</nav>
+<main>
+    <section id="tab-game" class="page active">
+        <div id="scroll">
+            <div id="form" hidden></div>
+            <div id="chat">{{w_loading_save}}</div>
+            <div id="now" class="scene" hidden>
+                <p class="you" id="now-action"></p>
+                <div id="now-ui"></div>
+                <div id="step"><span id="step-text"></span><button class="small" onclick="stopTurn()">{{w_cancel}}</button></div>
+            </div>
+            <div id="trouble" class="alert error" hidden><span id="trouble-text" style="white-space:pre-line"></span><br><br><button class="small" id="again" onclick="play(lastPress)">{{w_retry}}</button></div>
+            <div id="no-model" class="alert" hidden><b>{{w_gm_missing_title}}</b>{{w_gm_missing}}<br><br><button class="small" onclick="switchTab('settings')">{{w_gm_open}}</button></div>
+            <div id="choices"></div>
+            <div id="voice">
+                <div class="row">
+                    <button class="small" onclick="playLatest(true)">{{w_narrate}}</button>
+                    <button class="small" onclick="stopAudio()">⏹ Stop</button>
+                    <label style="margin:0"><input type="checkbox" id="auto-narrate" onchange="saveSettings(true)"> {{w_auto}}</label>
+                </div>
+                <div id="tts-status"></div>
+                <div id="awake-status"></div>
+                <div id="vn-time"></div>
+            </div>
+        </div>
+        <form id="composer" hidden>
+            <textarea id="say" rows="1" enterkeyhint="send" aria-label="{{w_input}}"></textarea>
+            <button class="filled" id="send">{{w_send}}</button>
+        </form>
+    </section>
+    <section id="tab-quests" class="page"></section>
+    <section id="tab-character" class="page"></section>
+    <section id="tab-inventory" class="page"></section>
+    <section id="tab-map" class="page"></section>
+    <section id="tab-settings" class="page">
+        <div class="card" id="gm-card">
+            <h2>{{w_gm_title}}</h2>
+            <p class="caption">{{w_gm_intro}}</p>
+            <div id="models"></div>
+            <button class="small" onclick="addModel({}); ">{{w_gm_add}}</button>
+        </div>
+        <div class="card">
+            <h2>{{w_play_title}}</h2>
+            <div class="row ingame" style="margin-bottom:8px"><button class="small" onclick="togglePause()">{{w_pause_btn}}</button> <strong id="c-pause" style="align-self:center"></strong></div>
+            <label for="language">{{w_language}}</label>
+            <select id="language" onchange="setLanguage(this.value)"></select>
+            <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
+        </div>
+        <div class="card" id="battery-note">
+            <strong>{{w_battery_title}}</strong>
+            <p class="caption">{{w_battery}}</p>
+            <button class="small" onclick="localStorage.setItem('batteryNoteOk','1'); this.parentNode.hidden = true;">{{w_battery_ok}}</button>
+        </div>
+        <div class="card">
+            <h2>{{w_audio_title}}</h2>
+            <div style="margin-bottom:12px;">
+                <label><input type="checkbox" id="elevenlabs-sub"> {{w_eleven_sub}}</label>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label>{{w_gemini_model}}</label>
+                <select id="tts-model-gemini">
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label>{{w_eleven_model}}</label>
+                <select id="tts-model-eleven">
+                </select>
+            </div>
+            <button onclick="loadModels(true)" class="small">{{w_load_models}}</button>
+            <span id="model-status" style="font-size:0.75rem; opacity:0.8;"></span>
+            <label><input type="checkbox" id="audio-toggle" > {{w_audio_on}}</label>
+            <p style="font-size:0.75rem; opacity:0.8; margin:4px 0 10px 0;">{{w_battery_title}}: {{w_battery}}</p>
+            <label>{{w_engine}}</label>
+            <select id="tts-engine">
+                <option value="gemini">{{w_eng_gemini}}</option>
+                <option value="elevenlabs">ElevenLabs Cloud</option>
+                <option value="edge">{{w_eng_edge}}</option>
+                <option value="azure">{{w_eng_azure}}</option>
+                <option value="local">{{w_eng_local}}</option>
+                <option value="off">{{w_off}}</option>
+            </select>
+            <div id="local-status" style="font-size:0.75rem; opacity:0.8; margin-top:4px;"></div>
+            <button type="button" class="small" onclick="setupVoices()">{{w_voices_setup}}</button>
+            <div id="setup-log" class="status-line"></div><br>
+            <label>{{w_gemini_key}}</label>
+            <input type="password" id="gemini-key" autocomplete="off" placeholder="{{w_gemini_key_ph}}" >
+            <label>{{w_el_key}}</label>
+            <input type="password" id="el-key" autocomplete="off" placeholder="{{w_el_key_ph}}">
+            
+            <label>{{w_azure}}</label>
+            <div style="display:flex; gap:4px;">
+              <input type="password" id="azure-key" autocomplete="off" placeholder="Azure Speech Key" style="flex:2">
+              <input type="text" id="azure-region" placeholder="westeurope" style="flex:1">
+            </div><br>
+            <h3>{{w_images_title}}</h3>
+            <label><input type="checkbox" id="images-toggle"> {{w_images_on}}</label><br>
+            <label>{{w_image_engine}}</label>
+            <select id="image-engine">
+                <option value="pollinations">{{w_img_poll}}</option>
+                <option value="cloudflare">{{w_img_cf}}</option>
+                <option value="gemini">{{w_img_gemini}}</option>
+            </select><br>
+            <label>{{w_image_style}}</label>
+            <input type="text" id="image-style">
+            <label>{{w_cf}}</label>
+            <div style="display:flex; gap:4px;">
+              <input type="text" id="cf-account" placeholder="{{w_cf_account}}" style="flex:1">
+              <input type="password" id="cf-token" autocomplete="off" placeholder="{{w_cf_token}}" style="flex:1">
+            </div><br>
+            <label>{{w_poll_token}}</label>
+            <input type="password" id="poll-token" autocomplete="off" placeholder="optional">
+            <button onclick="saveSettings()" class="filled">{{w_save}}</button>
+            <button onclick="restartWebui()" class="small" >{{w_restart}}</button>
+            <button onclick="stopWebui()" class="small" >{{w_stop}}</button>
+            <span id="restart-status" style="font-size:0.8rem;"></span>
+
+            <h3>{{w_voices_title}}</h3>
+            <div id="char-list" style="font-size:0.8rem; margin-bottom:8px;">{{w_loading_chars}}</div>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:8px;">
+              <input type="text" id="ch-name" placeholder="{{w_ch_name}}" style="flex:1; min-width:110px;">
+              <select id="ch-gender" style="flex:1; min-width:110px;">
+                <option value="male">{{w_male}}</option><option value="female">{{w_female}}</option><option value="unknown">{{w_unknown}}</option>
+              </select>
+              <input type="text" id="ch-style" placeholder="{{w_ch_style}}" style="flex:1; min-width:120px;">
+              <button onclick="saveCharacter()" class="small">{{w_ch_save}}</button>
+            </div>
+            <button onclick="refreshVoices()" class="small">{{w_el_voices}}</button>
+            <span id="voice-status" style="font-size:0.75rem; opacity:0.8;"></span>
+
+        </div>
+    </section>
+</main>
+
+<script>
+const GEMINI_FALLBACK = __GEMINI_FALLBACK__;
+const ELEVEN_FALLBACK = __ELEVEN_FALLBACK__;
+let settingsCache = {};
+const T = __TEXTS__;
+function fmt(s, v) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); }
+
+function fillSelect(id, models, selected) {
+    let sel = document.getElementById(id);
+    let list = models.slice();
+    // an unknown stored model (e.g. an invented name from an old version) is dropped, not kept selected
+    sel.innerHTML = list.map(m => '<option value="' + esc(m) + '">' + esc(m) + '</option>').join('');
+    sel.value = (selected && list.includes(selected)) ? selected : list[0];
+}
+
+async function loadModels(fromApi) {
+    let st = document.getElementById('model-status');
+    // built-in models + those the key offered last time, or a chosen extra model would silently be reset
+    const plus = (known, extra) => known.concat((extra || []).filter(m => !known.includes(m)));
+    let g = plus(GEMINI_FALLBACK, settingsCache.available_gemini_models), e = plus(ELEVEN_FALLBACK, settingsCache.available_eleven_models);
+    if (fromApi) {
+        st.innerText = T.w_loading_models;
+        await saveSettings(true);
+        try {
+            let data = await (await fetch('/api/models')).json();
+            g = data.gemini; e = data.elevenlabs;
+            let errs = Object.entries(data.errors || {}).map(([k, v]) => k + ': ' + v);
+            st.innerText = errs.length ? ('⚠ ' + errs.join(' | ')) : '✅ ' + fmt(T.w_models_ok, {g: g.length, e: e.length});
+        } catch (err) { st.innerText = T.w_error + err; }
+    }
+    fillSelect('tts-model-gemini', g, settingsCache.gemini_model);
+    fillSelect('tts-model-eleven', e, settingsCache.eleven_model);
+    try {
+        let h = await (await fetch('/api/health')).json();
+        let ls = document.getElementById('local-status');
+        ls.innerText = (h.local_voices.length ? T.w_local_voices + h.local_voices.join(', ') : T.w_no_local)
+            + ' • ' + (h.edge_ready ? T.w_edge_ready : T.w_edge_missing);
+    } catch (err) {}
+}
+
+
+// --- Pages ---
+const wide = matchMedia('(min-width: 900px)');
+const $ = id => document.getElementById(id);
+let tab = 'game';
+function switchTab(name) {
+    if (wide.matches && name === 'game') name = 'quests';  // the story is open anyway
+    if (form && wide.matches && name !== 'settings') name = 'settings';
+    tab = name;
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+}
+$('tabs').addEventListener('click', e => { if (e.target.dataset.tab) switchTab(e.target.dataset.tab); });
+wide.addEventListener('change', () => switchTab(wide.matches ? tab : 'game'));
+
+// --- The nodes hud.py builds ---
+function el(kind, cls, text) {
+    const n = document.createElement(kind);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+}
+const local = url => { const u = new URL(url, location.href); return u.pathname + u.search; };  // always from this server
+function draw(nodes) {
+    const out = document.createDocumentFragment();
+    let face = null;
+    for (const n of nodes || []) {
+        if (n.type === 'avatar') { face = n; continue; }  // belongs to the line of speech after it
+        out.append(node(n, face));
+        face = null;
+    }
+    return out;
+}
+function field(n, input) {
+    const box = el('div');
+    input.dataset.field = n.id;
+    const label = el('label', '', n.label || '');
+    label.append(input);
+    box.append(label);
+    return box;
+}
+const NODES = {
+    text: n => el('p', [n.style || 'body', n.color === 'error' ? 'error' : ''].join(' '), n.value),
+    badge: n => el('span', 'badge ' + (n.color || 'primary'), n.value),
+    divider: () => el('hr'),
+    image: n => { const i = el('img', 'picture'); i.alt = n.alt || ''; i.src = local(n.url); i.onerror = () => i.remove(); return i; },
+    alert: n => { const a = el('div', 'alert ' + (n.severity || 'info')); if (n.title) a.append(el('b', '', n.title)); a.append(n.message || ''); return a; },
+    quote: (n, face) => {
+        const q = el('div', 'say' + (face ? ' face' : '')), words = el('div');
+        if (face) { const i = el('img'); i.alt = ''; i.src = local(face.imageUrl); q.append(i); }
+        words.append(el('b', '', n.source), el('p', '', n.text));
+        q.append(words);
+        return q;
+    },
+    list: n => { const u = el('ul'); for (const x of n.items) { const li = el('li'); li.append(x.value !== undefined ? x.value : draw([x])); u.append(li); } return u; },
+    table: n => {
+        const t = el('table'), line = (cells, kind) => { const r = el('tr'); cells.forEach(c => r.append(el(kind, '', c))); return r; };
+        t.append(line(n.headers, 'th'), ...n.rows.map(r => line(r, 'td')));
+        return t;
+    },
+    button: n => {
+        const b = el('button', n.variant || 'filled', n.label);
+        b.disabled = n.enabled === false;
+        b.onclick = () => {
+            const what = {cmd: n.cmd, form: n.form, fields: {}};
+            for (const id of n.fields || []) {
+                const f = document.querySelector('[data-field="' + id + '"]');
+                if (f) what.fields[id] = f.type === 'fieldset' ? (f.querySelector(':checked') || {}).value : f.value;
+            }
+            play(what);
+        };
+        return b;
+    },
+    text_input: n => { const i = el(n.multiline ? 'textarea' : 'input'); i.value = n.value || ''; i.placeholder = n.placeholder || ''; return field(n, i); },
+    select: n => { const s = el('select'); n.options.forEach(o => { const x = el('option', '', o); x.selected = o === n.selected; s.append(x); }); return field(n, s); },
+    radio_group: n => {
+        const f = el('fieldset'); f.style.border = 0; f.style.padding = 0;
+        for (const o of n.options) { const l = el('label'), r = el('input'); r.type = 'radio'; r.name = n.id; r.value = o; r.checked = o === n.selected; l.append(r, ' ' + o); f.append(l); }
+        f.dataset.field = n.id;
+        const box = el('div'); box.append(el('label', '', n.label), f); return box;
+    },
+    slider: n => {
+        const box = el('div', 'stats'), i = el('input'), v = el('output', '', n.value);
+        Object.assign(i, {type: 'range', min: n.min, max: n.max, step: n.step || 1}); i.value = n.value; i.dataset.field = n.id;
+        i.oninput = () => { v.textContent = i.value; };
+        i.setAttribute('aria-label', n.label);
+        box.append(el('label', '', n.label), i, v); return box;
+    },
+};
+function node(n, face) {
+    if (typeof n === 'string') return el('p', 'body', n);
+    if (n.children) { const box = el('div', n.type); box.append(draw(n.children)); return box; }
+    return (NODES[n.type] || (() => el('span')))(n, face);
+}
+const drawn = {};  // only what changed is drawn again: no flicker, no lost input
+function put(id, nodes) {
+    const now = JSON.stringify(nodes);
+    if (drawn[id] === now) return false;
+    drawn[id] = now;
+    $(id).replaceChildren(draw(nodes));
+    return true;
+}
+
+// --- The game ---
+let page = {}, form = false, running = null, lastPress = null, shownScene = null, painted = 0;
+async function refresh() {
+    let data;
+    try {
+        const res = await fetch('/api/page');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        data = await res.json();
+    } catch (e) { if (shownScene === null) $('chat').textContent = T.w_save_unreadable + e; return; }
+    if (page.language && page.language !== data.language) { location.reload(); return; }
+    page = data;
+    const was = form;
+    form = !!data.form;
+    document.querySelectorAll('.ingame').forEach(x => { x.hidden = form; });
+    $('form').hidden = !form;
+    $('composer').hidden = $('voice').hidden = form;
+    $('no-model').hidden = data.ready;
+    if (form) {
+        put('form', [data.form]);
+        for (const id of ['chat', 'choices']) put(id, []);
+        $('status').hidden = true; shownScene = '';
+        if (!was) switchTab('game');
+    } else {
+        status(data);
+        chat(data.chat);
+        put('choices', data.buttons);
+        for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
+        $('say').placeholder = data.hint;
+        $('c-pause').textContent = data.paused ? T.w_paused : '';
+        if (was || tab === 'game') switchTab(tab);
+    }
+    if (data.turn && !running) follow(data.turn);  // the page was closed while the game master was writing
+    lock();
+    clearTimeout(painted.timer);
+    if (data.painting && (painted.n || 0) < 20) painted = {n: (painted.n || 0) + 1, timer: setTimeout(refresh, 9000)};
+}
+function status(data) {
+    const now = JSON.stringify([data.status, data.face]);
+    if (drawn.status === now) return;
+    drawn.status = now;
+    const box = $('status');
+    box.replaceChildren();
+    if (data.face) { const i = el('img'); i.src = local(data.face); i.alt = ''; box.append(i); }
+    box.append(node(data.status));
+    box.hidden = false;
+}
+function chat(scenes) {
+    const box = $('chat'), known = new Map([...box.children].map(x => [x.dataset.id, x]));
+    const rows = scenes.map(s => {
+        const now = JSON.stringify(s), old = known.get(String(s.id));
+        if (old && old.now === now) return old;
+        const art = el('article', 'scene');
+        art.dataset.id = s.id; art.now = now;
+        if (s.action) art.append(el('p', 'you', s.action));
+        art.append(draw(s.ui));
+        return art;
+    });
+    if (rows.length !== box.children.length || rows.some((r, i) => r !== box.children[i])) box.replaceChildren(...rows);
+    const last = scenes.length ? String(scenes[scenes.length - 1].id) : '';
+    if (last !== shownScene) {
+        const first = shownScene === null;
+        shownScene = last; painted = {};
+        if (rows.length && !(running && !first)) top_(rows[rows.length - 1]);
+    }
+}
+function top_(x) { requestAnimationFrame(() => { $('scroll').scrollTop = x.offsetTop - $('scroll').offsetTop - 6; }); }  // read from the beginning
+function lock() {
+    const off = !!running || !page.ready;
+    $('choices').hidden = !!running;
+    $('send').disabled = off;
+    $('choices').querySelectorAll('button').forEach(b => { b.disabled = off; });
+    document.querySelectorAll('#tab-quests button, #tab-inventory button, #tab-character button').forEach(b => { b.disabled = !!running; });
+}
+function trouble(text, retry) {
+    $('trouble').hidden = !text;
+    $('trouble-text').textContent = text || '';
+    $('again').hidden = !retry;
+}
+async function play(what) {
+    if (running || !what) return;
+    lastPress = what;
+    trouble('');
+    running = 'asking'; lock();
+    let res, data = {};
+    try {
+        res = await fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)});
+        data = await res.json().catch(() => ({}));
+    } catch (e) { data = {detail: T.w_no_server}; }
+    running = null;
+    if (data.turn) {
+        if (what.text) { $('say').value = ''; grow(); }
+        if (tab !== 'game' && !wide.matches) switchTab('game');
+        follow(data.turn);
+        return;
+    }
+    if (!data.changed) trouble(String(data.detail || res.status), true);
+    await refresh();
+}
+async function follow(id) {
+    running = id; lock(); trouble('');
+    $('now').hidden = false; $('now-ui').replaceChildren(); drawn['now-ui'] = null;
+    $('now-action').textContent = ''; $('step-text').textContent = T.w_step_start;
+    top_($('now'));
+    let seen = -1, away = 0, now = {};
+    while (running === id) {
+        try {
+            const res = await fetch('/api/turn?id=' + id + '&seen=' + seen + '&wait=15');
+            now = await res.json(); away = 0;
+        } catch (e) {
+            if (++away > 20) { now = {error: T.w_no_server}; break; }
+            await new Promise(r => setTimeout(r, 1500));
+            continue;
+        }
+        if (now.done) break;
+        seen = now.rev;
+        $('now-action').textContent = now.action;
+        $('step-text').textContent = (now.note ? now.note + '\n' : '') + (T['w_step_' + now.step] || '');
+        put('now-ui', now.ui);
+    }
+    running = null; lock();
+    if (now.error) trouble(now.error, !!lastPress);
+    await refresh();
+    $('now').hidden = true;
+    const rows = $('chat').children;
+    if (!now.error && rows.length && now.step === 'done') {
+        const gap = $('scroll').scrollTop;  // the finished scene takes the place of the growing one: stay where the player reads
+        requestAnimationFrame(() => { $('scroll').scrollTop = Math.min(gap, $('scroll').scrollHeight); });
+    }
+}
+async function stopTurn() { try { await fetch('/api/turn/stop', {method: 'POST'}); } catch (e) {} }
+function grow() { const s = $('say'); s.style.height = '44px'; if (s.scrollHeight > 46) s.style.height = s.scrollHeight + 2 + 'px'; }
+$('say').addEventListener('input', grow);
+$('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
+$('composer').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = $('say').value.trim();
+    if (text && page.ready) play({text});
+});
+function setLanguage(code) { play({cmd: ['language', code]}); }
+function newGame() { if (confirm(T.w_newgame_confirm)) { $('form').replaceChildren(); drawn.form = null; play({cmd: ['newgame']}); } }
+
+// --- The models that tell the story ---
+const PROVIDERS = __PROVIDERS__;
+function addModel(m) {
+    const box = el('div', 'card model'), row = () => el('div', 'row');
+    box.dataset.id = m.id || 'c' + Date.now() + Math.floor(Math.random() * 1000);
+    const pick = el('select'), url = el('input'), key = el('input'), name = el('input'), link = el('a', '', T.w_gm_get_key), line = el('div', 'status-line');
+    const known = u => PROVIDERS.findIndex(p => p[1] === u);
+    PROVIDERS.forEach((p, i) => { const o = el('option', '', p[0]); o.value = i; pick.append(o); });
+    const own = el('option', '', T.w_gm_own); own.value = -1; pick.append(own);
+    url.value = m.url || PROVIDERS[0][1]; url.placeholder = 'https://…/v1'; url.inputMode = 'url'; url.autocapitalize = 'off';
+    key.type = 'password'; key.autocomplete = 'off'; key.placeholder = m.stored ? T.w_key_stored : T.w_gm_key;
+    name.value = m.model || ''; name.autocomplete = 'off'; name.placeholder = T.w_gm_model; name.autocapitalize = 'off'; name.spellcheck = false;
+    link.target = '_blank'; link.rel = 'noopener';
+    const show = () => {
+        const i = known(url.value.trim());
+        pick.value = i; url.hidden = i >= 0;
+        link.hidden = i < 0 || !PROVIDERS[i][2];
+        if (i >= 0) link.href = PROVIDERS[i][2];
+    };
+    pick.onchange = () => { known_models = []; picks.hidden = true; url.value = pick.value >= 0 ? PROVIDERS[pick.value][1] : ''; key.value = ''; key.placeholder = T.w_gm_key; show(); if (pick.value < 0) { url.hidden = false; url.focus(); } else saveModels(); };
+    const save = () => saveModels().then(() => { line.textContent = T.w_gm_saved; });
+    const mine = () => ({id: box.dataset.id, url: url.value, model: name.value, key: key.value});
+    const call = async (path, done) => {
+        line.textContent = T.w_gm_wait;
+        try {
+            const res = await fetch('/api/gm/' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(mine())});
+            const data = await res.json();
+            line.textContent = res.ok ? done(data) : '❌ ' + data.detail;
+        } catch (e) { line.textContent = '❌ ' + T.w_no_server; }
+    };
+    const button = (text, act) => { const b = el('button', 'small', text); b.onclick = act; return b; };
+    // the models of this provider: tap the field, type parts of the name ("nemotron free"), tap a line
+    const picks = el('div', 'picks'); picks.hidden = true;
+    let known_models = [];
+    const offer = all => {
+        const words = all ? [] : name.value.toLowerCase().split(/\s+/).filter(Boolean);
+        const hits = known_models.filter(x => words.every(w => x.toLowerCase().includes(w)));
+        picks.replaceChildren(...hits.slice(0, 80).map(x => button(x, () => { name.value = x; picks.hidden = true; save(); })));
+        if (hits.length > 80) picks.append(el('p', 'caption', fmt(T.w_gm_more, {n: hits.length - 80})));
+        if (!hits.length) picks.append(el('p', 'caption', T.w_gm_no_hit));
+        picks.hidden = !known_models.length;
+    };
+    const fetchModels = () => call('models', d => { known_models = d.models; offer(true); return fmt(T.w_gm_loaded, {n: d.models.length}); });
+    name.onfocus = () => { if (known_models.length) offer(true); };
+    name.oninput = () => offer();
+    const load = button(T.w_gm_load, fetchModels);
+    const test = button(T.w_gm_test, async () => { picks.hidden = true; await saveModels(); call('test', d => fmt(T.w_gm_test_ok, {s: d.seconds})); });
+    const up = button('▲', () => { if (box.previousElementSibling) { box.parentNode.insertBefore(box, box.previousElementSibling); number(); saveModels(); } });
+    const gone = button('✕', () => { box.remove(); number(); saveModels(); });
+    up.title = T.w_gm_up; gone.title = T.w_gm_remove;
+    const place = el('strong', 'place'), head = row(), keys = row(), names = row(), ends = row();
+    head.append(place, pick); keys.append(key, link); names.append(name, load); ends.append(test, up, gone);
+    box.append(head, url, keys, names, picks, line, ends);
+    for (const r of [keys, names, ends]) r.style.marginTop = '8px';
+    for (const i of [url, key, name]) i.onchange = save;
+    $('models').append(box); box.mine = mine;
+    show(); number();
+}
+function number() { [...$('models').children].forEach((b, i) => { b.querySelector('.place').textContent = i ? fmt(T.w_gm_next, {n: i}) : T.w_gm_first; }); }
+async function saveModels() {
+    const models = [...$('models').children].map(b => b.mine());
+    await fetch('/api/gm', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({models})});
+    refresh();
+}
+async function loadModelsOfGM() {
+    const data = await (await fetch('/api/gm')).json();
+    $('models').replaceChildren();
+    (data.models.length ? data.models : [{}]).forEach(addModel);
+}
+
+async function setupVoices() {  // edge-tts and the offline voices, voices.py does it in the background
+    const log = $('setup-log');
+    try {
+        await fetch('/api/voices/setup', {method: 'POST'});
+        for (;;) {
+            const now = await (await fetch('/api/voices/setup')).json();
+            log.textContent = now.log.trim().split('\n').slice(-4).join('\n') || T.w_gm_wait;
+            if (!now.running) break;
+            await new Promise(r => setTimeout(r, 1500));
+        }
+        loadModels(false);
+    } catch (e) { log.textContent = T.w_no_server; }
+}
+async function loadLanguages() {
+    const known = await (await fetch('/api/languages')).json();
+    $('language').replaceChildren(...Object.entries(known).map(([c, n]) => { const o = el('option', '', n); o.value = c; o.selected = c === document.documentElement.lang; return o; }));
+}
+async function loadData() {
+    await refresh();
+    await loadSettingsForm();
+}
+const loadStatus = refresh;
+
+async function loadSettingsForm() {
+    let sData = await (await fetch('/api/settings')).json();
+    settingsCache = sData;
+    document.getElementById('audio-toggle').checked = !!sData.audio_enabled;
+    document.getElementById('tts-engine').value = sData.tts_engine || 'gemini';
+    document.getElementById('elevenlabs-sub').checked = !!sData.elevenlabs_subscription;
+    // keys stay on the server: an empty field keeps the stored key, typing replaces it
+    for (const [id, key] of [['gemini-key', 'gemini_api_key'], ['el-key', 'elevenlabs_api_key'], ['azure-key', 'azure_api_key'],
+                             ['cf-token', 'cloudflare_api_token'], ['poll-token', 'pollinations_token']]) {
+        const el = document.getElementById(id);
+        el.value = '';
+        if ((sData.stored_keys || []).includes(key)) el.placeholder = T.w_key_stored;
+    }
+    document.getElementById('azure-region').value = sData.azure_region || "westeurope";
+    document.getElementById('images-toggle').checked = !!sData.images_enabled;
+    document.getElementById('image-engine').value = (sData.image_engine && sData.image_engine !== 'off') ? sData.image_engine : "pollinations";
+    document.getElementById('image-style').value = sData.image_style || "";
+    document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
+    document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
+    keepAwake();
+    loadModels(false);
+}
+
+// --- Automatic narration: narrate scenes newer than the page load ---
+let lastSceneId = null;   // null = baseline not yet known (don't replay old scenes on load)
+let narrating = false;
+let narratePending = false;  // a new scene arrived while the previous one was still being voiced
+
+function renderScene(scene) {  // when it was told
+    const ms = Number(scene.id);
+    document.getElementById('vn-time').textContent = ms > 1e12
+        ? fmt(T.w_scene_from, {time: new Date(ms).toLocaleString([], {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}) : '';
+}
+
+// wait = seconds the server may hold the answer until there is a new scene. -> false if the server is away.
+let waiting = null;  // the open question
+async function checkNewScene(wait) {
+    const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), ((wait || 0) + 15) * 1000);
+    if (wait) waiting = ctl;
+    try {
+        const ask = wait && lastSceneId !== null ? '?wait=' + wait + '&after=' + encodeURIComponent(lastSceneId) : '';
+        let data = await (await fetch('/api/latest_scene' + ask, {signal: ctl.signal})).json();
+        if (!data.exists || !data.scene) {
+            if (lastSceneId === null) lastSceneId = '';  // no scene yet: the first one that appears is new
+            return true;
+        }
+        let id = data.scene.id || data.scene.text;
+        if (lastSceneId === null) { lastSceneId = id; renderScene(data.scene); return true; }
+        if (id === lastSceneId) return true;
+        lastSceneId = id;
+        renderScene(data.scene);
+        if (!running) loadStatus();  // never the settings: the user may be typing there
+        if (document.getElementById('auto-narrate').checked && document.getElementById('audio-toggle').checked) {
+            if (narrating) narratePending = true; else playLatest(false);
+        }
+        return true;
+    } catch (e) { return false; /* server restarting */ }
+    finally { clearTimeout(late); }
+}
+// No timer between two questions: in the background browsers run timers once a minute at best.
+const GONE = 20;
+let serverAway = 0;  // questions in a row without an answer (one every 3 s)
+async function watchScenes() {
+    for (;;) {
+        const t0 = Date.now();
+        const ok = await checkNewScene(serverAway ? 0 : 20);  // after an outage: ask for an answer at once
+        const was = serverAway;
+        serverAway = ok ? 0 : serverAway + 1;
+        if ((was >= GONE) !== (serverAway >= GONE)) keepAwake();  // server off for a minute: let the page sleep
+        if (!ok || Date.now() - t0 < 200) await new Promise(r => setTimeout(r, ok ? 500 : 3000));
+    }
+}
+watchScenes();
+// back in front: look at once, the waiting question may have died while the page was frozen
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewScene(); keepAwake(); } });
+
+// Android freezes a browser in the background as soon as it is silent, then no new scene is ever noticed.
+// While automatic narration is on, an inaudible 30 Hz tone (-55 dB) keeps the page running like a music player.
+let awake = null;
+function quietTone() {
+    const rate = 8000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2));
+    const txt = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(58 * Math.sin(2 * Math.PI * 30 * i / rate)), true);
+    return URL.createObjectURL(new Blob([v.buffer], {type: 'audio/wav'}));
+}
+function autoVoice() {
+    return document.getElementById('auto-narrate').checked && document.getElementById('audio-toggle').checked;
+}
+async function keepAwake() {
+    const note = document.getElementById('awake-status');
+    if (!autoVoice() || serverAway >= GONE) {
+        if (awake) awake.pause();
+        note.innerText = serverAway >= GONE ? T.w_stopped : '';
+        return;
+    }
+    if (!awake) {
+        awake = new Audio(quietTone());
+        awake.loop = true;
+        // another app took the sound (dictation, a call): take it back afterwards
+        awake.onpause = () => setTimeout(() => { if (autoVoice() && serverAway < GONE) keepAwake(); }, 2000);
+    }
+    try {
+        if (awake.paused) await awake.play();
+        note.innerText = T.w_awake;
+        if ('mediaSession' in navigator) {  // the player in the notification bar holds and resumes the voice, not the tone
+            if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: 'Neon Ash', artist: T.w_awake_title});
+            for (const key of ['pause', 'play']) navigator.mediaSession.setActionHandler(key, holdVoice);
+        }
+    } catch (e) { note.innerText = T.w_awake_tap; }  // browsers allow sound only after one tap on the page
+}
+document.addEventListener('click', () => { if (autoVoice() && (!awake || awake.paused)) keepAwake(); });
+document.addEventListener('change', keepAwake);
+
+async function togglePause() {
+    await fetch('/api/toggle_pause', {method: 'POST'});
+    loadData();
+}
+
+async function saveSettings(skipLoad) {
+    let settings = {
+        audio_enabled: document.getElementById('audio-toggle').checked,
+        tts_engine: document.getElementById('tts-engine').value,
+        gemini_api_key: document.getElementById('gemini-key').value,
+        elevenlabs_api_key: document.getElementById('el-key').value,
+        // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
+        auto_narrate: document.getElementById('auto-narrate').checked,
+        gemini_model: document.getElementById('tts-model-gemini').value,
+        eleven_model: document.getElementById('tts-model-eleven').value,
+        elevenlabs_subscription: document.getElementById('elevenlabs-sub').checked,
+        azure_api_key: document.getElementById('azure-key').value,
+        azure_region: document.getElementById('azure-region').value.trim(),
+        images_enabled: document.getElementById('images-toggle').checked,
+        image_engine: document.getElementById('image-engine').value,
+        image_style: document.getElementById('image-style').value,
+        cloudflare_account_id: document.getElementById('cf-account').value.trim(),
+        cloudflare_api_token: document.getElementById('cf-token').value,
+        pollinations_token: document.getElementById('poll-token').value,
+    };
+    Object.assign(settingsCache, settings);
+    await fetch('/api/settings', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(settings)
+    });
+    if (!skipLoad) loadData();
+}
+
+let currentAudio = null, heldAudio = null;
+function holdVoice() {  // same recording again later: nothing is synthesized (and paid) twice
+    if (currentAudio && !currentAudio.ended) { heldAudio = currentAudio; currentAudio = null; heldAudio.pause(); }
+    else if (heldAudio) { currentAudio = heldAudio; heldAudio = null; currentAudio.play().catch(() => {}); }
+}
+function stopAudio() {
+    heldAudio = null;
+    if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; currentAudio = null; }
+}
+async function playLatest(manual) {
+    if (narrating) return;
+    stopAudio();
+    let st = document.getElementById('tts-status');
+    narrating = true;
+    st.innerText = T.w_narrating;
+    try {
+        let res = await fetch('/api/tts_scene', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({engine: document.getElementById('tts-engine').value})
+        });
+        if (!res.ok) {
+            let err = await res.json().catch(() => ({}));
+            st.innerText = '❌ ' + T.w_tts_error + (err.detail || res.status);
+            if (manual) alert(T.w_tts_error + (err.detail || res.status));
+            return;
+        }
+        let url = URL.createObjectURL(await res.blob());
+        currentAudio = new Audio(url);
+        currentAudio.onended = () => { st.innerText = T.w_done; };
+        // Android pauses the browser's audio when another app takes the audio focus (dictation,
+        // keyboard sounds, another app's voice). Resume on our own unless the player pressed Stop.
+        const audio = currentAudio;
+        audio.onpause = () => {
+            if (audio !== currentAudio || audio.ended) return;
+            let tries = 0;
+            const retry = setInterval(() => {
+                if (audio !== currentAudio || audio.ended || !audio.paused || ++tries > 60) { clearInterval(retry); return; }
+                audio.play().catch(() => {});
+            }, 2000);
+        };
+        try {
+            await currentAudio.play();
+            st.innerText = T.w_playing;
+        } catch (e) {
+            // Browsers block autoplay until the page got one tap.
+            st.innerText = T.w_autoplay;
+        }
+    } finally {
+        narrating = false;
+        if (narratePending) { narratePending = false; playLatest(false); }
+    }
+}
+
+let allCharacters = {};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+async function loadCharacters() {
+    try {
+        let res = await fetch('/api/characters');
+        allCharacters = await res.json();
+        let html = '';
+        for (let [key, c] of Object.entries(allCharacters)) {
+            let g = {'male':'♂ ' + T.w_male,'female':'♀ ' + T.w_female,'neutral':'⚧','unknown':'?'}[c.gender] || c.gender;
+            html += '<div class="alert">'
+                  + '<b>' + esc(c.name||key) + '</b> [' + esc(key) + '] · ' + esc(g)
+                  + (c.style ? ' · <i>' + esc(c.style) + '</i>' : '')
+                  + '<br><span style="opacity:0.8">Gemini: ' + esc(c.resolved_gemini_voice||'-') + ' · ElevenLabs: ' + esc(c.resolved_elevenlabs_voice||'-')
+                  + ' · Pitch ×' + esc(c.pitch_factor||1) + ' · Speed ×' + esc(c.speed||1) + '</span>'
+                  + '<br><button class="small" data-reset-voice="' + esc(key) + '">' + esc(T.w_reroll) + '</button>'
+                  + '</div>';
+        }
+        let listEl = document.getElementById('char-list');
+        listEl.innerHTML = html || T.w_no_chars;
+        listEl.querySelectorAll('[data-reset-voice]').forEach(function(btn){
+            btn.addEventListener('click', function(){ resetCharVoice(btn.getAttribute('data-reset-voice')); });
+        });
+    } catch(e) { document.getElementById('char-list').innerText = T.w_error + e; }
+}
+async function saveCharacter() {
+    let name = document.getElementById('ch-name').value.trim();
+    if (!name) { alert(T.w_enter_name); return; }
+    let body = {name: name, gender: document.getElementById('ch-gender').value, style: document.getElementById('ch-style').value.trim()};
+    let res = await fetch('/api/characters', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    let data = await res.json();
+    if (!res.ok) { alert(T.w_error + (data.detail || res.status)); return; }
+    document.getElementById('ch-name').value = ''; document.getElementById('ch-style').value = '';
+    loadCharacters();
+}
+async function resetCharVoice(key) {
+    let res = await fetch('/api/characters/reset_voices', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key: key})});
+    if (!res.ok) { alert(T.w_reroll_error); return; }
+    loadCharacters();
+}
+async function refreshVoices() {
+    let st = document.getElementById('voice-status'); st.innerText = T.w_loading_voices;
+    await saveSettings(true);
+    let res = await fetch('/api/voices/refresh', {method:'POST'});
+    let data = await res.json().catch(()=>({}));
+    if (!res.ok) { st.innerText = T.w_error + (data.detail || res.status); return; }
+    st.innerText = '✅ ' + fmt(T.w_voices_loaded, {n: data.count});
+    loadCharacters();
+}
+
+if (localStorage.getItem('batteryNoteOk')) $('battery-note').hidden = true;
+loadLanguages();
+loadData();
+loadModelsOfGM();
+loadCharacters();
+</script>
+<script>
+async function stopWebui() {
+    if (!confirm(T.w_stop_confirm)) return;
+    try { await fetch('/api/stop', {method: 'POST'}); } catch (e) { return; }
+    stopAudio();
+    serverAway = GONE;  // no need to stay awake for a server that is off
+    if (waiting) waiting.abort();  // or the dying server would still answer this one
+    keepAwake();
+    document.getElementById('restart-status').textContent = T.w_stopped;
+}
+async function restartWebui() {
+    const st = document.getElementById('restart-status');
+    st.textContent = T.w_restarting;
+    let before = null;
+    try { before = (await (await fetch('/api/boot', {cache: 'no-store'})).json()).boot; } catch (e) {}
+    try { await fetch('/api/restart', {method: 'POST'}); } catch (e) {}
+    for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        try {
+            const now = (await (await fetch('/api/boot', {cache: 'no-store'})).json()).boot;
+            if (now && now !== before) { location.reload(); return; }
+        } catch (e) {}
+    }
+    st.textContent = T.w_restart_failed;
+}
+</script>
+</body>
+</html>
+    

@@ -1,0 +1,43 @@
+{
+  "_doc": "Neon Ash Lite: 10 skills (0-4). Check = 2d6 + attribute + skill (+ gear bonus) vs DV.",
+  "Melee": {
+    "stat": "BODY",
+    "de": "Nahkampf"
+  },
+  "Athletics": {
+    "stat": "BODY",
+    "de": "Athletik"
+  },
+  "Shooting": {
+    "stat": "REF",
+    "de": "Schießen"
+  },
+  "Stealth": {
+    "stat": "REF",
+    "de": "Schleichen"
+  },
+  "Hacking": {
+    "stat": "TECH",
+    "de": "Hacken"
+  },
+  "Tech": {
+    "stat": "TECH",
+    "de": "Technik"
+  },
+  "Medicine": {
+    "stat": "MIND",
+    "de": "Medizin"
+  },
+  "Perception": {
+    "stat": "MIND",
+    "de": "Wahrnehmung"
+  },
+  "Persuasion": {
+    "stat": "PRES",
+    "de": "Überreden"
+  },
+  "Streetwise": {
+    "stat": "PRES",
+    "de": "Straßenwissen"
+  }
+}

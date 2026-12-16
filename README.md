@@ -1,0 +1,153 @@
+# Neon Ash
+
+A dark cyberpunk text RPG in your browser. An AI model tells the story, the game does the rest: it rolls the dice, keeps your
+money, wounds, gear and jobs, draws the map, and can read every scene aloud with a voice for each character.
+
+**Made for smartphones first:** one column, big buttons, everything within reach of your thumb, and the voices keep going while
+you use another app. On a wide screen the quests and the character sheet open next to the story.
+
+- Runs on Android, Windows, macOS, Linux and a Raspberry Pi. It needs **Python 3.9 or newer and nothing else**.
+- Works with any AI provider that has an OpenAI-compatible address, free ones included, or with a local model (Ollama).
+- English and German built in. The story itself can be told in any language.
+
+> **Status:** young and playable. Expect changes.
+
+---
+
+## Install
+
+The script gets Python if it is missing, downloads the game, creates a start command and opens the page.
+
+**Android:** install [Termux](https://f-droid.org/packages/com.termux/) (the version from F-Droid), open it and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | sh
+```
+
+**Linux, macOS, Raspberry Pi:** the same line in a terminal.
+
+**Windows:** open PowerShell and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.ps1 | iex
+```
+
+The game then runs at **http://127.0.0.1:8001/**.
+
+| | |
+|---|---|
+| Start it again | `neon-ash` (Windows: the icon on the desktop) |
+| End it | Settings → *End the game*, or Ctrl+C in the terminal |
+| Update | paste the install line again. Your save is not touched, the version before stays in `neon-ash.old` |
+
+**By hand:** `git clone https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
+(`--background` gives the terminal back, `--stop` ends it, `--port 8010` uses another port).
+
+---
+
+## First steps
+
+1. **Settings → Game master:** pick a provider and enter your API key. *Load models* shows what the provider has: type a part of
+   the name (for example `free`) and tap one. **Test** tells you whether it answers.
+2. Add a second model as a fallback. If the first one is busy or out of quota, the next one steps in.
+3. Choose a language, create your character, play.
+
+On a phone, set the battery usage of Termux and of your browser to *Unrestricted* (Android's settings → Apps). Otherwise Android
+may stop the game or the voices in the background.
+
+---
+
+## Which model?
+
+The model only writes the scene. It needs no tool calls, no big context window and no skill with numbers, so a small, fast model is a
+good choice. With a fast one a turn takes a few seconds.
+
+- **One request per turn**, sometimes a second one for a roll or a missing line. A request has about 4,000 characters, in the
+  first turn and in the hundredth.
+- **Nothing depends on the model's memory.** Every request carries the facts from your save. You can change the model in the middle
+  of the game, or stop for a month.
+- **Thinking only costs time.** The game switches it off where the provider allows it.
+- Avoid routers that pick a random model for you. Sooner or later you get one that is too weak.
+
+---
+
+## How it plays
+
+- Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good, 🟡 open, 🔴 risky.
+- The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.
+- Quests, character, inventory and map have their own tabs. The map lifts its fog where the story takes you.
+- The rules are short: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
+
+---
+
+## Voices (optional)
+
+Settings → *Enable voice narration*. New scenes are read as soon as they are there, each character with a fitting voice.
+
+| Engine | Cost | Needs |
+|---|---|---|
+| Gemini | free tier with a daily limit | Gemini key |
+| ElevenLabs | per character | ElevenLabs key |
+| Azure | free allowance, then per character | Azure Speech key |
+| Edge | free, online | Settings → *Set up the free voices* |
+| Offline voices (German, English) | free, no network | Settings → *Set up the free voices* |
+
+*Set up the free voices* downloads extra packages into your save folder. On Debian and Ubuntu it needs the system package
+`python3-venv`. The game runs without all this, and not every system can
+install both: if it fails on your phone, use one of the others.
+
+## Pictures (optional)
+
+Settings → *Enable pictures*. A place is painted when you reach it for the first time, everyone who speaks gets a portrait.
+No turn waits for a picture.
+
+| Engine | Cost | Needs |
+|---|---|---|
+| Pollinations | free | nothing |
+| Cloudflare Workers AI | free daily allowance | account ID and API token |
+| Gemini | uses your Gemini key | Gemini key |
+
+---
+
+## Your save and your keys
+
+Everything of yours is in the folder `neon-ash-save` in your home folder (another place: environment variable `NEON_ASH_SAVE`).
+To move the game to another device, copy that folder.
+
+- **API keys are in `settings.json` in there**, as plain text and only on your device. Don't share that file. A key is sent to the
+  provider it belongs to and to nobody else.
+- A new game archives the old one in `archive/`, nothing is deleted.
+- The save is checked after every turn and repaired from a backup if it is damaged.
+- The server answers only to the device it runs on. Other devices in your network can't reach it.
+
+---
+
+## Not there yet
+
+- iPhone and iPad: no way to run the game on the device itself.
+- World events while you are away.
+- Spending luck on a new roll.
+
+---
+
+## For developers
+
+```
+start.py            starts server and browser
+install.sh / .ps1   installers
+game/web.py         small web server on Python's own http.server
+game/server.py      addresses of the page: turns, voices, pictures, settings
+game/gm.py          the game master: one request per turn, fallbacks, streaming
+game/engine.py      the rules; every change of the save is one of its commands
+game/turn.py        takes the model's answer apart and books it
+game/hud.py         builds the page from the save, as small nodes; page.html draws them
+game/prompts/gm.txt the prompt
+game/lang/          all texts the player sees (en.json, de.json)
+game/data/          roles, skills, voices       game/templates/  the world at the start
+tests/              python3 -m unittest discover -s tests
+```
+
+A turn: `engine.py act` prints where things stand and rolls for the pressed button → one request → `turn.py` saves the scene and runs
+its `DO:` line through `engine.py`. The model never touches a file and never sees a shell, and a button can only start known commands.
+
+Another language for buttons and menus: translate `game/lang/en.json`, then `python3 game/i18n.py install <code> <file>`.

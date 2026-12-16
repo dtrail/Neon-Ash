@@ -1,0 +1,1388 @@
+"""The server behind the page: the game (gm.py, hud.py), the voices, the pictures and the settings. Started by start.py."""
+import json
+import os
+import subprocess
+import urllib.request
+import random
+import shutil
+import time
+from urllib.parse import quote
+import urllib.error
+import base64
+import struct
+import re
+import hashlib
+
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gm  # noqa: E402
+import hud  # noqa: E402
+import mapview  # noqa: E402
+import i18n  # noqa: E402
+import providers  # noqa: E402
+import rpgpaths  # noqa: E402
+import savecheck  # noqa: E402
+import scene_tags  # noqa: E402
+from web import App, HTTPException, Response  # noqa: E402
+
+app = App(hosts={"127.0.0.1", "localhost", "::1"})
+
+STATE_PATH = rpgpaths.STATE_PATH
+SETTINGS_PATH = rpgpaths.SETTINGS_PATH
+LATEST_SCENE_PATH = rpgpaths.LATEST_SCENE_PATH
+CHARACTERS_PATH = rpgpaths.CHARACTERS_PATH
+VOICE_CATALOG_PATH = rpgpaths.VOICE_CATALOG_PATH
+
+# Cheapest adequate model first. The page replaces these lists with the
+# models the provider actually offers for the stored key (/api/models).
+GEMINI_TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"]
+ELEVEN_MODELS = ["eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_multilingual_v2", "eleven_v3"]
+
+DEFAULT_SETTINGS = {
+    "audio_enabled": False,
+    "tts_engine": "gemini",  # 'gemini', 'elevenlabs', 'edge', 'azure', 'local', 'off'
+    "azure_api_key": "",
+    "azure_region": "westeurope",
+    "images_enabled": False,
+    "image_engine": "pollinations",  # 'pollinations', 'cloudflare', 'gemini', 'off'
+    "image_style": providers.DEFAULT_IMAGE_STYLE,
+    "cloudflare_account_id": "",
+    "cloudflare_api_token": "",
+    "pollinations_token": "",
+    "gemini_image_model": providers.GEMINI_IMAGE_MODELS[0],
+    "gemini_api_key": "",
+    "elevenlabs_api_key": "",
+    "voices": {
+        "gm": "Kore",
+        "dex": "Charon",
+        "shiro": "Zephyr",
+        "godis": "Puck"
+    },
+    "elevenlabs_voices": {
+        "gm": "21m00Tcm4TlvDq8ikWAM",   # Rachel (f)
+        "dex": "yoZ06aMxZJJ28mfd3POQ",    # Sam
+        "shiro": "VR6AewLTigWG4xSOukaG", # Arnold
+        "godis": "pNInz6obpgDQGcFmaJgB"  # Adam (m)
+    },
+    "visual_novel_mode": True,
+    "auto_narrate": True,
+    "gemini_model": GEMINI_TTS_MODELS[0],
+    "eleven_model": "eleven_multilingual_v2",
+}
+
+
+# ---------------------------------------------------------------------------
+# Character Voice Registry
+# ---------------------------------------------------------------------------
+# Every speaker (incl. the narrator) has a FIXED gender. The gender is part
+# of the character identity - changing it later would silently swap voices,
+# so it is set once and only editable in the page character editor.
+# genders: "male" | "female" | "neutral"  (German aliases m/w/d, männlich...)
+#
+# Unknown speakers are auto-registered from their scene tag
+# ([Name|w|style...]: ...) or, if no gender is given, with gender "unknown"
+# picked from the neutral/matched pool only after the GM fixes it.
+# Voice assignment is DETERMINISTIC (hash of the normalized speaker key):
+# the same character always gets the same base voice + same small style
+# offsets - never re-rolled per scene.
+
+GENDER_ALIASES = {
+    "m": "male", "male": "male", "männlich": "male", "maennlich": "male", "mann": "male",
+    "w": "female", "f": "female", "female": "female", "weiblich": "female", "frau": "female",
+    "d": "neutral", "neutral": "neutral", "divers": "neutral", "nb": "neutral", "nonbinary": "neutral",
+    "gm": "neutral", "erzähler": "neutral", "erzaehler": "neutral", "narrator": "neutral",
+}
+
+SPEAKER_ALIASES = {
+    "erzähler": "gm", "erzaehler": "gm", "narrator": "gm", "gm": "gm",
+    "godis": "godis", "runner": "godis", "spieler": "godis", "player_name": "godis", "player": "godis",
+    "dex": "dex", "shiro": "shiro",
+}
+
+# Gemini prebuilt voices with known genders (fallback catalog; the GGUF of
+# voice names is stable). Pitch is NOT a parameter on Gemini, so pitch/stylistic
+# variation goes through a spoken style direction instead (see call_gemini_tts).
+GEMINI_VOICE_GENDERS = {
+    # male
+    "Puck": "male", "Charon": "male", "Fenrir": "male", "Orus": "male",
+    "Enceladus": "male", "Iapetus": "male", "Umbriel": "male", "Algieba": "male",
+    "Algenib": "male", "Rasalgethi": "male", "Alnilam": "male", "Schedar": "male",
+    "Sadachbia": "male", "Achird": "male", "Zubenelgenubi": "male", "Sadaltager": "male",
+    # female
+    "Kore": "female", "Leda": "female", "Aoede": "female", "Callirrhoe": "female",
+    "Autonoe": "female", "Despina": "female", "Erinome": "female", "Laomedeia": "female",
+    "Achernar": "female", "Pulcherrima": "female", "Vindemiatrix": "female",
+    "Gacrux": "female", "Sulafat": "female", "Zephyr": "female",
+}
+
+# Bundled ElevenLabs fallback pool (real IDs from the voices API, gendered).
+# Used only when the live catalog is unavailable / empty.
+ELEVENLABS_FALLBACK_VOICES = [
+    {
+        "voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+        "name": "Roger - Laid-Back, Casual, Resonant",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "EXAVITQu4vr4xnSDxMaL",
+        "name": "Sarah - Mature, Reassuring, Confident",
+        "gender": "female",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "FGY2WhTYpPnrIDTdsKH5",
+        "name": "Laura - Enthusiast, Quirky Attitude",
+        "gender": "female",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "IKne3meq5aSn9XLyUdCD",
+        "name": "Charlie - Deep, Confident, Energetic",
+        "gender": "male",
+        "age": "young",
+        "accent": "australian"
+    },
+    {
+        "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+        "name": "George - Warm, Captivating Storyteller",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "british"
+    },
+    {
+        "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+        "name": "Callum - Husky Trickster",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "SAz9YHcvj6GT2YYXdXww",
+        "name": "River - Relaxed, Neutral, Informative",
+        "gender": "neutral",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "SOYHLrjzK2X1ezoPC6cr",
+        "name": "Harry - Fierce Warrior",
+        "gender": "male",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "TX3LPaxmHKxFdv7VOQHJ",
+        "name": "Liam - Energetic, Social Media Creator",
+        "gender": "male",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+        "name": "Alice - Clear, Engaging Educator",
+        "gender": "female",
+        "age": "middle_aged",
+        "accent": "british"
+    },
+    {
+        "voice_id": "XrExE9yKIg1WjnnlVkGX",
+        "name": "Matilda - Knowledgable, Professional",
+        "gender": "female",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "bIHbv24MWmeRgasZH58o",
+        "name": "Will - Relaxed Optimist",
+        "gender": "male",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "cgSgspJ2msm6clMCkdW9",
+        "name": "Jessica - Playful, Bright, Warm",
+        "gender": "female",
+        "age": "young",
+        "accent": "american"
+    },
+    {
+        "voice_id": "cjVigY5qzO86Huf0OWal",
+        "name": "Eric - Smooth, Trustworthy",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "hpp4J3VqNfWAUOO0d1Us",
+        "name": "Bella - Professional, Bright, Warm",
+        "gender": "female",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "iP95p4xoKVk53GoZ742B",
+        "name": "Chris - Charming, Down-to-Earth",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "nPczCjzI2devNBz1zQrb",
+        "name": "Brian - Deep, Resonant and Comforting",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "onwK4e9ZLuTAKqWW03F9",
+        "name": "Daniel - Steady Broadcaster",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "british"
+    },
+    {
+        "voice_id": "pFZP5JQG7iQjIQuC4Bku",
+        "name": "Lily - Velvety Actress",
+        "gender": "female",
+        "age": "middle_aged",
+        "accent": "british"
+    },
+    {
+        "voice_id": "pNInz6obpgDQGcFmaJgB",
+        "name": "Adam - Dominant, Firm",
+        "gender": "male",
+        "age": "middle_aged",
+        "accent": "american"
+    },
+    {
+        "voice_id": "pqHfZKP75CvOlQylNhV4",
+        "name": "Bill - Wise, Mature, Balanced",
+        "gender": "male",
+        "age": "old",
+        "accent": "american"
+    },
+    {
+        "voice_id": "wGcFBfKz5yUQqhqr0mVy",
+        "name": "Maria Moody | Grandmotherly Storykeeper",
+        "gender": "female",
+        "age": "old",
+        "accent": "american"
+    },
+    {
+        "voice_id": "cPoqAvGWCPfCfyPMwe4z",
+        "name": "Kallixis - Demon, Devil, Monster, Deep ",
+        "gender": "male",
+        "age": "old",
+        "accent": "american"
+    },
+    {
+        "voice_id": "oR4uRy4fHDUGGISL0Rev",
+        "name": "Myrddin - Magical Narrator & Wise Mentor",
+        "gender": "male",
+        "age": "old",
+        "accent": "german"
+    }
+]
+
+# Older default voices that are no longer in the pool above. Saved settings still contain them,
+# so their gender must be known or the gender guard in assign_voice() lets them through.
+ELEVENLABS_LEGACY_GENDERS = {
+    "21m00Tcm4TlvDq8ikWAM": "female",  # Rachel
+    "AZnzlk1XvdvUeBnXmlld": "female",  # Domi
+    "yoZ06aMxZJJ28mfd3POQ": "male",    # Sam
+    "VR6AewLTigWG4xSOukaG": "male",    # Arnold
+}
+
+# Seed characters: name -> fixed gender + optional fixed voices.
+# godis = player character, male (state.json: "gender": "männlich").
+# shiro = male per story log ("fängt ihn ab", "für nervös").
+SEED_CHARACTERS = {
+    "gm":    {"name": "Narrator", "gender": "female", "style": "calm, atmospheric, clear"},
+    "dex":   {"name": "Dex", "gender": "male", "style": "dry, suspicious, curt"},
+    "shiro": {"name": "Shiro", "gender": "male", "style": "nervous, fast, unsure"},
+    "godis": {"name": "Godis", "gender": "male", "style": "direct, terse, confident"},
+}
+
+
+def normalize_gender(value, default="unknown"):
+    if value is None:
+        return default
+    v = str(value).strip().lower()
+    return GENDER_ALIASES.get(v, default)
+
+
+def speaker_key_from_name(raw):
+    """'[Dex|w|ruhig]: ...' -> ('dex', 'female', 'ruhig'). Plain names still work."""
+    parts = [p.strip() for p in str(raw).replace('[', '').replace(']', '').split('|')]
+    name = parts[0] if parts else ''
+    gender = normalize_gender(parts[1]) if len(parts) > 1 else "unknown"
+    style = parts[2] if len(parts) > 2 else None
+    _nm = name.lower().replace('ä','ae').replace('ö','oe').replace('ü','ue').replace('ß','ss')
+    # letters of every script count, or all Cyrillic/Chinese names would share one voice
+    key = SPEAKER_ALIASES.get(name.lower(), re.sub(r'[\W_]+', '_', _nm).strip('_') or "gm")
+    # Names with spaces/umlauts: keep a readable key but stable.
+    if key == "gm" and name.lower() not in SPEAKER_ALIASES:
+        _nm2 = normalize_speaker_name(name).lower().replace('ä','ae').replace('ö','oe').replace('ü','ue').replace('ß','ss')
+        key = re.sub(r'[\W_]+', '_', _nm2).strip('_') or "gm"
+    return key, gender, style
+
+
+def normalize_speaker_name(name):
+    return str(name).strip()
+
+
+def player_gender(key):
+    """Gender chosen in the character form if `key` is the player (name, handle or the 'runner' alias), else None."""
+    try:
+        st = rpgpaths.load_json(STATE_PATH)
+        p = st.get("player") if isinstance(st, dict) and st.get("character_created") else None
+        if not isinstance(p, dict):
+            return None
+        names = {speaker_key_from_name(x)[0] for f in ("name", "handle") if str(p.get(f) or "").strip()
+                 for x in (p[f], str(p[f]).split()[0])}  # the GM often tags "Johnny Silver" as [Johnny]
+        g = normalize_gender(p.get("gender"), "unknown")
+        return g if g != "unknown" and key in names | {"godis"} else None
+    except Exception:  # never let an odd save break the voices
+        return None
+
+
+def load_characters():
+    """Voice registry; the player's gender always follows the character form."""
+    chars = _load_characters()
+    changed = False
+    for key, rec in chars.items():
+        g = player_gender(key) if isinstance(rec, dict) else None
+        if g and rec.get("gender") != g:
+            rec["gender"] = g
+            changed = True
+    if changed:
+        save_characters(chars)
+    return chars
+
+
+def _load_characters():
+    if os.path.exists(CHARACTERS_PATH):
+        data = rpgpaths.load_json(CHARACTERS_PATH)
+        if not isinstance(data, dict):  # damaged by a hand edit: keep a copy, the voices of all NPCs are in there
+            shutil.copyfile(CHARACTERS_PATH, f"{CHARACTERS_PATH}.broken-{time.strftime('%Y%m%d-%H%M%S')}")
+        try:
+            if isinstance(data, dict) and data:
+                # Backfill seeds/defaults created by earlier versions.
+                try:
+                    sett = load_json(SETTINGS_PATH)
+                except Exception:
+                    sett = {}
+                catalog = load_voice_catalog()
+                changed = False
+                for k in SEED_CHARACTERS:
+                    if k not in data:
+                        data[k] = dict(SEED_CHARACTERS[k]); changed = True
+                for k, rec in data.items():
+                    if not isinstance(rec, dict):
+                        continue
+                    for field, val in character_defaults(k, rec.get("gender", "unknown"), data).items():
+                        if rec.get(field) is None:
+                            rec[field] = val; changed = True
+                    if not rec.get("gemini_voice"):
+                        rec["gemini_voice"] = assign_voice(k, rec.get("gender", "unknown"), "gemini", sett, data, catalog); changed = True
+                    if not rec.get("elevenlabs_voice"):
+                        rec["elevenlabs_voice"] = assign_voice(k, rec.get("gender", "unknown"), "elevenlabs", sett, data, catalog); changed = True
+                    if k == "gm" and rec.get("name") == "Erzähler":
+                        rec["name"] = "Narrator"; changed = True
+                if changed:
+                    save_json(CHARACTERS_PATH, data)
+                return data
+        except Exception as e:  # e.g. odd settings: the registry itself is fine, never replace it
+            print(f"characters.json: defaults not filled in ({type(e).__name__}: {e})")
+            return data
+    chars = {k: dict(v) for k, v in SEED_CHARACTERS.items()}
+    try:
+        sett = load_json(SETTINGS_PATH)
+    except Exception:
+        sett = {}
+    catalog = load_voice_catalog()
+    for k, rec in chars.items():
+        rec.update(character_defaults(k, rec.get("gender", "unknown"), chars))
+        rec.setdefault("gemini_voice", assign_voice(k, rec.get("gender", "unknown"), "gemini", sett, chars, catalog))
+        rec.setdefault("elevenlabs_voice", assign_voice(k, rec.get("gender", "unknown"), "elevenlabs", sett, chars, catalog))
+    save_json(CHARACTERS_PATH, chars)
+    return chars
+
+
+def save_characters(chars):
+    save_json(CHARACTERS_PATH, chars)
+
+
+def _det_index(key, n):
+    if n <= 0:
+        return 0
+    h = hashlib.sha256(key.encode('utf-8')).hexdigest()
+    return int(h[:8], 16) % n
+
+
+def _det_float(key, salt, lo, hi):
+    h = hashlib.sha256(f"{key}:{salt}".encode('utf-8')).hexdigest()
+    frac = int(h[:8], 16) / 0xFFFFFFFF
+    return round(lo + frac * (hi - lo), 3)
+
+
+def character_defaults(key, gender, chars):
+    """Deterministic per-character offsets: same character, same offsets, every scene."""
+    gender = normalize_gender(gender, "unknown")
+    return {
+        "pitch_factor": _det_float(key, "pitch", 0.94, 1.06),
+        "speed": _det_float(key, "speed", 0.95, 1.05),
+        "stability": _det_float(key, "stability", 0.45, 0.65),
+        "similarity_boost": 0.75,
+        "style_exaggeration": _det_float(key, "stylex", 0.0, 0.15),
+    }
+
+
+def game_lang():
+    try:
+        return i18n.current() or "en"
+    except Exception:  # never let the language break the voices
+        return "de"
+
+
+def assign_voice(key, gender, engine, sett, chars, catalog=None, lang=None):
+    """Pick a gender-matching base voice deterministically.
+
+    Priority: explicit per-character override in settings/characters >
+    gender-matched pool (Gemini known list / ElevenLabs live catalog) >
+    any-gender pool > narrator default. Explicit settings always win, so
+    existing manual mappings keep working.
+    """
+    gender = normalize_gender(gender, "unknown")
+    char = chars.get(key, {}) if isinstance(chars, dict) else {}
+
+    if engine in ("edge", "azure", "local"):
+        lang = lang or game_lang()
+        if engine == "local":
+            installed = (catalog or {}).get("local") or providers.local_voices()
+            table = {k: v.get("gender", "unknown") for k, v in installed.items() if v.get("lang", "de") == lang}
+        else:
+            table = providers.neural_voices(engine, lang)
+        field = "local_voice" if engine == "local" else "neural_voice"
+        explicit = char.get(field)
+        if explicit in table and (gender == "unknown" or table[explicit] == gender):
+            return explicit
+        pool = sorted(v for v, g in table.items() if g == gender) or sorted(table)
+        if not pool:
+            return None
+        if key == "gm" and engine != "local":
+            return providers.narrator_voice(engine, lang, gender) or pool[0]
+        return pool[_det_index(key, len(pool))]
+
+    if engine == "gemini":
+        explicit = (sett.get("voices") or {}).get(key) or char.get("gemini_voice")
+        if explicit:
+            # Gender guard: an explicit voice whose known gender contradicts a
+            # FIXED character gender is ignored (that's how Dex ended up
+            # female). "unknown" characters accept any explicit voice.
+            known = GEMINI_VOICE_GENDERS.get(explicit)
+            if gender != "unknown" and known is not None and known != gender:
+                explicit = None
+            else:
+                return explicit
+        pool = [v for v, g in GEMINI_VOICE_GENDERS.items() if g == gender]
+        if not pool and gender == "unknown":
+            pool = list(GEMINI_VOICE_GENDERS.keys())
+        if pool:
+            return pool[_det_index(key, len(pool))]
+        return (sett.get("voices") or {}).get("gm", "Kore")
+
+    # elevenlabs
+    explicit = (sett.get("elevenlabs_voices") or {}).get(key) or char.get("elevenlabs_voice")
+    if explicit:
+        known = None
+        if catalog and catalog.get("elevenlabs"):
+            for v in catalog["elevenlabs"]:
+                if v.get("voice_id") == explicit:
+                    known = normalize_gender(v.get("gender"), "unknown")
+                    break
+        if known is None:
+            for v in ELEVENLABS_FALLBACK_VOICES:
+                if v.get("voice_id") == explicit:
+                    known = normalize_gender(v.get("gender"), "unknown")
+                    break
+        if known in (None, "unknown"):
+            known = ELEVENLABS_LEGACY_GENDERS.get(explicit, known)
+        if gender != "unknown" and known not in (None, "unknown") and known != gender:
+            explicit = None
+        else:
+            return explicit
+    voices = []
+    if catalog and catalog.get("elevenlabs"):
+        voices = catalog["elevenlabs"]
+    if not voices:
+        voices = ELEVENLABS_FALLBACK_VOICES
+    pool = [v["voice_id"] for v in voices if normalize_gender(v.get("gender"), "unknown") == gender]
+    if not pool and gender == "unknown":
+        pool = [v["voice_id"] for v in voices]
+    if pool:
+        return pool[_det_index(key, len(pool))]
+    return (sett.get("elevenlabs_voices") or {}).get("gm", "21m00Tcm4TlvDq8ikWAM")
+
+
+def resolve_character(key, display_name, gender_hint, style_hint, sett, chars, catalog=None):
+    """Return the character record, creating it on first sight (auto-register)."""
+    if key not in chars:
+        gender = player_gender(key) or normalize_gender(gender_hint, "unknown")
+        rec = {"name": display_name or key, "gender": gender, "style": style_hint or ""}
+        rec.update(character_defaults(key, gender, chars))
+        rec["gemini_voice"] = assign_voice(key, gender, "gemini", sett, chars, catalog)
+        rec["elevenlabs_voice"] = assign_voice(key, gender, "elevenlabs", sett, chars, catalog)
+        chars[key] = rec
+        save_characters(chars)
+        return rec
+    rec = chars[key]
+    for field, val in character_defaults(key, rec.get("gender", "unknown"), chars).items():
+        if rec.get(field) is None:
+            rec[field] = val
+    # First explicit gender/style in a tag fixes the record; never silently flip.
+    changed = False
+    if gender_hint and normalize_gender(gender_hint, "unknown") != "unknown" and rec.get("gender") in (None, "unknown"):
+        rec["gender"] = normalize_gender(gender_hint)
+        changed = True
+    if style_hint and not rec.get("style"):
+        rec["style"] = style_hint
+        changed = True
+    if changed:
+        save_characters(chars)
+    return rec
+
+
+def load_voice_catalog():
+    if os.path.exists(VOICE_CATALOG_PATH):
+        try:
+            data = load_json(VOICE_CATALOG_PATH)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {"elevenlabs": [], "gemini": [{"name": k, "gender": v} for k, v in GEMINI_VOICE_GENDERS.items()], "updated_at": None}
+
+
+def _elevenlabs_voice_pages(path, api_key):
+    """/v2/voices answers in pages (10 by default): follow them all."""
+    voices, token = [], None
+    for _ in range(20):
+        query = "?page_size=100" + (f"&next_page_token={quote(token, safe='')}" if token else "") if path == "/v2/voices" else ""
+        req = urllib.request.Request(f"https://api.elevenlabs.io{path}{query}",
+                                     headers={"xi-api-key": api_key, "Accept": "application/json"}, method="GET")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        voices += data.get("voices") or []
+        token = data.get("next_page_token") if data.get("has_more") else None
+        if not token:
+            break
+    return voices
+
+
+def fetch_elevenlabs_voices(api_key):
+    """Live voice discovery: GET /v2/voices (fallback /v1/voices). Gender comes from labels."""
+    if not api_key:
+        raise HTTPException(status_code=400, detail="ElevenLabs API Key not set")
+    last_err = None
+    for path in ("/v2/voices", "/v1/voices"):
+        try:
+            out = []
+            for v in _elevenlabs_voice_pages(path, api_key):
+                labels = v.get("labels") or {}
+                out.append({
+                    "voice_id": v.get("voice_id"), "name": v.get("name"),
+                    "gender": labels.get("gender") or v.get("gender") or "unknown",
+                    "age": labels.get("age") or v.get("age") or "",
+                    "accent": labels.get("accent") or v.get("accent") or "",
+                    "description": v.get("description") or "",
+                })
+            return [v for v in out if v["voice_id"]]
+        except Exception as e:
+            last_err = e
+    raise HTTPException(status_code=502, detail=f"ElevenLabs voice list failed: {last_err}")
+
+
+def pitch_shift_pcm16(pcm, factor):
+    """Tiny pitch shift for the ElevenLabs fallback path (no native pitch param).
+
+    Resampling by linear interpolation; also shifts tempo slightly, which is
+    acceptable for the small +/-6% factors used here. Keeps the SAME base
+    voice recognizable as a *different person* sharing that voice.
+    """
+    if not pcm or abs(factor - 1.0) < 1e-6:
+        return pcm
+    import array as _array
+    a = _array.array('h')
+    a.frombytes(pcm[:len(pcm) - (len(pcm) % 2)])
+    n = len(a)
+    if n == 0:
+        return pcm
+    out_len = max(1, int(n / factor))
+    out = _array.array('h', bytes(2 * out_len))
+    for i in range(out_len):
+        src = i * factor
+        j = int(src)
+        if j >= n - 1:
+            out[i] = a[-1]
+        else:
+            frac = src - j
+            out[i] = int(a[j] * (1 - frac) + a[j + 1] * frac)
+            if out[i] > 32767: out[i] = 32767
+            if out[i] < -32768: out[i] = -32768
+    return out.tobytes()
+
+
+rpgpaths.ensure_save_dir()
+
+
+if not os.path.exists(SETTINGS_PATH):
+    rpgpaths.save_json(SETTINGS_PATH, DEFAULT_SETTINGS)
+
+
+def load_json(path):
+    data = rpgpaths.load_json(path)
+    if data is None:
+        raise HTTPException(status_code=500, detail=f"{os.path.basename(path)} is missing or not valid JSON")
+    return data
+
+def save_json(path, data):
+    rpgpaths.save_json(path, data)
+
+
+def wav_header(sample_rate=24000, channels=1, sample_width=2, data_size=0):
+    byte_rate = sample_rate * channels * sample_width
+    block_align = channels * sample_width
+    header = b"RIFF"
+    header += struct.pack("<I", 36 + data_size)  # chunk size
+    header += b"WAVE"
+    header += b"fmt "
+    header += struct.pack("<I", 16)  # subchunk1 size
+    header += struct.pack("<H", 1)   # audio format (PCM)
+    header += struct.pack("<H", channels)
+    header += struct.pack("<I", sample_rate)
+    header += struct.pack("<I", byte_rate)
+    header += struct.pack("<H", block_align)
+    header += struct.pack("<H", sample_width * 8)
+    header += b"data"
+    header += struct.pack("<I", data_size)
+    return header
+
+
+def strip_wav_header(data: bytes) -> bytes:
+    """Entfernt 44-Byte WAV-Header falls vorhanden, gibt rohe PCM zurück."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return data[44:]
+    return data
+
+
+def _http_json(req, timeout=60):
+    """urlopen that surfaces the provider's error body instead of a bare 'HTTP Error 400'."""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read(), resp.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:500]
+        raise HTTPException(status_code=502, detail=f"HTTP {e.code}: {body}")
+    except urllib.error.URLError as e:
+        raise HTTPException(status_code=502, detail=f"Network error: {e.reason}")
+    except (TimeoutError, OSError) as e:  # read timeout on slow mobile data, connection reset
+        raise HTTPException(status_code=504, detail=f"Timeout/network: {e}")
+
+
+def _json_or_502(raw, label):
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=502, detail=f"{label}: no valid answer ({raw[:120]!r})")
+
+
+def gemini_groups(items):
+    """Split [(label, voice, style, text)] into runs with at most 2 different speakers:
+    Gemini TTS can voice 2 speakers in ONE request (saves daily request quota)."""
+    groups, cur, names = [], [], []
+    for it in items:
+        if it[0] not in names and len(names) == 2:
+            groups.append(cur)
+            cur, names = [], []
+        if it[0] not in names:
+            names.append(it[0])
+        cur.append(it)
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def call_gemini_multi(group, api_key: str, model: str = GEMINI_TTS_MODELS[0]):
+    """One request for a run with 1-2 speakers -> (pcm, rate). Styles go into the line text."""
+    speakers = []
+    for label, voice, _s, _t in group:
+        if label not in [x[0] for x in speakers]:
+            speakers.append((label, voice))
+    if len(speakers) == 1:
+        label, voice, style, _ = group[0]
+        return call_gemini_tts(" ".join(t for *_x, t in group), voice, api_key, model, style)
+    lines = "\n".join(f"{label}: {f'({style}) ' if style else ''}{t}" for label, _v, style, t in group)
+    prompt = f"TTS the following conversation between {speakers[0][0]} and {speakers[1][0]}:\n{lines}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"multiSpeakerVoiceConfig": {
+            "speakerVoiceConfigs": [{"speaker": label, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
+                                    for label, voice in speakers]}}},
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='-._')}:generateContent"
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
+    return _gemini_audio(_json_or_502(_http_json(req)[0], "Gemini TTS"))
+
+
+def _gemini_audio(j):
+    for pt in (j.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+        inline = pt.get("inlineData") or {}
+        mime = inline.get("mimeType", "")
+        if inline.get("data") and mime.startswith("audio/"):
+            m = re.search(r"rate=(\d+)", mime)
+            return strip_wav_header(base64.b64decode(inline["data"])), int(m.group(1)) if m else 24000
+    err = (j.get("error") or {}).get("message") or json.dumps(j)[:300]
+    raise HTTPException(status_code=502, detail=f"Gemini TTS returned no audio: {err}")
+
+
+def call_gemini_tts(text: str, voice_name: str, api_key: str, model: str = GEMINI_TTS_MODELS[0], style: str = ""):
+    """Gemini TTS -> (raw PCM16 mono bytes, sample_rate).
+
+    Gemini has no pitch/style parameter: delivery is steered by a short
+    natural-language direction in front of the text ("Say calmly: ...").
+    The API answers with inline audio/L16 PCM (24 kHz by default).
+    """
+    prompt = f"Say in this tone ({style}): {text}" if style else text
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='-._')}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_name}}},
+        },
+    }
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
+    raw, _ctype = _http_json(req)
+    return _gemini_audio(_json_or_502(raw, "Gemini TTS"))
+
+
+def call_elevenlabs_tts(text: str, voice_id: str, api_key: str, model_id: str = "eleven_multilingual_v2", voice_settings=None) -> bytes:
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{quote(str(voice_id), safe='')}?output_format=mp3_44100_128"
+    body = {"text": text, "model_id": model_id}
+    if voice_settings:
+        body["voice_settings"] = voice_settings
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "xi-api-key": api_key, "Accept": "audio/mpeg"},
+        method="POST")
+    raw, _ctype = _http_json(req)
+    return raw
+
+
+def list_gemini_tts_models(api_key):
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+        headers={"x-goog-api-key": api_key}, method="GET")
+    raw, _ = _http_json(req, timeout=20)
+    names = [m.get("name", "").split("/")[-1] for m in _json_or_502(raw, "Gemini Modelle").get("models", [])]
+    return sorted({n for n in names if "tts" in n.lower()})
+
+
+def list_elevenlabs_models(api_key):
+    req = urllib.request.Request("https://api.elevenlabs.io/v1/models",
+                                 headers={"xi-api-key": api_key}, method="GET")
+    raw, _ = _http_json(req, timeout=20)
+    return [m.get("model_id") for m in _json_or_502(raw, "ElevenLabs Modelle") if m.get("can_do_text_to_speech", True) and m.get("model_id")]
+
+
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
+
+
+@app.get("/")
+def get_index():
+    """The page in the game language: {{key}} in HTML, T.key in the script (lang/<code>.json, keys w_*)."""
+    import html as _html
+    lang = i18n.current() or i18n.DEFAULT
+    with open(PAGE, encoding="utf-8") as f:
+        page = f.read()
+    keys = {k for k in i18n._load(i18n.DEFAULT) if k.startswith("w_")}
+    texts = {k: i18n.t(k, lang) for k in keys}
+    page = re.sub(r"\{\{(w_\w+)\}\}", lambda m: _html.escape(texts.get(m.group(1), m.group(1))), page)
+    page = page.replace("{{_lang}}", _html.escape(lang))
+    page = page.replace("__GEMINI_FALLBACK__", json.dumps(GEMINI_TTS_MODELS))
+    page = page.replace("__ELEVEN_FALLBACK__", json.dumps(ELEVEN_MODELS))
+    page = page.replace("__PROVIDERS__", json.dumps(gm.PROVIDERS))
+    page = page.replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
+    return Response(page, "text/html; charset=utf-8")
+
+
+@app.get("/api/settings")
+def api_get_settings():
+    sett = dict(DEFAULT_SETTINGS)
+    sett.update(rpgpaths.load_json(SETTINGS_PATH, {}) or {})
+    # Keys never leave the server: the form only needs to know which ones are stored.
+    sett["stored_keys"] = [k for k in SECRET_KEYS if sett.get(k)]
+    for k in SECRET_KEYS:
+        sett[k] = ""
+    sett.pop("gm_models", None)  # they hold keys too: /api/gm
+    return sett
+
+SECRET_KEYS = ("gemini_api_key", "elevenlabs_api_key", "azure_api_key", "cloudflare_api_token", "pollinations_token")
+
+
+@app.post("/api/settings")
+def api_save_settings(data: dict):
+    # Merge over existing settings so partial UI posts never wipe API keys
+    # or per-character voice overrides registered in characters.json.
+    try:
+        current = load_json(SETTINGS_PATH)
+    except Exception:
+        current = {}
+    if not isinstance(current, dict):
+        current = {}
+    merged = dict(current)
+    for k, v in data.items():
+        if k in ("voices", "elevenlabs_voices") and isinstance(v, dict) and isinstance(current.get(k), dict):
+            m = dict(current[k]); m.update({kk: vv for kk, vv in v.items() if vv})
+            merged[k] = m
+        elif k in ("characters", "stored_keys", "gm_models"):
+            continue  # registry lives in characters.json, the connections have their own address: /api/gm
+        else:
+            merged[k] = v
+    # Never let an empty string from the form erase a stored key on a
+    # settings-only save... except explicit engine/model changes still apply.
+    for k in SECRET_KEYS:
+        if not data.get(k) and current.get(k):
+            merged[k] = current[k]
+    save_json(SETTINGS_PATH, merged)
+    return {"success": True}
+
+def _scene_stamp():
+    try:
+        st = os.stat(LATEST_SCENE_PATH)
+        return st.st_mtime_ns, st.st_ino
+    except OSError:
+        return None
+
+
+MAX_WAIT = 20  # seconds
+
+
+@app.get("/api/latest_scene")
+def api_latest_scene(after: str = None, wait: float = 0):
+    """The last scene. after=<id the page knows> & wait=<s>: answer only when there is another one, at the latest
+    after `wait` seconds. Background pages may run a timer once a minute at best, but a pending answer still
+    arrives at once."""
+    end, seen = time.monotonic() + min(max(wait, 0), MAX_WAIT), ()
+    while True:
+        stamp = _scene_stamp()
+        if stamp != seen:
+            seen = stamp
+            scene = rpgpaths.load_dict(LATEST_SCENE_PATH) if stamp else {}
+            found = {"exists": True, "scene": scene} if scene else {"exists": False}
+            if after is None or scene and str(scene.get("id") or scene.get("text")) != after:
+                return found
+        if time.monotonic() >= end:
+            return found
+        time.sleep(0.4)
+
+# ---------------------------------------------------------------------------
+# The game (gm.py)
+# ---------------------------------------------------------------------------
+def _paint(items):
+    """Pictures for the game page: only finished ones, the rest is painted meanwhile -> ({key: url}, is something missing)."""
+    sett, urls, missing = _settings_or_empty(), {}, False
+    if not providers.images_on(sett):
+        return {}, False
+    for item in items:
+        if item["prompt"].strip():
+            iid = providers.register(item["kind"], item["key"], item["prompt"][:600], sett)
+        else:
+            iid = providers.image_id(item["kind"], item["key"])  # a place of an earlier scene
+        if os.path.exists(providers.image_path(iid)):
+            urls[item["key"]] = "/img/" + providers.address(iid)
+        elif item["prompt"].strip():
+            providers.enqueue(iid, first=item["kind"] == "location")
+            missing = True
+    return urls, missing
+
+
+@app.get("/api/page")
+def api_page():
+    """Everything the game page draws. form = there is no character yet: language or character creation."""
+    st = rpgpaths.load_json(STATE_PATH)
+    if not rpgpaths.has_character(st):  # a new game, or the save is missing or broken: the same repair as after every turn
+        rpgpaths.ensure_save_dir()
+        st, _ = savecheck.check()
+    sett = _settings_or_empty()
+    out = {"ready": bool(gm.connections(sett)), "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}
+    if not rpgpaths.has_character(st):
+        return out | {"form": hud.creation_form()}
+    return out | hud.page(st, _paint)
+
+
+@app.get("/api/languages")
+def api_languages():
+    return i18n.available()
+
+
+@app.post("/api/play")
+def api_play(data: dict):
+    """A button ({"cmd": […]}), a form ({"form": …, "fields": {…}}) or typed text ({"text": …})."""
+    try:
+        return gm.press(data, _settings_or_empty())
+    except (gm.GMError, ValueError) as e:
+        raise HTTPException(status_code=409 if gm.busy() else 400, detail=str(e))
+
+
+@app.get("/api/turn")
+def api_turn(id: str, seen: int = -1, wait: float = 0):
+    """The running turn. seen = the state the page knows: answer as soon as there is a newer one, at the latest after `wait` seconds."""
+    end = time.monotonic() + min(max(wait, 0), MAX_WAIT)
+    while True:
+        now = gm.current
+        if now is None or now.id != id:
+            return {"id": id, "done": True, "gone": True}
+        if now.rev != seen or time.monotonic() >= end:
+            return now.state()
+        time.sleep(0.05)
+
+
+@app.post("/api/turn/stop")
+def api_turn_stop():
+    gm.stop()
+    return {"success": True}
+
+
+@app.get("/api/gm")
+def api_gm():
+    return {"models": gm.public(_settings_or_empty())}
+
+
+@app.post("/api/gm")
+def api_save_gm(data: dict):
+    sett = _settings_or_empty()
+    sett["gm_models"] = gm.merged(data.get("models"), sett.get("gm_models"))
+    save_json(SETTINGS_PATH, sett)
+    return {"models": gm.public(sett)}
+
+
+def _connection(data):
+    """One entry of the settings page as it stands there, with the stored key if none was typed."""
+    sett = _settings_or_empty()
+    found = gm.merged([data], sett.get("gm_models"))
+    if not found:
+        raise HTTPException(status_code=400, detail=i18n.t("gm_err_url"))
+    return gm.connections(sett | {"gm_models": [found[0] | {"model": found[0]["model"] or "?"}]})[0]
+
+
+@app.post("/api/gm/models")
+def api_gm_models(data: dict):
+    try:
+        return {"models": gm.models(_connection(data))}
+    except gm.GMError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/gm/test")
+def api_gm_test(data: dict):
+    """One short real request: address, key and model are right, and how long the player would wait for the first word."""
+    conn, start, first, text = _connection(data), time.monotonic(), None, ""
+    try:
+        for piece in gm.ask(conn, [{"role": "user", "content": "Reply with the single word: ready"}]):
+            first = first or (piece and time.monotonic() - start)
+            text += piece
+    except gm.GMError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not gm.answer(text):
+        raise HTTPException(status_code=400, detail=f"{conn['model']}: {i18n.t('gm_err_empty')}")
+    return {"seconds": round(first or 0, 1)}
+
+
+@app.post("/api/toggle_pause")
+def api_toggle_pause():
+    st = load_json(STATE_PATH)
+    st["paused"] = not st.get("paused", False)
+    save_json(STATE_PATH, st)
+    return {"paused": st["paused"]}
+
+
+def _gemini_model(sett):
+    """Only models we know or the API listed for this key (old saves had invented names)."""
+    m = str(sett.get("gemini_model") or "")
+    ok = set(GEMINI_TTS_MODELS) | set(sett.get("available_gemini_models") or [])
+    return m if m in ok else GEMINI_TTS_MODELS[0]
+
+
+def _eleven_model(sett):
+    m = str(sett.get("eleven_model") or "")
+    ok = set(ELEVEN_MODELS) | set(sett.get("available_eleven_models") or [])
+    return m if m in ok else "eleven_multilingual_v2"
+
+
+def _eleven_settings(rec, model=""):
+    if model == "eleven_v3":  # v3 only knows three stability steps and none of the other sliders
+        return {"stability": min((0.0, 0.5, 1.0), key=lambda s: abs(s - float(rec.get("stability", 0.5))))}
+    return {
+        "stability": float(rec.get("stability", 0.55)),
+        "similarity_boost": float(rec.get("similarity_boost", 0.75)),
+        "style": float(rec.get("style_exaggeration", 0.0)),
+        "speed": float(rec.get("speed", 1.0)),
+        "use_speaker_boost": True,
+    }
+
+
+def _gemini_style(rec, style_hint=""):
+    style = style_hint or rec.get("style", "")
+    pitch = float(rec.get("pitch_factor", 1.0) or 1.0)
+    if abs(pitch - 1.0) > 0.005:
+        style = (style + (", slightly lower voice" if pitch < 1.0 else ", slightly higher voice")).strip(", ")
+    return style
+
+
+def synthesize_segments(segments, engine, sett, chars, catalog):
+    """segments: [(key, display, gender_hint, style_hint, text)] -> (bytes, media_type)."""
+    # '[Mira]: "…"' has nothing to say; some engines answer with an error and the whole scene stays silent
+    segments = [s for s in segments if re.search(r"[^\W_]", s[4])]
+    if not segments:
+        raise HTTPException(status_code=404, detail="Scene has no text to speak")
+    resolved = {}
+    for key, display, gender_hint, style_hint, _t in segments:
+        if key not in resolved:
+            resolved[key] = resolve_character(key, display, gender_hint, style_hint or None, sett, chars, catalog)
+
+    if engine == "gemini":
+        api_key = sett.get("gemini_api_key", "")
+        if not api_key:
+            raise HTTPException(status_code=400, detail="Gemini API key missing (Settings)")
+        items = []
+        for key, display, _g, style_hint, diag in segments:
+            rec = resolved[key]
+            voice = assign_voice(key, rec.get("gender", "unknown"), "gemini", sett, chars, catalog)
+            # label from the unique character key (umlauts transliterated), so Jörg and Jürg stay two speakers
+            label = "".join(w.capitalize() for w in re.split(r"[^a-z0-9]+", key) if w) or "Speaker"
+            if not key.isascii():  # other scripts: keep the labels different
+                label += str(_det_index(key, 10000))
+            items.append((label, voice, _gemini_style(rec, style_hint), diag))
+        pcm, rate = [], 24000
+        for group in gemini_groups(items):
+            try:
+                chunk, rate = call_gemini_multi(group, api_key, _gemini_model(sett))
+            except HTTPException as e:
+                raise HTTPException(status_code=e.status_code, detail=f"Gemini TTS ({group[0][0]}): {e.detail}")
+            pcm.append(chunk + bytes(2 * int(rate * 0.25)))  # 250 ms pause between runs
+        data = b"".join(pcm)
+        return wav_header(sample_rate=rate, data_size=len(data)) + data, "audio/wav"
+
+    if engine == "elevenlabs":
+        api_key = sett.get("elevenlabs_api_key", "")
+        if not api_key:
+            raise HTTPException(status_code=400, detail="ElevenLabs API key missing (Settings)")
+        out = []
+        for key, _d, _g, _s, diag in segments:
+            rec = resolved[key]
+            voice = assign_voice(key, rec.get("gender", "unknown"), "elevenlabs", sett, chars, catalog)
+            try:
+                out.append(call_elevenlabs_tts(diag, voice, api_key, _eleven_model(sett),
+                                               _eleven_settings(rec, _eleven_model(sett))))
+            except HTTPException as e:
+                raise HTTPException(status_code=e.status_code, detail=f"ElevenLabs TTS ({key}): {e.detail}")
+        return b"".join(out), "audio/mpeg"
+
+    try:
+        if engine == "edge":
+            out = []
+            for key, _d, _g, _s, diag in segments:
+                rec = resolved[key]
+                voice = assign_voice(key, rec.get("gender", "unknown"), "edge", sett, chars, catalog)
+                out.append(providers.edge_tts(diag, voice, rec.get("pitch_factor", 1.0), rec.get("speed", 1.0)))
+            return b"".join(out), "audio/mpeg"
+
+        if engine == "azure":
+            parts = []
+            for key, _d, _g, style_hint, diag in segments:
+                rec = resolved[key]
+                voice = assign_voice(key, rec.get("gender", "unknown"), "azure", sett, chars, catalog)
+                parts.append((diag, voice, rec.get("pitch_factor", 1.0), style_hint or rec.get("style", "")))
+            pcm, rate = providers.azure_tts_scene(parts, sett.get("azure_api_key", ""), sett.get("azure_region", ""),
+                                                  i18n.locale(game_lang()))
+            return wav_header(sample_rate=rate, data_size=len(pcm)) + pcm, "audio/wav"
+
+        if engine == "local":
+            cat = {"local": providers.local_voices()}
+            lang = game_lang()
+            if not any(v.get("lang", "de") == lang for v in cat["local"].values()):
+                raise providers.ProviderError(
+                    400, f"No offline voice for '{lang}' installed (Settings → free voices) "
+                         f"(offline voices exist for de and en; other languages: use the edge engine)")
+            req = []
+            for key, _d, _g, style_hint, diag in segments:
+                rec = resolved[key]
+                req.append({"text": diag, "voice": assign_voice(key, rec.get("gender", "unknown"), "local", sett, chars, cat),
+                            "pitch": rec.get("pitch_factor", 1.0), "style": style_hint or rec.get("style", "")})
+            return providers.local_tts(req), "audio/wav"
+    except providers.ProviderError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+    raise HTTPException(status_code=400, detail="TTS engine is off or unknown")
+
+
+def scene_segments(text):
+    """Tagged scene text -> synthesize_segments() input (uses scene_tags parser)."""
+    segs = []
+    for tag, body in scene_tags.parse_segments(text):
+        key, gender_hint, style_hint = speaker_key_from_name(tag)
+        display = "Narrator" if key == "gm" else tag.split("|")[0].strip()
+        segs.append((key, display, gender_hint, style_hint or "", body))
+    return segs
+
+
+@app.get("/api/characters")
+def api_get_characters():
+    """Character voice registry: fixed gender + resolved voices + style offsets."""
+    chars = load_characters()
+    sett = load_json(SETTINGS_PATH)
+    catalog = load_voice_catalog()
+    out = {}
+    for key, rec in chars.items():
+        gender = rec.get("gender", "unknown")
+        item = dict(rec)
+        item["resolved_gemini_voice"] = assign_voice(key, gender, "gemini", sett, chars, catalog)
+        item["resolved_elevenlabs_voice"] = assign_voice(key, gender, "elevenlabs", sett, chars, catalog)
+        out[key] = item
+    return out
+
+
+@app.post("/api/characters")
+def api_save_character(data: dict):
+    """Create/update one character. Gender is fixed once set (unless explicitly reset with force)."""
+    key_raw = str(data.get("key") or data.get("name") or "").strip()
+    if not key_raw:
+        raise HTTPException(status_code=400, detail="Character key/name required")
+    key, tag_gender, tag_style = speaker_key_from_name(key_raw)
+    chars = load_characters()
+    sett = load_json(SETTINGS_PATH)
+    catalog = load_voice_catalog()
+    display = str(data.get("name") or key_raw.split('|')[0]).strip()
+    gender_in = normalize_gender(data.get("gender") or tag_gender, "unknown")
+    existing = chars.get(key)
+    if existing and existing.get("gender") not in (None, "unknown") and gender_in != "unknown" and gender_in != existing.get("gender") and not data.get("force"):
+        raise HTTPException(status_code=409, detail=f"Gender for '{key}' is fixed as {existing.get('gender')} - set force=true to change")
+    rec = dict(existing or {})
+    rec["name"] = display or rec.get("name") or key
+    if gender_in != "unknown":
+        rec["gender"] = gender_in
+    rec.setdefault("gender", "unknown")
+    for field in ("style", "gemini_voice", "elevenlabs_voice"):
+        if data.get(field) or (data.get(field) is not None and not existing):
+            rec[field] = data.get(field)  # an empty field in the form never erases a stored style or voice
+    for field in ("pitch_factor", "speed", "stability", "similarity_boost", "style_exaggeration"):
+        if data.get(field) is not None:
+            try:
+                rec[field] = float(data[field])
+            except Exception:
+                pass
+    # Fill deterministic defaults + resolved voices for new characters.
+    for field, val in character_defaults(key, rec["gender"], chars).items():
+        rec.setdefault(field, val)
+    if not rec.get("gemini_voice"):
+        rec["gemini_voice"] = assign_voice(key, rec["gender"], "gemini", sett, chars, catalog)
+    if not rec.get("elevenlabs_voice"):
+        rec["elevenlabs_voice"] = assign_voice(key, rec["gender"], "elevenlabs", sett, chars, catalog)
+    chars[key] = rec
+    save_characters(chars)
+    return {"success": True, "character": rec}
+
+
+@app.post("/api/voices/refresh")
+def api_refresh_voices():
+    """Fetch the REAL available ElevenLabs voices for the stored key (initial-run discovery)."""
+    sett = load_json(SETTINGS_PATH)
+    voices = fetch_elevenlabs_voices(sett.get("elevenlabs_api_key", ""))
+    catalog = {
+        "elevenlabs": voices,
+        "gemini": [{"name": k, "gender": v} for k, v in GEMINI_VOICE_GENDERS.items()],
+        "updated_at": __import__("datetime").datetime.now().isoformat(),
+    }
+    save_json(VOICE_CATALOG_PATH, catalog)
+    return {"success": True, "count": len(voices), "voices": voices}
+
+
+@app.post("/api/characters/reset_voices")
+def api_reset_character_voices(data: dict):
+    """Give ONE character another random voice of the same gender (gender stays fixed)."""
+    key = str(data.get("key") or "").strip().lower()
+    chars = load_characters()
+    if key not in chars:
+        raise HTTPException(status_code=404, detail="Character not found")
+    sett = load_json(SETTINGS_PATH)
+    catalog = load_voice_catalog()
+    gender = chars[key].get("gender", "unknown")
+    voices = catalog.get("elevenlabs") or ELEVENLABS_FALLBACK_VOICES
+    tables = {
+        "gemini_voice": ("gemini", GEMINI_VOICE_GENDERS),
+        "elevenlabs_voice": ("elevenlabs", {v["voice_id"]: normalize_gender(v.get("gender"), "unknown") for v in voices}),
+        "neural_voice": ("edge", providers.neural_voices("edge", game_lang())),
+    }
+    new = {}
+    for field, (engine, table) in tables.items():
+        now = assign_voice(key, gender, engine, sett, chars, catalog)
+        pool = [v for v, g in table.items() if v != now and (g == gender or gender == "unknown")]
+        new[field] = random.choice(pool) if pool else now
+    # explicit overrides in the settings would win over the new choice
+    for mkey in ("voices", "elevenlabs_voices"):
+        if isinstance(sett.get(mkey), dict):
+            sett[mkey].pop(key, None)
+    chars[key].update(new)
+    save_json(SETTINGS_PATH, sett)
+    save_characters(chars)
+    return {"success": True, "character": chars[key]}
+
+
+BOOT_ID = str(int(__import__("time").time() * 1000))
+
+
+@app.get("/api/boot")
+def api_boot():
+    """Changes on every start: the page reloads once the restarted server answers."""
+    return {"boot": BOOT_ID}
+
+
+again = False  # start.py: start once more after the end
+
+
+@app.post("/api/restart")
+def api_restart():
+    """New code after an update."""
+    global again
+    again = True
+    app.close()
+    return {"success": True}
+
+
+@app.post("/api/stop")
+def api_stop():
+    app.close()
+    return {"success": True}
+
+
+_setup = None  # voices.py while it runs
+SETUP_LOG = os.path.join(rpgpaths.SAVE_DIR, "voices.log")
+
+
+@app.get("/api/voices/setup")
+def api_voices_setup():
+    """How far the installation of the free voices is."""
+    try:
+        with open(SETUP_LOG, encoding="utf-8", errors="replace") as f:
+            log = f.read()[-1500:]
+    except OSError:
+        log = ""
+    return {"running": _setup is not None and _setup.poll() is None, "log": log}
+
+
+@app.post("/api/voices/setup")
+def api_start_voices_setup():
+    global _setup
+    if _setup is None or _setup.poll() is not None:
+        with open(SETUP_LOG, "w", encoding="utf-8") as log:
+            _setup = subprocess.Popen([sys.executable, os.path.join(rpgpaths.RPG_ROOT, "voices.py")], stdout=log, stderr=log,
+                                      stdin=subprocess.DEVNULL, env=os.environ | {"PYTHONUTF8": "1"})
+    return {"running": True, "log": ""}
+
+
+@app.post("/api/tts_scene")
+def api_tts_scene(data: dict):
+    """Narrate latest_scene.json. Every [Tag]: block switches the speaker;
+    untagged paragraphs fall back to the narrator (see scene_tags.py)."""
+    if not os.path.exists(LATEST_SCENE_PATH):
+        raise HTTPException(status_code=404, detail="No last scene found")
+    scene = rpgpaths.load_dict(LATEST_SCENE_PATH)
+    segs = scene_segments(scene.get("text", ""))
+    if not segs:
+        raise HTTPException(status_code=404, detail="Scene is empty")
+    sett = load_json(SETTINGS_PATH)
+    engine = data.get("engine") or sett.get("tts_engine", "gemini")
+    audio, media = synthesize_segments(segs, engine, sett, load_characters(), load_voice_catalog())
+    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", ""))})
+
+
+@app.get("/api/models")
+def api_models():
+    """TTS models the provider really offers for the stored key (fallback: static list)."""
+    sett = load_json(SETTINGS_PATH)
+    out = {"gemini": GEMINI_TTS_MODELS, "elevenlabs": ELEVEN_MODELS, "errors": {},
+           "local": providers.local_voices(), "edge_ready": providers.venv_ready("edge-tts"),
+           "image_engines": providers.IMAGE_ENGINES}
+    if sett.get("gemini_api_key"):
+        try:
+            out["gemini"] = list_gemini_tts_models(sett["gemini_api_key"]) or GEMINI_TTS_MODELS
+        except HTTPException as e:
+            out["errors"]["gemini"] = e.detail
+    if sett.get("elevenlabs_api_key"):
+        try:
+            out["elevenlabs"] = list_elevenlabs_models(sett["elevenlabs_api_key"]) or ELEVEN_MODELS
+        except HTTPException as e:
+            out["errors"]["elevenlabs"] = e.detail
+    # remember what the key really offers, so _gemini_model/_eleven_model accept those names.
+    # The requests take a while: reload, or settings saved in the meantime would be undone.
+    now = load_json(SETTINGS_PATH)
+    for name, field, known in (("gemini", "available_gemini_models", GEMINI_TTS_MODELS),
+                               ("elevenlabs", "available_eleven_models", ELEVEN_MODELS)):
+        if name in out["errors"]:  # provider unreachable: keep the last good list
+            out[name] = known + [m for m in now.get(field) or [] if m not in known]
+        else:
+            now[field] = [m for m in out[name] if m not in known]
+    save_json(SETTINGS_PATH, now)
+    return out
+
+
+def _settings_or_empty():
+    try:
+        return load_json(SETTINGS_PATH)
+    except HTTPException:
+        return {}
+
+
+providers._settings_loader = _settings_or_empty
+
+
+@app.get("/img/{name}")
+def get_image(name: str):
+    """Serve a painted picture. The page may ask before the worker is done:
+    then wait a little; on a later turn the cached file is served instantly."""
+    iid = providers.find_image(name)
+    if not iid:
+        raise HTTPException(status_code=404, detail="Unknown picture")
+    providers.enqueue(iid)
+    got = providers.wait_for(iid, timeout=25)
+    if not got:
+        err = providers._index().get(iid, {}).get("error")
+        raise HTTPException(status_code=502 if err else 503, detail=err or "Bild wird noch gemalt")
+    data, mime = got
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+
+@app.get("/map.svg")
+def map_svg():
+    """The map of the page (hud.py adds ?v=<hash>: a new picture only when something has changed)."""
+    st = rpgpaths.load_json(STATE_PATH, {}) or {}
+    if not mapview.has_map(st):
+        raise HTTPException(status_code=404, detail="Spielstand hat keine Karte (map.nodes)")
+    return Response(content=mapview.svg(st), media_type="image/svg+xml",
+                    headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/health")
+def api_health():
+    return {"game": "Neon Ash", "save_dir": rpgpaths.SAVE_DIR, "state": os.path.exists(STATE_PATH),
+            "local_voices": sorted(providers.local_voices()), "edge_ready": providers.venv_ready("edge-tts")}

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+# saves and keys live outside of this folder; should one ever end up here:
+neon-ash-save/
+settings.json
