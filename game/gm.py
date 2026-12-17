@@ -168,7 +168,7 @@ def _words(data, conn):
     if isinstance(data, dict) and data.get("error"):
         err = data["error"]
         raise _failed(conn, err.get("code") if isinstance(err, dict) else "", _reason(json.dumps(data)))
-    choice = (data.get("choices") or [{}])[0] if isinstance(data, dict) else {}
+    choice = ((data.get("choices") or [{}])[0] if isinstance(data, dict) else {}) or {}
     text = (choice.get("delta") or choice.get("message") or {}).get("content")
     if isinstance(text, list):
         text = "".join(str(x.get("text") or "") for x in text if isinstance(x, dict))
@@ -198,13 +198,15 @@ def ask(conn, messages, stopped=lambda: False, most=MAX_TOKENS):
                     data = json.loads(line[5:])
                 except ValueError:
                     continue
+                if not isinstance(data, dict):
+                    continue
                 piece = _words(data, conn)
-                ended = ended or bool((data.get("choices") or [{}])[0].get("finish_reason"))
+                ended = ended or bool(((data.get("choices") or [{}])[0] or {}).get("finish_reason"))
                 wrote = wrote or bool(piece)
                 yield piece
         if not ended:  # the line broke: half a scene would be saved and read aloud
             raise GMError(f"{conn['model']}: {t('gm_err_away')}")
-    except (OSError, ValueError, http.client.HTTPException) as e:
+    except (OSError, ValueError, http.client.HTTPException, AttributeError, LookupError, TypeError) as e:  # the last ones: an odd shape
         raise GMError(f"{conn['model']}: {t('gm_err_away')} ({e})")
 
 
@@ -315,6 +317,7 @@ class Turn:
 
 
 _lock = threading.Lock()
+_book = threading.RLock()  # whoever runs a script on the save: a stopped turn may still be in the middle of it when the next one starts
 current = None
 
 
@@ -361,9 +364,19 @@ def start_world(fields, sett, background=True):
 
 
 def stop():
-    if busy():
-        current.stopped = True
-        current.show(done=True, step="stopped")
+    """Ends the running turn, unless its scene is there already and only has to be saved."""
+    with _lock:
+        if busy() and current.step != "save":
+            current.stopped = True
+            current.show(done=True, step="stopped")
+
+
+def saving(turn):
+    """The point of no return of a turn."""
+    with _lock:
+        if turn.stopped:
+            raise Stopped()
+        turn.show(step="save")
 
 
 def _run(turn, job, what, sett):
@@ -414,11 +427,14 @@ def write(turn, conn, brief, may_roll, first):
         roll = wanted_roll(turn.raw, True)
         if roll and may_roll:
             turn.show(step="roll", raw="")
-            result = script("engine.py", "try", roll).strip()
-            if result.startswith("ROLLED"):
-                brief = f"{brief.strip()}\n{result}"
-                now = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
-                rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, now | {"brief": brief})
+            with _book:
+                if turn.stopped:
+                    raise Stopped()
+                result = script("engine.py", "try", roll).strip()
+                if result.startswith("ROLLED"):
+                    brief = f"{brief.strip()}\n{result}"
+                    now = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+                    rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, now | {"brief": brief})
             may_roll = False
             continue
         text = answer(turn.raw)
@@ -447,7 +463,10 @@ REFUSED = re.compile(r"^DO (?:failed|skipped) (?!.*(?:already done|not paid)).*$
 
 
 def play(turn, args, sett):
-    brief = open_turn(args)
+    with _book:
+        if turn.stopped:
+            raise Stopped()
+        brief = open_turn(args)
     last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
     may_roll = (args[0] == "--say" or not args[0].startswith("--")) and not re.search(r"ROLLED for this action|FIGHT LOST|HOURS LATER", brief)
     errors = []
@@ -464,7 +483,7 @@ def play(turn, args, sett):
             turn.show(note=str(e))
     else:
         raise GMError("\n".join(errors))
-    turn.show(step="save")
+    saving(turn)
     out = script("turn.py", text=text)
     wrong = REFUSED.findall(out)
     if wrong:
@@ -593,5 +612,6 @@ def press(data, sett):
         return {"turn": start(cmd[1:], sett).id}
     if not cmd or cmd[0] not in MENU:
         raise GMError(t("gm_err_script", err=f"unknown command {' '.join(cmd[:1])}"))
-    script("engine.py", *cmd)
+    with _book:
+        script("engine.py", *cmd)
     return {"changed": True}

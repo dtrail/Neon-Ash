@@ -1020,6 +1020,8 @@ def api_gm_test(data: dict):
 
 @app.post("/api/toggle_pause")
 def api_toggle_pause():
+    if gm.busy():  # its scripts write the same file
+        raise HTTPException(status_code=409, detail=i18n.t("gm_busy"))
     st = load_json(STATE_PATH)
     st["paused"] = not st.get("paused", False)
     save_json(STATE_PATH, st)

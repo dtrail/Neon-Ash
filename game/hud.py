@@ -357,9 +357,9 @@ def mark(p):
     return "🟢" if p >= 0.7 else "🟡" if p >= 0.35 else "🔴"
 
 
-def chance_mark(v, check):
+def chance_mark(v, check, label=""):
     import engine
-    sid, p = engine.chance(v["state"]["player"], *check)
+    sid, p = engine.chance(v["state"]["player"], check[0], engine.blow_dv(v["state"], check[0], check[1], label))
     return f" · {mark(p)} {t('stat_' + sid) if sid in engine.STATS else engine.skill_label(sid)}"
 
 
@@ -368,7 +368,7 @@ def story_buttons(v, actions, first="filled"):
     for i, a in enumerate(actions or []):
         label = str(a.get("label") or a.get("event") or "?") if isinstance(a, dict) else str(a)
         try:
-            hint = chance_mark(v, a["check"]) if isinstance(a, dict) and a.get("check") else ""
+            hint = chance_mark(v, a["check"], label) if isinstance(a, dict) and a.get("check") else ""
         except Exception:  # an odd save costs the hint, never the button
             hint = ""
         out.append(button(label + hint, first if i == 0 else "tonal" if i == 1 else "outlined", cmd=["act", "--pick", label]))
@@ -585,8 +585,7 @@ def tab_shop(v):
             ch.append(button(f"{t('shop_haggle')} · {mark(engine.chance(p | {'luck': {}}, 'Persuasion', 13)[1])}", cmd=["haggle", s["name"]]))
         else:
             ch.append(text(t("haggled_" + s["haggled"]), "caption"))
-        worn = set(map(str, (p.get("equipped") or {}).values()))
-        mine = [it for it in p.get("inventory") or [] if isinstance(it, dict) and engine.sell_price(it) and str(it.get("name")) not in worn]
+        mine = [it for it in p.get("inventory") or [] if isinstance(it, dict) and engine.sell_price(it) and not engine.in_use(p, it)]
         if mine:
             ch += [text(t("shop_sell_title"), "title"), {"type": "row", "children": [
                 button(t("shop_sell", name=it["name"], v=world.money(engine.sell_price(it))), cmd=["sell", it["name"], s["name"]]) for it in mine]}]
@@ -645,7 +644,7 @@ def history(most=40):
     out = []
     try:
         with open(rpgpaths.HISTORY_PATH, encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()[-most * 2:]
+            lines = f.read().split("\n")[-most * 2 - 1:]  # not splitlines(): odd line breaks inside of a text are no end of a scene
     except OSError:
         lines = []
     for line in lines:

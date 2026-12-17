@@ -436,8 +436,8 @@ def settle_fight(state, told=True):
 
 def attack(weapon=None, dv=13, target=None):
     state, p = _need_char()
-    w = _find_item(p, weapon) if weapon else weapon_at_hand(p)[0]
-    if weapon and not w:
+    w = None if weapon == FISTS else _find_item(p, weapon) if weapon else weapon_at_hand(p)[0]
+    if weapon and weapon != FISTS and not w:
         print(f"No weapon '{weapon}' in the inventory.")
         return
     name = (w or {}).get("name", "bare hands")
@@ -513,12 +513,67 @@ def fight_move(move, target):
     elif move == "flee":
         res = check("Athletics", flee_dv(state))
         if res and res[0]:
-            state = load_state()
-            state["fight"] = None
-            save_state(state)
-            print("ESCAPED: the fight is over, the player got away.")
+            get_away()
             return True
     return False
+
+
+def get_away():
+    state = load_state()
+    state["fight"] = None
+    save_state(state)
+    print("ESCAPED: the fight is over, the player got away.")
+
+
+def left_behind(before, now):
+    """The scene has brought the player to another place of the map: whoever they fought there has stayed behind. Opponents who
+    have only come with this scene are at the new place."""
+    old = [x["name"] for x in foes(before)]
+    if old and foes(now):
+        now["fight"]["foes"] = [x for x in now["fight"]["foes"] if x.get("name") not in old]
+        if not foes(now):
+            now["fight"] = None
+        save_state(now)
+
+
+FISTS = "bare hands"
+LEAVING = re.compile(r"flieh|flücht|flucht|entkomm|entwisch|verschwind|abhau|\bhau\w* ab\b|weglauf|wegrenn|\b(?:renn|lauf)\w*\b(?!.*\bde[nrm] weg\b).*\bweg\b|"
+                     r"escape|\bflee|(?:run|get|slip) away|get out of", re.I)
+STOPPING = re.compile(r"\bnicht\b|hinder|versperr|\bstopp?|block|\bnot\b|n't\b", re.I)  # "I don't let him escape"
+
+
+def leaving(text):
+    return bool(LEAVING.search(text)) and not STOPPING.search(text)
+
+
+def other_weapon(p, sid):
+    """What the player attacks with if it is not the weapon in the hand -> a name from the bag, FISTS, or None."""
+    fitting = [it for it in p.get("inventory") or [] if isinstance(it, dict) and it.get("damage") and (it.get("skill") or "Melee") == sid]
+    return max(fitting, key=lambda it: _int(it.get("value")))["name"] if fitting and sid in ("Melee", "Shooting") else FISTS if sid == "Melee" else None
+
+
+def blow_dv(state, name, dv, text=""):
+    """In a fight the opponent decides how hard a blow is, not the number the game master has written behind it."""
+    x = find_foe(state, text) or find_foe(state, None)
+    return foe_stats(x)["dv"] if x and (name == "attack" or other_weapon(state["player"], name)) else dv
+
+
+def venture(name, dv, text):
+    """A roll for an option, for typed words, or asked for by the game master -> did it take the opponents' chance to strike?"""
+    state, p = _need_char()
+    if name in ("attack", weapon_at_hand(p)[1]):  # [Shooting 13] with a gun in the hand: the damage belongs to it
+        attack(dv=dv, target=text)
+        return False
+    other = other_weapon(p, name) if foes(state) else None
+    if other:
+        attack(other, dv, text)
+        return other == FISTS and any("hit" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [])
+    res = check(name, dv)
+    if not (res and res[0]):
+        return False
+    if foes(state) and name in ("Athletics", "Stealth", "Driving") and leaving(text):
+        get_away()
+    return True  # a good idea that works costs them their chance
 
 
 def come_round(state):
@@ -527,6 +582,7 @@ def come_round(state):
     down, price = i18n.t("cond_down"), _int(p.get("credits")) // 4
     p |= {"hp": max(1, _int(p.get("max_hp")) // 3), "credits": _int(p.get("credits")) - price,
           "conditions": [c for c in p.get("conditions") or [] if c != down]}
+    state["fight"] = None
     advance(state, 8)
     save_state(state)
     print(f"HOURS LATER the player comes round, badly hurt, {world.money(price)} poorer (booked already). "
@@ -543,6 +599,7 @@ def damage(spec, ap=False):
     down = i18n.t("cond_down")
     msg = f"DAMAGE {txt}" + (f" − armor {armor} = {taken}" if armor else "") + f" → HP {p['hp']}/{p.get('max_hp')}"
     if p["hp"] == 0:
+        state["fight"] = None  # they have won
         if down not in conds:
             conds.append(down)
         msg += (". DOWN: out of action. Not dead: someone can save, capture or rob them. Death only if the "
@@ -645,7 +702,7 @@ def item(args):
     if not pos:
         print("Item name missing.")
         return
-    qty = max(1, int(pos.pop())) if len(pos) > 1 and pos[-1].isdigit() else 1
+    qty = max(1, _int(pos.pop().strip("xX×"))) if len(pos) > 1 and re.fullmatch(r"[xX×]?[0-9]{1,6}[xX×]?", pos[-1]) else 1
     name = " ".join(pos)  # a name of several words may come without quotes
     inv = p.setdefault("inventory", [])
     it = _find_item(p, name)
@@ -846,10 +903,15 @@ def sell_price(it):
     return max(1, n - n % 5) if n else 0
 
 
+def in_use(p, it):
+    """The only one of its kind is in the hand or on the body."""
+    return it.get("name") in (p.get("equipped") or {}).values() and _int(it.get("qty"), 1) < 2
+
+
 def sell(name, where=None):
     state, p = _need_char()
     s, it = find_shop(state, where), next((x for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") == name), None)
-    if not s or not it or not sell_price(it) or name in (p.get("equipped") or {}).values():
+    if not s or not it or not sell_price(it) or in_use(p, it):
         print(f"NOT DONE: '{name}' can't be sold here.")
         return
     p["credits"] = _int(p.get("credits")) + sell_price(it)
@@ -1048,7 +1110,7 @@ def scene_format():
     own = world.current().get("skills") or {}
     names = [own.get(sid, sid) for sid in load_skills()]
     fight = ("A fight is going on: the screen has buttons for attack, cover and flight, your ACTIONS are other ideas. Wounds of this round are "
-             "booked. DO: foe gone \"<name>\" when one gives up or runs." if foes(state) else
+             "booked. DO: foe gone \"<name>\" when one gives up or runs, fight end when the player has got away or both sides stop." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
     looks = ""
     if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
@@ -1145,28 +1207,37 @@ def fight_text(words):
     return i18n.t("fight_" + move, foe=" ".join(words[1:])) if move in ("attack", *STANCE) else " ".join(words)
 
 
-DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight
+DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight; "=" = the whole word
     "Shooting": "schieß schiess schuss feuer baller ziel shoot fire aim",
-    "Melee": "schlag prügel tret trit stech stich box würg hau entwaffn entreiß reiß pack ramm stoß ruck faust hand punch hit kick stab strike disarm grab tackle wrestle slam",
+    "Melee": "schlag prügel tret trit stech stich box würg =hau haue entwaffn entreiß reiß pack ramm stoß =ruck faust =hand punch hit kick stab strike disarm grab tackle wrestle slam",
     "Athletics": "spring kletter renn lauf flieh flücht weich hecht jump climb run dodge sprint escape flee",
     "Stealth": "schleich versteck unbemerkt sneak hide",
-    "Hacking": "hack virus system netz deck", "Tech": "reparier sabotier bastel kurzschl repair sabotage rig",
-    "Security": "schloss schlöss knack alarm falle lock trap", "Driving": "fahr lenk drive steer ride",
-    "Medicine": "verbind heil behandel verarzt bandag treat heal", "Perception": "such beobacht lausch spür search listen look",
+    "Hacking": "hack virus system netz deck", "Tech": "reparier sabotier bastel kurzschl repair sabotage =rig",
+    "Security": "schloss schlöss knack alarm falle =lock =trap", "Driving": "=fahre =fahren lenk drive steer ride",
+    "Medicine": "verbind heil behandel verarzt bandag treat heal", "Perception": "suche beobacht lausch spür search listen look",
     "Knowledge": "erinner analys remember", "Toughness": "aushalt ertrag endure",
-    "Intimidation": "droh bedroh einschüchter brüll threat intimidat scare", "Persuasion": "überred überzeug lüg bluff verhandel beruhig lie convince persuade negotiat",
+    "Intimidation": "droh bedroh einschüchter brüll threat intimidat scare", "Persuasion": "überred überzeug lüg bluff verhandel beruhig =lie convince persuade negotiat",
     "Streetwise": "bestech bribe"}
-NO_DEED = re.compile(r"\b(?:wart|nichts|ergeb|ergib|aufgeb|sag|frag|red|sprech|wait|nothing|surrender|say|ask|talk|tell)", re.I)
+NO_DEED = re.compile(r"\b(?:warte|wart\b|nichts|sag|frag|red(?:e|en|et)\b|ruf|sprech|wait|nothing|say|ask|talk|tell)", re.I)
+GIVING_UP = re.compile(r"\b(?:ergeb|ergib|aufgeb|kapitul|geb\w* (?:\w+ )?auf\b|surrender|give up)", re.I)
+NEXT = re.compile(r"[.;!]|\b(?:und|dann|bevor|aber|and|then|before|but)\b", re.I)
 
 
 def deed(text):
     """What a typed action in a fight rests on -> a skill, or None if nothing is tried. The most hits win, then the first one."""
-    found = {}
+    found, idle = {}, NO_DEED.search(text)
     for sid, words in DEEDS.items():
-        hits = [m.start() for m in re.finditer(rf"\b(?:{'|'.join(words.split())})", text, re.I)]
+        hits = [m.start() for m in re.finditer(rf"\b(?:{'|'.join(w[1:] + chr(92) + 'b' if w[0] == '=' else w for w in words.split())})", text, re.I)]
         if hits and sid in load_skills():
             found[sid] = (-len(hits), hits[0])
-    return min(found, key=found.get) if found else None if NO_DEED.search(text) else "Athletics"
+    if GIVING_UP.search(text):
+        return None
+    if not found:
+        return None if idle else "Athletics"
+    first = min(at for _, at in found.values())
+    if idle and idle.start() < first and not NEXT.search(text[idle.end():first]):  # "I tell him not to shoot"
+        return None
+    return min(found, key=found.get)
 
 
 def resolve_action(how, words, what):
@@ -1187,21 +1258,10 @@ def resolve_action(how, words, what):
         elif how == "--fight":
             quiet = fight_move(words[0] if words else "", " ".join(words[1:]))
         elif option.get("check"):
-            name, dv = option["check"]
-            if name == weapon_at_hand(_need_char()[1])[1]:  # [Shooting 13] with a gun in the hand: the damage belongs to it
-                name = "attack"
-            if name == "attack":
-                attack(dv=dv, target=what)
-            else:
-                res = check(name, dv)
-                quiet = bool(res and res[0])  # a good idea that works costs them their chance
+            quiet = venture(*option["check"], what)
         elif fighting and how is None and not option and deed(what):  # no free blow only because the model forgets to ask for the dice
-            sid, x = deed(what), find_foe(state, None)
-            if sid == weapon_at_hand(_need_char()[1])[1]:
-                attack(target=next((f["name"] for f in foes(state) if f["name"].lower() in what.lower()), None))
-            else:
-                res = check(sid, foe_stats(x)["dv"] + 2)
-                quiet = bool(res and res[0])
+            sid = deed(what)
+            quiet = fight_move("flee", "") if sid == "Athletics" and leaving(what) else venture(sid, foe_stats(find_foe(state, None))["dv"] + 2, what)
         if fighting and not quiet:
             foes_act()
     return keep_result(out.getvalue())
@@ -1226,11 +1286,8 @@ def button(text, loose):
 
 def roll_for(option, typed=""):
     """The roll the game master asked for -> the result. In a fight their half of this round is told already."""
-    name, dv = option["check"]
-    if name == weapon_at_hand(_need_char()[1])[1]:
-        name = "attack"
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        attack(dv=dv, target=typed) if name == "attack" else check(name, dv)
+        venture(*option["check"], typed)
     before = str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("result") or "")
     return keep_result(f"{before} {out.getvalue()}")[len(before):].strip()
 
@@ -1411,7 +1468,7 @@ def settle():
 # Who is with the player, and talking to them
 # --------------------------------------------------------------------------
 PRESENT_MAX = 8
-NOBODY = re.compile(r"\W*(nobody|no one|none|niemand|keiner|alone|allein|nothing|nichts|-)?\W*", re.I)
+NOBODY = re.compile(r"\W*(the player|player|you|me|der spieler|spieler|ich|du|nobody|no one|none|niemand|keiner|alone|allein|nothing|nichts|-)?\W*", re.I)
 FAR = re.compile(r"remote|radio|phone|call|comm|screen|message|funk|telefon|anruf|nachricht|fern|bildschirm", re.I)
 
 
@@ -1432,7 +1489,7 @@ def meet(lines, spoke, moved):
     p = state.get("player") or {}
     if lines:
         found = []
-        for part in re.split(r"[,;|]", lines[-1]):
+        for part in re.split(r"[,;|]|\s(?:und|and|&)\s", lines[-1]):
             m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)
             if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
                 found.append({"name": m[1].strip(' "*_[]')[:40], "how": "call" if FAR.search(m[2] or "") else "here"})
