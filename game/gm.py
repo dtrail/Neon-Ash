@@ -593,7 +593,12 @@ def press(data, sett):
         text = str(data["text"]).strip()
         if not text:
             raise GMError(t("gm_no_text"))
-        to = str(data.get("to") or "").strip()
+        to, state = str(data.get("to") or "").strip(), rpgpaths.load_dict(rpgpaths.STATE_PATH)
+        import engine
+        if to and not engine.spoken(state, text):
+            if len(engine.foes(state)) > 1 and engine.find_foe(state, to) and to.lower() not in text.lower():
+                text = f"{text} ({to})"  # picked: whom it is aimed at
+            to = ""
         return {"turn": start(["--say", to[:60], text[:2000]] if to else [text[:2000]], sett).id}
     if busy():
         raise GMError(t("gm_busy"))
