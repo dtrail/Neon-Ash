@@ -1380,7 +1380,7 @@ def act(args):
     if state.get("paused"):  # whoever acts wants to play
         state["paused"] = False
         save_state(state)
-    result = str(last.get("result") or "") if again else resolve_action(how, words, what)
+    result = str(last.get("result") or "") if again else resolve_action("--say" if said and how is None else how, words, what)
     recap(conversation(state, said["to"]) if said and said["to"] else "")
     status(most=12)
     if result:
@@ -1409,15 +1409,16 @@ DEEDS = {  # beginnings of words that tell what somebody tries, for typed action
     "Security": "schloss schlöss knack alarm falle =lock =trap", "Driving": "=fahre =fahren lenk drive steer ride",
     "Medicine": "verbind heil behandel verarzt bandag treat heal", "Perception": "suche beobacht lausch spür search listen look",
     "Knowledge": "erinner analys remember", "Toughness": "aushalt ertrag endure",
-    "Intimidation": "droh bedroh einschüchter brüll threat intimidat scare", "Persuasion": "überred überzeug lüg bluff verhandel beruhig =lie convince persuade negotiat",
+    "Intimidation": "droh bedroh schach einschüchter brüll threat intimidat scare", "Persuasion": "schach überred überzeug lüg bluff verhandel beruhig =lie convince persuade negotiat",
     "Streetwise": "bestech bribe"}
 NO_DEED = re.compile(r"\b(?:warte|wart\b|nichts|sag|frag|red(?:e|en|et)\b|ruf|sprech|wait|nothing|say|ask|talk|tell)", re.I)
 GIVING_UP = re.compile(r"\b(?:ergeb|ergib|aufgeb|kapitul|geb\w* (?:\w+ )?auf\b|surrender|give up)", re.I)
 NEXT = re.compile(r"[.;!]|\b(?:und|dann|bevor|aber|and|then|before|but)\b", re.I)
 
 
-def deed(text):
-    """What a typed action in a fight rests on -> a skill, or None if nothing is tried. The most hits win, then the first one."""
+def deed(text, sure=False):
+    """What a typed action in a fight rests on -> a skill, or None if nothing is tried. The most hits win, then the first one.
+    sure = only if a word of it tells, no guess."""
     found, idle = {}, NO_DEED.search(text)
     for sid, words in DEEDS.items():
         hits = [m.start() for m in re.finditer(rf"\b(?:{'|'.join(w[1:] + chr(92) + 'b' if w[0] == '=' else w for w in words.split())})", text, re.I)]
@@ -1426,11 +1427,18 @@ def deed(text):
     if GIVING_UP.search(text):
         return None
     if not found:
-        return None if idle else "Athletics"
+        return None if idle or sure else "Athletics"
     first = min(at for _, at in found.values())
     if idle and idle.start() < first and not NEXT.search(text[idle.end():first]):  # "I tell him not to shoot"
         return None
     return min(found, key=found.get)
+
+
+def spoken(state, text):
+    """Somebody is picked below the story, and the player types. In a fight that may be a deed as well ("Ich halte ihn in Schach"):
+    quotes, a "you" or anything but "I …" are words, the rest is done and not said."""
+    return not foes(state) or bool(QUOTED.fullmatch(text)) or not re.match(r"\W*(?:ich|i|i'm|i'll)\b", text, re.I) or bool(
+        re.search(r"\b(?:du|dich|dir|dein\w*|euch|euer|eure\w*|you|your|yours)\b", text, re.I) or re.search(r"(?<=\s)(?:Sie|Ihnen|Ihr\w*)\b", text))
 
 
 def resolve_action(how, words, what):
@@ -1455,6 +1463,8 @@ def resolve_action(how, words, what):
         elif fighting and how is None and not option and deed(what):  # no free blow only because the model forgets to ask for the dice
             sid = deed(what)
             quiet = fight_move("flee", "") if sid == "Athletics" and leaving(what) else venture(sid, foe_stats(find_foe(state, None))["dv"] + 2, what)
+        elif how is None and not option and lucky(state["player"]) and deed(what, sure=True):  # luck is on: it counts now, whatever the model thinks
+            venture(deed(what, sure=True), 13, what)
         if fighting and not quiet:
             foes_act()
     return keep_result(out.getvalue())

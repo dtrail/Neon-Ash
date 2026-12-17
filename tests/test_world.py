@@ -236,6 +236,31 @@ class FightTests(Base):
                            ("I kick the guard on the right", "Melee"), ("Ich laufe ins Haus", "Athletics"), ("Ich greife nach dem Rucksack", "Athletics")):
             self.assertEqual(engine.deed(words), sid, words)
 
+    def test_a_deed_is_not_said(self):
+        """2026-12-17: the guard was picked below the story and "Ich halte ihn mit der Waffe in Schach" was told to him, without a roll."""
+        self.fight('foe "Wache" normal | foe "Drohne" normal')
+        st = self.state()
+        for words, said in (("Ich halte ihn mit der Waffe in Schach", False), ("Ich schlage zu", False), ("Gib auf!", True), ('"Ich schieße!"', True),
+                            ("Ich schieße, wenn du dich bewegst", True), ("Ich warne Sie", True), ("I hit him", False), ("I warn you", True)):
+            self.assertEqual(engine.spoken(st, words), said, words)
+        self.assertIn(engine.deed("Ich halte ihn mit der Waffe in Schach"), ("Intimidation", "Persuasion"))  # what these rules have
+        sent = []
+        with mock.patch.object(gm, "start", lambda args, sett: sent.append(args) or mock.Mock(id="1")):
+            for words in ("Ich schlage zu", "Gib auf!"):
+                gm.press({"text": words, "to": "Drohne"}, {})
+        self.assertEqual(sent, [["Ich schlage zu (Drohne)"], ["--say", "Drohne", "Gib auf!"]])
+        with mock.patch.object(engine, "foes_act"):  # shouted in quotes: nobody is shot
+            self.assertNotIn("CHECK", self.run_engine("act", '"Ich schieße gleich!"'))
+        self.assertTrue(engine.spoken({}, "Ich suche Arbeit"))  # no fight: whoever is picked is spoken to
+
+    def test_luck_counts_for_typed_words_without_asking_the_model(self):
+        self.turn("[Narrator]: Ein Terminal summt in der Ecke des Raumes.\nACTIONS: a | b")
+        self.run_engine("luck")
+        self.assertNotIn("CHECK", self.run_engine("act", "Ich sehe mich um"))  # nothing that tells the skill: the model decides
+        self.assertIn("CHECK Hacking", self.run_engine("act", "Ich hacke das Terminal"))
+        self.assertEqual(self.state()["player"]["luck"]["cur"], 2)
+        self.assertNotIn("CHECK", self.run_engine("act", "Ich hacke die Tür"))  # luck is off again
+
     def test_no_rest_in_a_fight(self):
         self.fight()
         self.assertIn("NOT DONE", self.run_engine("rest"))
