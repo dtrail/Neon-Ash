@@ -230,6 +230,35 @@ class FightTests(Base):
         self.fight('foe "Wache" normal | damage 99')
         self.assertEqual((self.state()["player"]["hp"], self.state()["fight"]), (0, None))
 
+    def test_the_end_of_a_lost_fight_is_told(self):
+        """2026-12-17: the game master forgot to tell that the player went down. The next action vanished, hours and a place further, paid twice."""
+        self.fight('foe "Wache" tough')
+        self.change(hp=1, credits=400, luck={"cur": 3, "max": 3, "on": False})
+        with mock.patch("random.randint", side_effect=[1, 2] + [6] * 9):
+            self.assertIn("END of the fight", self.run_engine("act", "Ich schlage zu"))
+        ui = self.turn("[Narrator]: Die Wache rammt dir den Ellenbogen in die Rippen.\nACTIONS: Schießen [attack 13] | Reden")
+        self.assertEqual([b["label"] for b in ui["buttons"]], ["Wieder zu mir kommen"])
+        self.assertEqual(ui["chat"][-1]["ui"][-1]["title"], "💀 Kampf verloren")  # below the text
+        self.assertEqual(ui["stage"]["lines"][-1]["ui"][0]["title"], "💀 Kampf verloren")
+        self.run_engine("luck")
+        place = self.state()["location"]["name"]
+        out = self.run_engine("act", "Ich drücke ab")
+        self.assertIn("did NOT happen", out)
+        self.assertIn(f"wakes up where they fell: {place}", out)
+        ui = self.turn("[Narrator]: Stunden später öffnest du die Augen, die Taschen sind leer.\nACTIONS: Aufstehen | Liegen\n"
+                       "DO: credits -100 | damage 3 | condition add Bewusstlos | item add Verband")
+        p = self.state()["player"]
+        self.assertEqual((p["credits"], p["hp"], p["conditions"], p["luck"]["cur"]), (300, p["max_hp"] // 3, [], 3))
+        self.assertTrue(any(i["name"] == "Verband" for i in p["inventory"]))
+        card = next(x for x in ui["chat"][-1]["ui"] if x.get("title") == "⏳ Du warst bewusstlos")
+        for part in ("4 Stunden", "100", "letzte Aktion", "3 übrig"):
+            self.assertIn(part, card["message"])
+
+    def test_waking_up_by_the_button_loses_no_action(self):
+        self.fight('foe "Wache" normal | damage 99')
+        self.assertTrue(any("fell" in r for r in hud.history()[-1]["rolls"]))  # rolled while the scene was booked
+        self.assertNotIn("did NOT happen", self.run_engine("act", "Wieder zu mir kommen"))
+
     def test_words_that_only_look_like_a_deed(self):
         for words, sid in (("Ich ergebe mich und hebe die Hand", None), ("I surrender and put my hands up", None), ("Ich gebe auf", None), ("Ich sage ihm, er soll nicht schießen", None),
                            ("Ich rede auf ihn ein und schlage dann zu", "Melee"), ("Ich nehme mein Handy und rufe Mira an", None), ("I turn right and wait", None),

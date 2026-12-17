@@ -103,6 +103,14 @@ def normalize_scene(text):
     return "\n\n".join(f"[{tag}]: {body}" for tag, body in parse_segments(text))
 
 
+def own_words(scene):
+    """What the player says out loud in this turn: the words to somebody, or what stands in quotes in their action -> "" if nothing."""
+    said = scene.get("said")
+    words = str(said.get("words") or "") if isinstance(said, dict) else ""
+    quotes = [q.strip() for q in re.findall(r"""["„“»«]([^"„“”»«]+)["“”«»]""", words or str(scene.get("after") or "")) if re.search(r"[^\W_]", q)]
+    return " ".join(quotes) or words
+
+
 def speakers(text):
     """Distinct speaker names (without gender/style hints), in order of appearance."""
     seen = []

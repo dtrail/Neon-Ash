@@ -494,7 +494,8 @@ def foes_act(cover=False):
             state = load_state()
             state["fight"] = None
             save_state(state)
-            print("FIGHT LOST: the player goes down. Tell how, and stop there.")
+            print("FIGHT LOST: the player goes down and loses consciousness, this is the END of the fight. Tell what the action above brought, "
+                  "then how the player falls and everything goes black. Stop there, at the same place, nobody speaks to the player any more.")
 
 
 def fight_move(move, target):
@@ -576,17 +577,31 @@ def venture(name, dv, text):
     return True  # a good idea that works costs them their chance
 
 
-def come_round(state):
+FAINTED = re.compile(r"bewusstlos|bewußtlos|ohnmächtig|unconscious|knocked out|passed out", re.I)
+
+
+def awake(state):
+    """Whoever is up again is no longer called unconscious, not even in the words of the game master."""
+    p = state["player"]
+    p["conditions"] = [c for c in p.get("conditions") or [] if c != i18n.t("cond_down") and not FAINTED.search(str(c))]
+
+
+def come_round(state, action=""):
     """The turn after going down: the story goes on, at a price. Nobody is stuck at 0."""
     p = state["player"]
-    down, price = i18n.t("cond_down"), _int(p.get("credits")) // 4
-    p |= {"hp": max(1, _int(p.get("max_hp")) // 3), "credits": _int(p.get("credits")) - price,
-          "conditions": [c for c in p.get("conditions") or [] if c != down]}
+    price, hours = _int(p.get("credits")) // 4, 8 * TICK_MINUTES // 60
+    p |= {"hp": max(1, _int(p.get("max_hp")) // 3), "credits": _int(p.get("credits")) - price}
+    awake(state)
+    late = bool(action) and action != i18n.t("wake_up")  # typed all the same: it must not vanish without a word
     state["fight"] = None
     advance(state, 8)
     save_state(state)
-    print(f"HOURS LATER the player comes round, badly hurt, {world.money(price)} poorer (booked already). "
-          "Tell who saved, captured or robbed them, and why. It has consequences.")
+    remember_roll({"woke": hours, "lost": price, "late": late} | ({"luck": p["luck"]["cur"]} if late and lucky(p) else {}))
+    place = state["location"].get("name") if isinstance(state.get("location"), dict) else state.get("location")
+    print("" + ("The action above did NOT happen, the player was unconscious already. " if late else "")
+          + f"{hours} HOURS LATER the player comes round, badly hurt, {world.money(price)} poorer (booked already, no credits or damage in DO). "
+          f"Begin with one sentence on how it ended before everything went black. The player wakes up where they fell: {place}. Do not take them "
+          "to another place. Tell who robbed or helped them meanwhile, and why. It has consequences.")
 
 
 def damage(spec, ap=False):
@@ -599,6 +614,7 @@ def damage(spec, ap=False):
     down = i18n.t("cond_down")
     msg = f"DAMAGE {txt}" + (f" − armor {armor} = {taken}" if armor else "") + f" → HP {p['hp']}/{p.get('max_hp')}"
     if p["hp"] == 0:
+        remember_roll({"fell": bool(foes(state))})
         state["fight"] = None  # they have won
         if down not in conds:
             conds.append(down)
@@ -617,8 +633,7 @@ def heal(spec, times=1):
     before = _int(p.get("hp"))
     p["hp"] = min(_int(p.get("max_hp")), before + max(0, amount))
     if p["hp"] > 0:
-        down = i18n.t("cond_down")
-        p["conditions"] = [c for c in p.get("conditions") or [] if c != down]
+        awake(state)
     save_state(state)
     print(f"HEAL {txt} → HP {before} → {p['hp']}/{p.get('max_hp')}")
 
@@ -1254,7 +1269,7 @@ def resolve_action(how, words, what):
     state = load_state()
     if _int((state.get("player") or {}).get("hp")) <= 0:
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            come_round(state)
+            come_round(state, what)
         return keep_result(out.getvalue())
     fighting, quiet = bool(foes(state)), False  # quiet: they don't get to strike
     option = button(what, how == "--pick") if how in (None, "--pick", "--say") else {}  # typed in the same words: the same roll
@@ -1340,6 +1355,7 @@ def do(lines, done=()):
     done = booked by an earlier call: each of those covers one equal entry here, so a repeated call books nothing
     twice, but two hits in one line count twice. A change that fails is reported and never stops the turn."""
     did, covered, unpaid = list(done), list(done), ""
+    woke = any("woke" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict))
     # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse
     for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: a[0] != "credits"):
         m = re.match(r"([+−-])(\d+)", args[1]) if args[0] == "hp" and args[1:] else None
@@ -1353,6 +1369,9 @@ def do(lines, done=()):
             print(f"DO skipped '{key}': already done in this turn.")
         elif args[0] == "damage" and any("foes" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)):
             print(f"DO skipped '{key}': already done, the hits of this round are booked.")
+        elif woke and (args[0] in ("damage", "fight") or args[0] == "credits" and args[1:] and _int(args[1]) < 0
+                       or args[0] == "condition" and args[1:2] != ["remove"] and FAINTED.search(key)):
+            print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
         elif unpaid and args[:2] == ["item", "add"]:
             print(f"DO skipped '{key}': not paid, so not handed over. The screen tells the player.")
         else:

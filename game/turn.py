@@ -93,13 +93,15 @@ def finish(raw):
     repeated = text == old or not turn and corrected(old, text)
     book, path = (last, rpgpaths.LATEST_SCENE_PATH) if repeated else (
         turn or {"action": "", "at": int(time.time()), "did": last.get("late"), "rolls": last.get("late_rolls")}, rpgpaths.OPEN_TURN_PATH)
+    if not repeated and not turn:
+        rpgpaths.save_json(path, book)  # what the changes roll belongs to this scene
     did, unpaid = engine.do(opts["DO"], book.get("did") or [])
     for place in opts["AT"][-1:]:
         engine.at(place)
     now = engine.load_state()
     if hud.place_key(now) != hud.place_key(before):
         engine.left_behind(before, now)
-    rpgpaths.save_json(path, book | {"did": did})  # at once: a call that is stopped halfway and repeated must not book twice
+    rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()))
     engine.settle()

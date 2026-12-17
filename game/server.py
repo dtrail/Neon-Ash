@@ -1396,6 +1396,10 @@ def api_tts_scene(data: dict):
         raise HTTPException(status_code=404, detail="No last scene found")
     scene = rpgpaths.load_dict(LATEST_SCENE_PATH)
     segs = scene_segments(scene.get("text", ""))
+    own, me = scene_tags.own_words(scene), rpgpaths.load_dict(STATE_PATH).get("player") or {}
+    if segs and own:  # the player speaks first; hud.stage_lines counts the parts in the same way
+        key, gender, _ = speaker_key_from_name(f"{me.get('name') or 'Player'}|{me.get('gender') or ''}")
+        segs.insert(0, (key, str(me.get("name") or "Player"), gender, "", own))
     if not segs:
         raise HTTPException(status_code=404, detail="Scene is empty")
     sett = load_json(SETTINGS_PATH)

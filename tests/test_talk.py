@@ -13,6 +13,7 @@ import gm  # noqa: E402
 import hud  # noqa: E402
 import providers  # noqa: E402
 import rpgpaths  # noqa: E402
+import scene_tags  # noqa: E402
 import server  # noqa: E402
 
 MEET = """[Narrator]: Die Tür geht auf, Regen weht herein.
@@ -85,8 +86,25 @@ class TalkTests(test_world.Base):
         self.run_engine("act", "--say", "V", "Na und?")
         lines = self.turn("[Narrator]: Er lacht.\nDann nicht mehr.\n[V|m|kalt]: \"Setz dich.\"\nHERE: V\nACTIONS: \"Nein.\"")["stage"]["lines"]
         self.assertEqual([x.get("text") for x in lines], ["Na und?", "Er lacht.", "Dann nicht mehr.", '"Setz dich."'])
-        self.assertEqual((lines[0].get("me"), lines[3]["who"], [x.get("part") for x in lines]), (True, "V", [None, 0, 0, 1]))
+        self.assertEqual((lines[0].get("me"), lines[3]["who"], [x.get("part") for x in lines]), (True, "V", [0, 1, 1, 2]))
         self.assertGreater(lines[2]["at"], 0)
+
+    def test_the_player_has_a_voice(self):
+        """2026-12-17: what the player says was never voiced. Only the words, never what they do."""
+        self.assertEqual(scene_tags.own_words({"after": "Tür öffnen"}), "")
+        self.assertEqual(scene_tags.own_words({"after": 'Ich ziele auf ihn und frage "wer schickt euch?" Dann: „Rede!“'}), "wer schickt euch? Rede!")
+        self.assertEqual(scene_tags.own_words({"after": "x", "said": {"words": "Na und?"}}), "Na und?")
+        self.turn(MEET)
+        self.run_engine("act", "--say", "V", "Na und?")
+        lines = self.turn("[Narrator]: Er lacht.\n[V|m|kalt]: \"Setz dich.\"\nHERE: V\nACTIONS: \"Nein.\"")["stage"]["lines"]
+        heard = []
+        rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {})
+        self.addCleanup(os.remove, rpgpaths.SETTINGS_PATH)
+        with mock.patch.object(server, "synthesize_segments", lambda segs, *a: heard.extend(segs) or (b"x", "audio/wav")):
+            server.api_tts_scene({"engine": "edge"})
+        name = self.state()["player"]["name"]
+        self.assertEqual([(s[1], s[4]) for s in heard], [(name, "Na und?"), ("Narrator", "Er lacht."), ("V", '"Setz dich."')])
+        self.assertEqual([x["part"] for x in lines], [0, 1, 2])  # the stage counts like the voices
 
     def test_voice_cues(self):
         segs = [("gm", "Narrator", "", "", "aaaa"), ("v", "V", "", "", "…"), ("v", "V", "", "", "aaaaaaaaaaaa")]

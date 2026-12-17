@@ -311,7 +311,7 @@ class Turn:
             story = [hud.text(" · ".join(names), "caption")] if names else []
         else:
             story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
-        told = {"said": self.said, "rolls": self.rolls, "text": visible(self.raw) if self.raw and self.step in ("write", "save") else ""}
+        told = {"said": self.said, "after": self.action, "rolls": self.rolls, "text": visible(self.raw) if self.raw and self.step in ("write", "save") else ""}
         return {"id": self.id, "rev": self.rev, "action": self.action, "said": self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"]), "step": self.step, "error": self.error, "note": self.note,
                 "done": self.done, "ui": hud.roll_cards(self.rolls) + story}  # the dice have fallen before the story goes on
 
