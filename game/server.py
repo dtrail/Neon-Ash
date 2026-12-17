@@ -22,6 +22,7 @@ import i18n  # noqa: E402
 import providers  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
+import speech  # noqa: E402
 import world  # noqa: E402
 import scene_tags  # noqa: E402
 from web import App, HTTPException, Response  # noqa: E402
@@ -41,9 +42,13 @@ ELEVEN_MODELS = ["eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_multilingual_
 
 DEFAULT_SETTINGS = {
     "audio_enabled": False,
-    "tts_engine": "gemini",  # 'gemini', 'elevenlabs', 'edge', 'azure', 'local', 'off'
+    "tts_engine": "gemini",  # 'gemini', 'elevenlabs', 'edge', 'azure', 'local', 'server', 'off'
     "azure_api_key": "",
     "azure_region": "westeurope",
+    "speech_url": "",  # a speech server of one's own, see speech.py
+    "speech_key": "",
+    "speech_model": speech.MODEL,
+    "speech_voices": {},  # voice -> female, male, unknown, off
     "images_enabled": False,
     "image_engine": "pollinations",  # 'pollinations', 'cloudflare', 'gemini', 'off'
     "image_style": providers.DEFAULT_IMAGE_STYLE,
@@ -837,7 +842,7 @@ def api_get_settings():
     sett.pop("gm_models", None)  # they hold keys too: /api/gm
     return sett
 
-SECRET_KEYS = ("gemini_api_key", "elevenlabs_api_key", "azure_api_key", "cloudflare_api_token", "pollinations_token")
+SECRET_KEYS = ("gemini_api_key", "elevenlabs_api_key", "azure_api_key", "speech_key", "cloudflare_api_token", "pollinations_token")
 
 
 @app.post("/api/settings")
@@ -855,8 +860,8 @@ def api_save_settings(data: dict):
         if k in ("voices", "elevenlabs_voices") and isinstance(v, dict) and isinstance(current.get(k), dict):
             m = dict(current[k]); m.update({kk: vv for kk, vv in v.items() if vv})
             merged[k] = m
-        elif k in ("characters", "stored_keys", "gm_models"):
-            continue  # registry lives in characters.json, the connections have their own address: /api/gm
+        elif k in ("characters", "stored_keys", "gm_models", "speech_voices", "speech_languages"):
+            continue  # registry lives in characters.json, the others have their own addresses: /api/gm, /api/speech/…
         else:
             merged[k] = v
     # Never let an empty string from the form erase a stored key on a
@@ -864,6 +869,10 @@ def api_save_settings(data: dict):
     for k in SECRET_KEYS:
         if not data.get(k) and current.get(k):
             merged[k] = current[k]
+    if "speech_url" in data:
+        merged["speech_url"] = speech.clean_url(data["speech_url"])
+        if speech.place(merged) != speech.place(current):  # another server: other voices, and it must not get the old key
+            merged.update(speech_key=data.get("speech_key") or "", speech_voices={}, speech_languages=[])
     save_json(SETTINGS_PATH, merged)
     return {"success": True}
 
@@ -1147,6 +1156,14 @@ def synthesize_segments(segments, engine, sett, chars, catalog, sizes=None):
                 req.append({"text": diag, "voice": assign_voice(key, rec.get("gender", "unknown"), "local", sett, chars, cat),
                             "pitch": rec.get("pitch_factor", 1.0), "style": style_hint or rec.get("style", "")})
             return providers.local_tts(req), "audio/wav"
+
+        if engine == "server":
+            if speech.cast(chars, sett):
+                save_characters(chars)
+            parts = [(diag, resolved[key].get("speech_voice")) for key, _d, _g, _s, diag in segments]
+            if not all(voice for _t, voice in parts):
+                raise providers.ProviderError(400, i18n.t("speech_no_voices"))
+            return speech.scene(parts, sett, game_lang(), sizes)
     except providers.ProviderError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
 
@@ -1169,6 +1186,8 @@ def api_get_characters():
     chars = load_characters()
     sett = load_json(SETTINGS_PATH)
     catalog = load_voice_catalog()
+    if speech.cast(chars, sett):
+        save_characters(chars)
     out = {}
     for key, rec in chars.items():
         gender = rec.get("gender", "unknown")
@@ -1234,6 +1253,50 @@ def api_refresh_voices():
     return {"success": True, "count": len(voices), "voices": voices}
 
 
+def _speech(ask, *args):
+    try:
+        return ask(*args)
+    except providers.ProviderError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@app.post("/api/speech/voices")
+def api_speech_voices():
+    """Asks the player's speech server for its voices. What the player has set or typed in stays."""
+    found, languages = _speech(speech.fetch_voices, load_json(SETTINGS_PATH))
+    sett = load_json(SETTINGS_PATH)  # the question took a while, the settings may have changed
+    known = speech.voices(sett)
+    sett["speech_voices"] = {v: g if known.get(v, "unknown") == "unknown" else known[v] for v, g in found.items()} \
+        | {v: g for v, g in known.items() if v not in found}
+    sett["speech_languages"] = languages
+    save_json(SETTINGS_PATH, sett)
+    return {"found": len(found), "voices": sett["speech_voices"]}
+
+
+@app.post("/api/speech/voice")
+def api_speech_voice(data: dict):
+    """Sets one voice, also one the server does not list. Without a gender it is guessed, "" takes the voice off the list."""
+    voice, gender = str(data.get("voice") or "").strip(), data.get("gender")
+    if not voice or gender not in (None, "", *speech.GENDERS):
+        raise HTTPException(status_code=400, detail="voice and gender needed")
+    sett = load_json(SETTINGS_PATH)
+    known = speech.voices(sett)
+    if gender == "":
+        known.pop(voice, None)
+    else:
+        known[voice] = gender or speech.guess(voice)
+    sett["speech_voices"] = known
+    save_json(SETTINGS_PATH, sett)
+    return {"voices": known}
+
+
+@app.post("/api/speech/try")
+def api_speech_try(data: dict):
+    """One sentence, so the player hears who it is."""
+    audio, media = _speech(speech.scene, [(i18n.t("speech_sample"), str(data.get("voice") or ""))], load_json(SETTINGS_PATH), game_lang())
+    return Response(content=audio, media_type=media)
+
+
 @app.post("/api/characters/reset_voices")
 def api_reset_character_voices(data: dict):
     """Give ONE character another random voice of the same gender (gender stays fixed)."""
@@ -1255,6 +1318,12 @@ def api_reset_character_voices(data: dict):
         now = assign_voice(key, gender, engine, sett, chars, catalog)
         pool = [v for v, g in table.items() if v != now and (g == gender or gender == "unknown")]
         new[field] = random.choice(pool) if pool else now
+    if speech.voices(sett):
+        taken = {rec.get("speech_voice") for rec in chars.values() if isinstance(rec, dict)}
+        pool = [v for v in speech.fitting(gender, sett) if v != chars[key].get("speech_voice")]
+        pool = [v for v in pool if v not in taken] or pool
+        if pool:
+            new["speech_voice"] = random.choice(pool)
     # explicit overrides in the settings would win over the new choice
     for mkey in ("voices", "elevenlabs_voices"):
         if isinstance(sett.get(mkey), dict):
