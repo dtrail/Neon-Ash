@@ -207,6 +207,10 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 #ask textarea { resize: none; height: 44px; }
 .contact { display: flex; gap: 10px; align-items: center; margin: 0 0 10px; }
 .contact p { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#rest { margin: auto; width: min(88vw, 400px); padding: 20px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); text-align: center; }
+#rest::backdrop { background: rgba(5, 7, 12, .88); }
+#rest h2 { margin: 0 0 10px; }
+#rest button { width: 100%; min-height: 56px; margin-top: 8px; text-align: center; }
 #zoom img { max-width: 100%; max-height: 100%; width: min(96vw, 720px); object-fit: contain; }
 </style>
 </head>
@@ -217,6 +221,11 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     <div id="ask-head"><div><b id="ask-name"></b><p class="caption" id="ask-about"></p></div><button class="small" id="ask-close">{{w_close}}</button></div>
     <div id="ask-log"></div>
     <form id="ask-form"><textarea id="ask-text" rows="1" maxlength="600" enterkeyhint="send" placeholder="{{w_ask_input}}" aria-label="{{w_ask_input}}"></textarea><button class="filled" id="ask-send">{{w_ask_send}}</button></form>
+</dialog>
+<dialog id="rest" aria-labelledby="rest-title">
+    <h2 id="rest-title">⏸ {{w_rest}}</h2>
+    <p>{{w_rest_text}}</p>
+    <button class="filled" id="rest-end">▶ {{w_rest_end}}</button>
 </dialog>
 <nav id="tabs">
     <button class="active" data-tab="game">{{w_tab_game}}</button>
@@ -231,7 +240,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     <section id="tab-game" class="page active">
         <div id="stage-fill" hidden></div>
         <img id="stage-place" alt="" hidden>
-        <div id="view" hidden><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
+        <div id="view" hidden><button class="small" id="rest-open">⏸ {{w_rest}}</button><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
         <div id="scroll">
             <div id="form" hidden></div>
             <div id="chat">{{w_loading_save}}</div>
@@ -279,7 +288,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
         </div>
         <div class="card">
             <h2>{{w_play_title}}</h2>
-            <div class="row ingame" style="margin-bottom:8px"><button class="small" onclick="togglePause()">{{w_pause_btn}}</button> <strong id="c-pause" style="align-self:center"></strong></div>
+            <div class="row ingame" style="margin-bottom:8px"><button class="small" onclick="rest()">⏸ {{w_rest}}</button></div>
             <label><input type="checkbox" id="stage-on" onchange="useStage(this.checked)"> {{w_stage_on}}</label>
             <label for="language">{{w_language}}</label>
             <select id="language" onchange="setLanguage(this.value)"></select>
@@ -811,7 +820,6 @@ async function refresh() {
         for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
         if (data.talk !== was_talk) { speakTo = data.talk; was_talk = data.talk; }
         if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
-        $('c-pause').textContent = data.paused ? T.w_paused : '';
         document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('news', data.news.includes(x.dataset.tab)));
         $('nav-shop').hidden = !data.tabs.shop.length;
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
@@ -1071,11 +1079,13 @@ function renderScene(scene) {  // when it was told
 // wait = seconds the server may hold the answer until there is a new scene. -> false if the server is away.
 let waiting = null;  // the open question
 async function checkNewScene(wait) {
+    if (resting) return true;
     const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), ((wait || 0) + 15) * 1000);
     if (wait) waiting = ctl;
     try {
         const ask = wait && lastSceneId !== null ? '?wait=' + wait + '&after=' + encodeURIComponent(lastSceneId) : '';
         let data = await (await fetch('/api/latest_scene' + ask, {signal: ctl.signal})).json();
+        if (resting) return true;  // the scene is still new after the pause
         if (!data.exists || !data.scene) {
             if (lastSceneId === null) lastSceneId = '';  // no scene yet: the first one that appears is new
             return true;
@@ -1098,14 +1108,38 @@ const GONE = 20;
 let serverAway = 0;  // questions in a row without an answer (one every 3 s)
 async function watchScenes() {
     for (;;) {
+        if (resting) await new Promise(r => { restOver = r; });
         const t0 = Date.now();
         const ok = await checkNewScene(serverAway ? 0 : 20);  // after an outage: ask for an answer at once
+        if (resting) continue;  // the open question was dropped, the server is not away
         const was = serverAway;
         serverAway = ok ? 0 : serverAway + 1;
         if ((was >= GONE) !== (serverAway >= GONE)) keepAwake();  // server off for a minute: let the page sleep
         if (!ok || Date.now() - t0 < 200) await new Promise(r => setTimeout(r, ok ? 500 : 3000));
     }
 }
+// Pause: no voice, no tone, no questions to the server. Other apps get the sound, the browser may sleep. A turn under way is finished.
+let resting = false, restOver = null;
+function rest() {
+    if (resting) return;
+    resting = true;
+    if (currentAudio) holdVoice();
+    if (waiting) waiting.abort();
+    keepAwake();
+    $('rest').showModal();
+}
+async function wake() {
+    if (!resting) return;
+    resting = false;
+    if (restOver) { restOver(); restOver = null; }
+    keepAwake();
+    if (narratePending && !narrating) { narratePending = false; playLatest(false); }
+    else if (heldAudio) holdVoice();
+    if (!await checkNewScene()) alert(T.w_no_server);
+}
+$('rest-open').addEventListener('click', rest);
+$('rest-end').addEventListener('click', () => $('rest').close());
+$('rest').addEventListener('close', wake);  // Esc and the back gesture too
 watchScenes();
 // back in front: look at once, the waiting question may have died while the page was frozen
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewScene(); keepAwake(); } });
@@ -1123,7 +1157,7 @@ function quietTone() {
     return URL.createObjectURL(new Blob([v.buffer], {type: 'audio/wav'}));
 }
 function autoVoice() {
-    return document.getElementById('auto-narrate').checked && document.getElementById('audio-toggle').checked;
+    return !resting && document.getElementById('auto-narrate').checked && document.getElementById('audio-toggle').checked;
 }
 async function keepAwake() {
     const note = document.getElementById('awake-status');
@@ -1143,17 +1177,12 @@ async function keepAwake() {
         note.innerText = T.w_awake;
         if ('mediaSession' in navigator) {  // the player in the notification bar holds and resumes the voice, not the tone
             if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: 'Neon Ash', artist: T.w_awake_title});
-            for (const key of ['pause', 'play']) navigator.mediaSession.setActionHandler(key, holdVoice);
+            for (const key of ['pause', 'play']) navigator.mediaSession.setActionHandler(key, () => resting ? $('rest').close() : holdVoice());
         }
     } catch (e) { note.innerText = T.w_awake_tap; }  // browsers allow sound only after one tap on the page
 }
 document.addEventListener('click', () => { if (autoVoice() && (!awake || awake.paused)) keepAwake(); });
 document.addEventListener('change', keepAwake);
-
-async function togglePause() {
-    await fetch('/api/toggle_pause', {method: 'POST'});
-    loadData();
-}
 
 async function saveSettings(skipLoad) {
     let settings = {
@@ -1286,6 +1315,7 @@ async function playLatest(manual) {
                 audio.play().catch(() => {});
             }, 2000);
         };
+        if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
         try {
             await currentAudio.play();
             st.innerText = T.w_playing;
@@ -1295,7 +1325,7 @@ async function playLatest(manual) {
         }
     } finally {
         narrating = false;
-        if (narratePending) { narratePending = false; playLatest(false); }
+        if (narratePending && !resting) { narratePending = false; playLatest(false); }
     }
 }
 

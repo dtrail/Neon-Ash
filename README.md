@@ -91,6 +91,7 @@ The game then runs at **http://127.0.0.1:8001/**.
 | | |
 |---|---|
 | Start it again | `neon-ash` (Windows: the icon on the desktop) |
+| Take a break | *⏸ Pause* above the story, then *Continue* |
 | End it | Settings → *End the game*, or Ctrl+C in the terminal |
 | Update | paste the install line again. Your save is not touched, the version before stays in `neon-ash.old` |
 
@@ -110,8 +111,8 @@ On a phone, set the battery usage of Termux and of your browser to *Unrestricted
 may stop the game or the voices in the background.
 
 **Music from other apps:** while the game is open with *Voice new scenes automatically* on, it can pause other sound apps such as Spotify, even when
-no voice is playing. The page has to keep the sound so that Android doesn't put it to sleep. If you take a longer break, end the game
-(Settings → *End the game*), that saves battery too.
+no voice is playing. The page has to keep the sound so that Android doesn't put it to sleep. Tap **⏸ Pause** above the story when you take
+a break: the sound is free for other apps, the battery is spared, and *Continue* goes on at the same place.
 
 ---
 
