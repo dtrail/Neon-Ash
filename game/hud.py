@@ -576,7 +576,49 @@ def item_info(item):
         itype, slot = ("consumable" if "stim" in str(item).lower() else "gear"), None
     return name, desc, "use" if itype == "consumable" else "equip" if slot or itype in ("weapon", "armor", "implant") else "other"
 
+BAG = ("weapon", "wear", "use", "implant", "other")  # the filters of the bag
+MARKS = {"weapon": "⚔️", "head": "🪖", "armor": "🦺", "hands": "🧤", "legs": "👖", "feet": "🥾", "implant": "🦾", "use": "💊", "other": "📦"}
+
+
+def gear_node(v):
+    """The body with its slots, and the bag below it: the page lets the player drag things from one to the other, every move has a button as well."""
+    import engine
+    eq, p = v["equipped"], v["state"]["player"]
+    things = [x if isinstance(x, dict) else {"name": str(x), "type": "gear"} for x in v["inventory"]]
+    slots, on = [], {}
+    for s in ("head", "armor", "weapon", "hands", "legs", "feet"):
+        name = str(eq.get(s) or "")
+        it = next((x for x in things if str(x.get("name")) == name), {}) if name else {}
+        slots.append({"id": s, "label": t("gear_" + s), "mark": MARKS[s], "name": name, "note": item_effect(it) if it else ""} | (
+            {"off": button(f"{t('take_off')}: {name}", cmd=["unequip", name])} if name else {}))
+        if name:
+            on[name] = s
+    full = sum(bool(c.get("bonus")) for c in v["cyberware"] if isinstance(c, dict))
+    items = []
+    for it in things[::-1]:  # newest first
+        name, slot = str(it.get("name") or t("item")), world.slot_of(it)
+        kind = item_info(it)[2]
+        group = slot if slot in ("weapon", "implant") else "wear" if slot else "use" if kind == "use" else "other"
+        price, qty = it.get("value", it.get("price")), int(_num(it.get("qty"), 1))
+        row = {"name": name, "qty": qty, "group": group, "slot": slot or "", "mark": MARKS.get(slot or group, MARKS["other"]), "on": name in on,
+               "note": " • ".join(str(x) for x in (item_effect(it), fmt(it.get("effect") or it.get("desc") or ""), world.money(price) if price is not None else None) if x)}
+        if group == "use":
+            row["do"] = button(f"{t('use')}: {name}", cmd=["act", "--use", name]) | {"short": t("use")}
+        elif slot and name not in on:
+            row["do"] = button(f"{t('equip')}: {name}", cmd=["equip", name]) | {"short": t("build_in" if slot == "implant" else "equip")}
+            if slot == "implant":
+                row["do"] |= {"ask": t("build_in_ask", name=name)} | ({"enabled": False, "hint": t("build_in_full", n=engine.IMPLANTS_MAX)} if full >= engine.IMPLANTS_MAX else {})
+        items.append(row)
+    return {"type": "gear", "slots": slots, "bag": items, "armor": t("gear_total", v=_num(p.get("armor"))), "set": t("gear_set", n=engine.FULL_SET),
+            "filters": [{"id": g, "label": t("bag_" + g)} for g in ("all", *BAG)], "none": t("bag_none"), "empty": t("backpack_empty"), "hint": t("gear_hint")}
+
+
 def tab_inventory(v):
+    return ([gear_node(v)] if v["lite"] else plain_inventory(v)) + built_in(v)
+
+
+def plain_inventory(v):
+    """Saves of older rule sets with slots of their own."""
     eq = v["equipped"]
     slots = list(dict.fromkeys((DEFAULT_SLOTS if "body" in eq or not eq else []) + list(eq)))
     items = [item_info(it) for it in v["inventory"]]
@@ -587,7 +629,12 @@ def tab_inventory(v):
     worn = {str(x.get("name")) if isinstance(x, dict) else str(x) for x in eq.values() if x}
     use, wear = ([(f"{label}: {n}", n) for n in dict.fromkeys(str(n) for n, _, k in items[::-1] if k == kind)
                   if n not in worn] for kind, label in (("use", t("use")), ("equip", t("equip"))))  # newest first
-    ch += each_button(use, "act", "--use") + each_button(wear, "equip")
+    return ch + each_button(use, "act", "--use") + each_button(wear, "equip")
+
+
+def built_in(v):
+    """What else the player has: implants, programs, vehicles."""
+    ch = []
     if v["essence"] is not None:
         ess = t("essence_paren", v=fmt(v["essence"]) + (f" / {fmt(v['max_essence'])}" if v["max_essence"] else ""))
     elif v["humanity"] is not None:

@@ -124,6 +124,32 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #voice { font-size: .8rem; color: var(--dim); border-top: 1px solid var(--line); padding-top: 8px; }
 #voice .row { align-items: center; margin-bottom: 4px; }
 
+/* the body and the bag */
+.gear-body { position: relative; max-width: 400px; height: 270px; margin: 0 auto; border: 1px solid transparent; }
+.gear-body svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gear-body svg path { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+.gear-body svg line { stroke: var(--line); stroke-width: 1.5; }
+.gear-top { background: var(--bg); padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+@media (min-height: 620px) { .gear-top { position: sticky; top: -12px; z-index: 2; } }  /* stays in reach for whatever is dragged */
+.slot { position: absolute; width: 31%; height: 82px; padding: 4px 6px; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border-style: dashed; font-size: .74rem; line-height: 1.2; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.slot.full { border-style: solid; border-color: var(--accent); }
+.slot i { font-style: normal; color: var(--dim); white-space: nowrap; }
+.slot b { font-weight: bold; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.slot small { color: var(--accent); margin-top: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot.aim { border: 2px solid var(--accent2); background: var(--mine); }
+.over { border-color: var(--accent2); }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 8px 0; }
+.chips button { white-space: nowrap; flex: none; }
+.chips button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.thing { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); padding: 8px; margin-bottom: 8px; }
+.thing.on { border-color: var(--accent); }
+.thing .grip { flex: none; width: 48px; height: 48px; display: grid; place-items: center; font-size: 1.5rem; border: 1px dashed var(--line); user-select: none; -webkit-touch-callout: none; }
+.thing.loose .grip { touch-action: none; cursor: grab; border-color: var(--accent); }
+.thing > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.thing p { margin: 2px 0 0; }
+.thing button { flex: none; }
+#ghost { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; background: var(--mine); border: 2px solid var(--accent2); padding: 6px 10px; max-width: 60vw; }
+
 /* nodes of hud.py */
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .column { display: grid; gap: 10px; }
@@ -466,6 +492,93 @@ const NODES = {
         i.setAttribute('aria-label', n.label);
         box.append(el('label', '', n.label), i, v); return box;
     },
+};
+// --- The body and the bag: things are dragged from one to the other, with a finger or the mouse ---
+const BODY = '<svg viewBox="0 0 360 270" preserveAspectRatio="none" aria-hidden="true"><line x1="110" y1="40" x2="180" y2="32"/><line x1="250" y1="44" x2="190" y2="84"/><line x1="110" y1="135" x2="143" y2="146"/><line x1="250" y1="135" x2="217" y2="146"/><line x1="110" y1="226" x2="168" y2="190"/><line x1="250" y1="230" x2="194" y2="254"/>'
+    + '<path d="M180 12a17 19 0 0 1 8 36l1 9 22 7q8 3 9 12l4 68q0 8-6 8t-7-7l-6-50-2 62 3 94q0 8 8 12v3h-24l-8-96h-4l-8 96h-24v-3q8-4 8-12l3-94-2-62-6 50q-1 7-7 7t-6-8l4-68q1-9 9-12l22-7 1-9a17 19 0 0 1 8-36z"/></svg>';
+const PLACES = {head: [0, 0], armor: [1, 0], weapon: [0, 1], hands: [1, 1], legs: [0, 2], feet: [1, 2]};
+let bagFilter = 'all';
+function press(b) { if (!b || b.enabled === false || b.ask && !confirm(b.ask)) return; play({cmd: b.cmd, fields: {}}); }
+// from = what is grabbed, where = the part of the page it can be dropped on, aim = the slot that lights up
+function grab(from, only, words, where, aim, drop) {
+    from.addEventListener('pointerdown', e => {
+        if (running || e.button || e.target.closest('.thing button') || only && e.pointerType !== 'mouse' && !e.target.closest(only)) return;
+        const x = e.clientX, y = e.clientY;
+        let ghost = null, over = false;
+        const move = e => {
+            if (!ghost) {
+                if (Math.hypot(e.clientX - x, e.clientY - y) < 8) return;
+                ghost = el('div', '', words); ghost.id = 'ghost'; document.body.append(ghost);
+                from.dataset.dragged = '1';
+                if (aim()) aim().classList.add('aim');
+            }
+            ghost.style.transform = 'translate(' + (e.clientX - 30) + 'px,' + (e.clientY - 56) + 'px)';  // above the finger
+            const under = document.elementFromPoint(e.clientX, e.clientY);
+            over = !!under && where().contains(under);
+            where().classList.toggle('over', over);
+        };
+        const end = e => {
+            for (const [k, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) window.removeEventListener(k, f);
+            if (!ghost) return;
+            ghost.remove(); where().classList.remove('over'); if (aim()) aim().classList.remove('aim');
+            setTimeout(() => { delete from.dataset.dragged; }, 0);  // the click that may follow is none
+            if (over && e.type === 'pointerup') drop();
+        };
+        for (const [k, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) window.addEventListener(k, f);
+    });
+}
+NODES.gear = n => {
+    const box = el('div', 'gear'), top = el('div', 'gear-top'), body = el('div', 'gear-body'), bag = el('div', 'gear-bag'), chips = el('div', 'chips'), list = el('div');
+    body.innerHTML = BODY;
+    const slotOf = {};
+    const fill = () => {
+        const one = bagFilter.startsWith('slot:') ? n.slots.find(s => 'slot:' + s.id === bagFilter) : null;
+        const fits = f => n.bag.filter(x => f === 'all' || (f.startsWith('slot:') ? 'slot:' + x.slot === f : x.group === f));
+        if (!one && !fits(bagFilter).length) bagFilter = 'all';
+        chips.replaceChildren(...[...n.filters.filter(f => f.id === 'all' || fits(f.id).length), ...(one ? [{id: bagFilter, label: one.label}] : [])].map(f => {
+            const b = el('button', 'small', f.label + ' ' + fits(f.id).length);
+            b.setAttribute('aria-pressed', String(f.id === bagFilter));
+            b.onclick = () => { bagFilter = f.id; fill(); };
+            return b;
+        }));
+        const show = fits(bagFilter);
+        list.replaceChildren(...show.map(thing));
+        if (!show.length) list.append(el('p', 'caption', n.bag.length ? n.none : n.empty));
+        lock();
+    };
+    const thing = x => {
+        const row = el('div', 'thing' + (x.on ? ' on' : '') + (x.do && x.do.enabled !== false ? ' loose' : '')), words = el('div'), grip = el('span', 'grip', x.mark);
+        grip.setAttribute('aria-hidden', 'true');
+        words.append(el('b', '', (x.qty > 1 ? x.qty + '× ' : '') + x.name));
+        if (x.note) words.append(el('p', 'caption', x.note));
+        row.append(grip, words);
+        if (x.on) row.append(el('span', 'badge primary', '✓'));
+        if (x.do) {
+            const b = el('button', 'small', x.do.short || x.do.label);
+            b.disabled = b.off = x.do.enabled === false; b.title = x.do.hint || ''; b.setAttribute('aria-label', x.do.hint || x.do.label);
+            b.onclick = () => press(x.do);
+            row.append(b);
+            if (!b.off) grab(row, '.grip', x.mark + ' ' + x.name, () => body, () => slotOf[x.slot], () => press(x.do));
+        }
+        return row;
+    };
+    for (const s of n.slots) {
+        const b = el('button', 'slot' + (s.name ? ' full' : '')), [right, row] = PLACES[s.id];
+        slotOf[s.id] = b;
+        b.style[right ? 'right' : 'left'] = '0'; b.style.top = row * 92 + 'px';
+        b.append(el('i', '', s.mark + ' ' + s.label));
+        if (s.name) b.append(el('b', '', s.name));
+        if (s.note) b.append(el('small', '', s.note));
+        b.setAttribute('aria-label', s.name ? s.label + ': ' + s.off.label : s.label);
+        b.onclick = () => { if (b.dataset.dragged) return; if (s.off) press(s.off); else { bagFilter = 'slot:' + s.id; fill(); } };
+        if (s.off) grab(b, '', s.mark + ' ' + s.name, () => bag, () => null, () => press(s.off));
+        body.append(b);
+    }
+    top.append(body, el('p', 'caption', n.armor + ' · ' + n.set));
+    bag.append(chips, list, el('p', 'caption', n.hint));
+    box.append(top, bag);
+    fill();
+    return box;
 };
 function node(n, face) {
     if (typeof n === 'string') return el('p', 'body', n);
