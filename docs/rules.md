@@ -85,6 +85,8 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 - Buying and selling works at once. Traders pay 40 % of the value. You can haggle once per delivery (Persuasion against 13):
   15 % off, or 10 % on top.
 - Four levels, from cheap to top: weapons 1d6 to 2d6+2 damage, armor 1 to 4, medicine 1d6 to 4d6.
+- You wear things on six places: head, upper body, weapon, hands, legs, feet. Of the armor you wear the best piece counts, three pieces or more
+  give +1. Clothes without armor are only for the looks.
 - A tool helps when you carry it. Implants (in other worlds runes, tattoos …) have to be built in, 3 at most. Only the best tool and
   the best implant for a skill count, +4 together at most.
 - The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".

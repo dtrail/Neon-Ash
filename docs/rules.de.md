@@ -85,6 +85,8 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 - Kaufen und Verkaufen geht sofort. Händler zahlen 40 % vom Wert. Feilschen darfst du einmal je Lieferung (Überreden gegen 13):
   15 % billiger, oder 10 % teurer.
 - Vier Stufen, von billig bis Spitze: Waffen 1W6 bis 2W6+2 Schaden, Rüstung 1 bis 4, Medizin 1W6 bis 4W6.
+- Du trägst Dinge an sechs Plätzen: Kopf, Oberkörper, Waffe, Hände, Beine, Füße. Von der Rüstung am Körper zählt das beste Teil, ab drei Teilen
+  gibt es +1. Kleidung ohne Rüstung ist nur fürs Aussehen.
 - Werkzeug hilft, wenn du es dabeihast. Implantate (in anderen Welten Runen, Tattoos …) musst du einsetzen, höchstens 3. Es zählt
   immer nur das beste Werkzeug und das beste Implantat für eine Fertigkeit, zusammen höchstens +4.
 - Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
