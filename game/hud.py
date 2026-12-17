@@ -343,7 +343,8 @@ def stage_lines(scene, urls, done=True):
     said, cards = scene.get("said"), roll_cards(scene.get("rolls")) + [alert(e, t("bg_event"), "warning") for e in scene.get("events") or []] + [
         a for a in scene.get("alerts") or [] if isinstance(a, dict)]
     own = scene_tags.own_words(scene)  # voiced as the first part
-    out = [{"me": True, "text": said["words"] if isinstance(said, dict) and said.get("words") else own, "part": 0, "at": 0}] if own else []
+    words = said["words"] if isinstance(said, dict) and said.get("words") else own
+    out = [{"me": True, "text": words} | ({"part": 0, "at": 0} if own else {})] if words else []
     out += [{"ui": cards}] if cards else []
     segments = scene_tags.parse_segments(scene.get("text") or "")
     for n, (tag, body) in enumerate(segments, 1 if own else 0):

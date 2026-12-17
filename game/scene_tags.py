@@ -103,12 +103,26 @@ def normalize_scene(text):
     return "\n\n".join(f"[{tag}]: {body}" for tag, body in parse_segments(text))
 
 
+QUOTE = re.compile(r"""["„“»«]([^"„“”»«]+)["“”«»]""")
+SAYING = re.compile(r"(?::|\b(?:sag|frag|ruf|rief|schrei|brüll|flüster|antwort|mein|erwider|zisch|murmel|say|ask|shout|yell|whisper|answer|reply|tell|mutter)\w*)\W*(?:\w+\W+){0,3}$", re.I)
+ABOUT = re.compile(r"\W*(?:ich|i|i'm|i'll)\b.*\b(?:ihm|ihn|ihr|ihre[mnrs]?|sie|ihnen|him|her|his|them|their)\b", re.I | re.S)
+TO_YOU = re.compile(r"\b(?:du|dich|dir|dein\w*|euch|euer|eure\w*|you|your|yours)\b", re.I)
+
+
 def own_words(scene):
-    """What the player says out loud in this turn: the words to somebody, or what stands in quotes in their action -> "" if nothing."""
+    """What the player says out loud in this turn -> "" if nothing: never what they do. In doubt they stay silent. Quotes are speech if
+    they are whole words to somebody and no name ("I enter the bar "Datenfluss""). Without quotes only what is said to somebody who was
+    picked, and not if it tells of them ("I give him the money")."""
     said = scene.get("said")
-    words = str(said.get("words") or "") if isinstance(said, dict) else ""
-    quotes = [q.strip() for q in re.findall(r"""["„“»«]([^"„“”»«]+)["“”«»]""", words or str(scene.get("after") or "")) if re.search(r"[^\W_]", q)]
-    return " ".join(quotes) or words
+    said = said if isinstance(said, dict) else {}
+    words = re.sub(r"\*[^*]+\*", " ", str(said.get("words") or "")).strip()
+    text = words or ("" if said.get("words") else str(scene.get("after") or ""))
+    quotes = [m for m in QUOTE.finditer(text) if re.search(r"[^\W_]", m[1])]
+    if quotes:
+        return " ".join(m[1].strip() for m in quotes if re.search(r"[.!?…]\s*$", m[1]) or len(m[1].split()) > 3 or SAYING.search(text[:m.start()]))
+    to = str(said.get("to") or "")
+    about = ABOUT.match(words) or to and re.match(r"\W*(?:ich|i)\b.*\b" + re.escape(to) + r"\b", words, re.I | re.S)
+    return "" if about and not TO_YOU.search(words) else words
 
 
 def speakers(text):
