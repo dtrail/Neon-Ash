@@ -1,8 +1,11 @@
 # Neon Ash
 
-A text RPG in your browser, in a dark cyberpunk city or in a world made from your own idea. An AI model tells the story, the game
+A text RPG in your browser, in a dark cyberpunk city **or in any world you can think of**. An AI model tells the story, the game
 does the rest: it rolls the dice, runs fights and shops, keeps your money, wounds, gear and jobs, draws the map, and can read every
 scene aloud with a voice for each character.
+
+**🌍 Generate your own worlds:** write down one idea, for example *"pirates in a sea of clouds"*, and the world generator builds a playable
+world from it: places with a map, roles to choose from, opponents, factions and shops full of fitting goods. [How it works](#your-own-world)
 
 **Made for smartphones first:** one column, big buttons, everything within reach of your thumb, and the voices keep going while
 you use another app. On a wide screen the quests and the character sheet open next to the story.
@@ -142,16 +145,23 @@ real advantage here, because the model only has to write a short scene.
 - Shops and traders have their own tab. Every one has other goods.
 - The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.
 - Quests, character, inventory and map have their own tabs. The map lifts its fog where the story takes you.
-- The rules are short and the same in every world: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
+- Your character has 15 skills and 3 free points at the start, and learns talents later (there are 30). You spend the experience yourself.
+- The rules are the same in every world: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
 
 ---
 
 ## Your own world
 
-A new game starts with the choice of the world: *Neon Ash*, or one of your own. Write down an idea (fantasy, western, pirates,
-anything) and, if you like, the mood, the opponents and what must not appear. The model makes places, roles, opponents and goods from
-it, the game checks them and adds the numbers. This needs a model that can write a longer list; if the result can't be used, try again
-or take a stronger one for it.
+*Neon Ash* is only the world that comes with the game. The **world generator** makes new ones:
+
+1. Start a new game. After the language you choose the world: take *Neon Ash*, one you made before, or fill in the form for a new one.
+2. Write down your idea. One sentence is enough, and there are buttons with ideas to begin with: fantasy, western, space, noir, wasteland,
+   pirates. If you like, add the place and time, the mood, the opponents, and what must **not** appear.
+3. The model invents the places and the roads between them, the roles, the opponents, the factions and the goods of the shops. The game checks
+   all of it and adds the numbers, so every world is playable and fair by the same rules.
+4. Create your character and play.
+
+This needs a model that can write a longer list. If the result can't be used, try again or take a stronger model for it.
 
 Your worlds are files in `neon-ash-save/worlds/`. You can play them again, change them in a text editor, or give them to a friend.
 
