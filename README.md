@@ -29,22 +29,25 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 > **Status:** young and playable. Expect changes.
 
-**NOTE:** Screenshots are outdated! New ones will follow soon...
-
 <p align="center">
-<a href="screenshots/UI_main.jpeg"><img src="screenshots/UI_main.jpeg" width="24%" alt="The story with choices"></a>
-<a href="screenshots/UI_Character.jpeg"><img src="screenshots/UI_Character.jpeg" width="24%" alt="Character sheet"></a>
-<a href="screenshots/UI_Inventory.jpeg"><img src="screenshots/UI_Inventory.jpeg" width="24%" alt="Inventory"></a>
-<a href="screenshots/UI_Map.jpeg"><img src="screenshots/UI_Map.jpeg" width="24%" alt="Map"></a>
+<a href="screenshots/UI_Story.png"><img src="screenshots/UI_Story.png" width="24%" alt="The story with a picture of the place"></a>
+<a href="screenshots/UI_Fight.png"><img src="screenshots/UI_Fight.png" width="24%" alt="A fight with its buttons and chances"></a>
+<a href="screenshots/UI_Character.png"><img src="screenshots/UI_Character.png" width="24%" alt="Character sheet with 15 skills"></a>
+<a href="screenshots/UI_Map.png"><img src="screenshots/UI_Map.png" width="24%" alt="Map"></a>
 </p>
 
 <details>
-<summary>More screenshots: quests and settings</summary>
+<summary>More screenshots: dice, quests, inventory and settings</summary>
 <p align="center">
-<a href="screenshots/UI_Quests.jpeg"><img src="screenshots/UI_Quests.jpeg" width="24%" alt="Quests and contacts"></a>
-<a href="screenshots/UI_Settings.jpeg"><img src="screenshots/UI_Settings.jpeg" width="24%" alt="Settings: AI models"></a>
-<a href="screenshots/UI_Settings2.jpeg"><img src="screenshots/UI_Settings2.jpeg" width="24%" alt="Settings: voices and pictures"></a>
-<a href="screenshots/UI_Settings3.jpeg"><img src="screenshots/UI_Settings3.jpeg" width="24%" alt="Settings: voices of the characters"></a>
+<a href="screenshots/UI_Scene.png"><img src="screenshots/UI_Scene.png" width="24%" alt="A roll, the scene and a spoken line"></a>
+<a href="screenshots/UI_Quests.png"><img src="screenshots/UI_Quests.png" width="24%" alt="Quests"></a>
+<a href="screenshots/UI_Inventory.png"><img src="screenshots/UI_Inventory.png" width="24%" alt="Inventory"></a>
+<a href="screenshots/UI_Settings_Game.png"><img src="screenshots/UI_Settings_Game.png" width="24%" alt="Settings: game and language"></a>
+</p>
+<p align="center">
+<a href="screenshots/UI_Settings_Models.png"><img src="screenshots/UI_Settings_Models.png" width="24%" alt="Settings: AI models"></a>
+<a href="screenshots/UI_Settings_Voices.png"><img src="screenshots/UI_Settings_Voices.png" width="24%" alt="Settings: voices"></a>
+<a href="screenshots/UI_Settings_Pictures.png"><img src="screenshots/UI_Settings_Pictures.png" width="24%" alt="Settings: pictures"></a>
 </p>
 </details>
 
