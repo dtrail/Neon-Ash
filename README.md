@@ -41,7 +41,7 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 <p align="center">
 <a href="screenshots/UI_Scene.png"><img src="screenshots/UI_Scene.png" width="24%" alt="A roll, the scene and a spoken line"></a>
 <a href="screenshots/UI_Quests.png"><img src="screenshots/UI_Quests.png" width="24%" alt="Quests"></a>
-<a href="screenshots/UI_Inventory.png"><img src="screenshots/UI_Inventory.png" width="24%" alt="Inventory"></a>
+<a href="screenshots/UI_Inventory.png"><img src="screenshots/UI_Inventory.png" width="24%" alt="Inventory: the body with its slots and the bag"></a>
 <a href="screenshots/UI_Settings_Game.png"><img src="screenshots/UI_Settings_Game.png" width="24%" alt="Settings: game and language"></a>
 </p>
 <p align="center">
