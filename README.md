@@ -239,6 +239,10 @@ To move the game to another device, copy that folder.
 - iPhone and iPad: no way to run the game on the device itself.
 - World events while you are away.
 
+**Planned next:**
+- **Music:** pick your own MP3s in the settings, separately for fights and for the background. The game switches between them by itself.
+- **Multiplayer:** rounds as in a classic RPG. Everybody types an action, a countdown runs, then the actions are played out in order.
+
 ---
 
 ## For developers
