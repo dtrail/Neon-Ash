@@ -134,6 +134,8 @@ def start_save(lang=None, world=None, overwrite=False):
         rpgpaths.save_json(WORLD_PATH, {k: v for k, v in world.items() if k != "goods"})
         if world["id"] != BUILTIN and world.get("goods"):
             save_goods(world["goods"])
+        elif overwrite and os.path.exists(GOODS_PATH):  # those of a world chosen before
+            os.remove(GOODS_PATH)
 
 
 # --------------------------------------------------------------------------

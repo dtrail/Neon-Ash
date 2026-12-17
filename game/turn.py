@@ -96,6 +96,9 @@ def finish(raw):
     did, unpaid = engine.do(opts["DO"], book.get("did") or [])
     for place in opts["AT"][-1:]:
         engine.at(place)
+    now = engine.load_state()
+    if hud.place_key(now) != hud.place_key(before):
+        engine.left_behind(before, now)
     rpgpaths.save_json(path, book | {"did": did})  # at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()))

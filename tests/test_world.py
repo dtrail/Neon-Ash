@@ -177,10 +177,10 @@ class FightTests(Base):
         """2026-12-16: the player disarmed a guard with luck switched on. The model asked for no roll: a free success, no luck spent."""
         self.fight('foe "Konzernwache" normal')
         self.run_engine("luck")
-        with mock.patch("random.randint", side_effect=[5, 1, 5]):  # 10 + Melee 0 against 9 + 2: not enough; then they strike
+        with mock.patch("random.randint", side_effect=[3, 1, 4]):  # 7 + Melee 0 against 9: not enough; then they strike
             with mock.patch.object(engine, "foes_act") as strike:
                 out = self.run_engine("act", "Mit der freien Hand zieh ich den Konzerne mit einem ruck herunter und enteaffne ihn.")
-        self.assertRegex(out, "CHECK Melee .*with luck → 10 → FAILURE vs DV 11")
+        self.assertRegex(out, "CHECK Melee .*with luck → 7 → FAILURE vs DV 9")
         self.assertTrue(strike.called)
         self.assertEqual(self.state()["player"]["luck"], {"cur": 2, "max": 3, "on": False})
 
@@ -192,6 +192,49 @@ class FightTests(Base):
             self.assertEqual(engine.deed(words), sid, words)
         with mock.patch("random.randint", side_effect=[5, 5, 2]), mock.patch.object(engine, "foes_act"):
             self.assertIn("Drohne takes 2", self.run_engine("act", "Ich schieße auf die Drohne"))  # with the gun in the hand: a real attack
+
+    def test_a_blow_without_a_weapon_for_it_hurts_as_well(self):
+        """2026-12-17: "Im Nahkampf zuschlagen" with a gun in the hand succeeded and did nothing."""
+        self.fight('foe "Wache" normal')
+        with mock.patch("random.randint", side_effect=[5, 5, 2]), mock.patch.object(engine, "foes_act") as strike:
+            self.assertIn("HIT with bare hands: Wache takes 2", self.run_engine("act", "Ich schlage ihm ins Gesicht"))
+            self.assertFalse(strike.called)  # that close it takes their chance
+        self.run_engine("item", "add", "Messer", "--damage", "1d6")
+        with mock.patch("random.randint", side_effect=[5, 5, 3]), mock.patch.object(engine, "foes_act") as strike:
+            self.assertIn("HIT with Messer: Wache takes 3", self.run_engine("act", "Ich steche zu"))
+            self.assertTrue(strike.called)
+
+    def test_whoever_gets_away_has_no_fight_any_more(self):
+        """2026-12-17: only the script's own button ended it, an option or typed words did not."""
+        scene = '[Narrator]: %s. Jemand zieht ein Messer und kommt näher.\nACTIONS: Zur Tür flüchten [Athletics 10] | Über die Theke springen [Athletics 10]\nDO: foe "Wache" normal'
+        for action, over in ((("--pick", "Zur Tür flüchten"), True), (("--pick", "Über die Theke springen"), False), (("Ich muss hier verschwinden",), True),
+                             (("Ich laufe weg",), True), (("Ich laufe ihm in den Weg",), False), (("Ich lasse ihn nicht entkommen und renne los",), False)):
+            self.turn(scene % f"Davor: {action[-1]}")  # the same scene again would book nothing
+            self.assertTrue(engine.foes(self.state()))
+            with mock.patch("random.randint", return_value=5), mock.patch.object(engine, "foes_act"):
+                self.run_engine("act", *action)
+            self.assertEqual(not engine.foes(self.state()), over, action)
+            self.run_engine("fight", "end")
+
+    def test_another_place_leaves_the_fight_behind(self):
+        there = [n["name"] for n in self.state()["map"]["nodes"] if n["id"] != self.state()["location"]["node"]]
+        self.fight('foe "Wache" normal')
+        self.turn("[Narrator]: Er weicht ins Treppenhaus aus, die Wache folgt ihm.\nACTIONS: a | b\nAT: Treppenhaus")
+        self.assertEqual(len(engine.foes(self.state())), 1)  # a spot of the same place
+        self.turn(f"[Narrator]: Draußen. Niemand folgt, aber hier wartet schon wer.\nACTIONS: a | b\nAT: {there[0]}\nDO: foe \"Schläger\" weak")
+        self.assertEqual([x["name"] for x in engine.foes(self.state())], ["Schläger"])
+        self.turn(f"[Narrator]: Weiter durch den Regen, endlich ist es still.\nACTIONS: a | b\nAT: {there[1]}")
+        self.assertIsNone(self.state()["fight"])
+
+    def test_down_by_the_story_ends_the_fight(self):
+        self.fight('foe "Wache" normal | damage 99')
+        self.assertEqual((self.state()["player"]["hp"], self.state()["fight"]), (0, None))
+
+    def test_words_that_only_look_like_a_deed(self):
+        for words, sid in (("Ich ergebe mich und hebe die Hand", None), ("I surrender and put my hands up", None), ("Ich gebe auf", None), ("Ich sage ihm, er soll nicht schießen", None),
+                           ("Ich rede auf ihn ein und schlage dann zu", "Melee"), ("Ich nehme mein Handy und rufe Mira an", None), ("I turn right and wait", None),
+                           ("I kick the guard on the right", "Melee"), ("Ich laufe ins Haus", "Athletics"), ("Ich greife nach dem Rucksack", "Athletics")):
+            self.assertEqual(engine.deed(words), sid, words)
 
     def test_no_rest_in_a_fight(self):
         self.fight()
@@ -393,6 +436,24 @@ class GeneratorTests(Base):
         for press in ({"form": "world", "fields": {"wg_idea": " "}}, {"cmd": ["world", "../../settings"]}):
             self.client.post("/api/play", json=press)
         self.assertFalse(self.state().get("world"))
+
+
+class SmallThingsTests(Base):
+    """Found by the review of 2026-12-17."""
+
+    def test_the_second_of_a_kind_can_be_sold(self):
+        st = self.state()
+        st["player"] |= {"inventory": [{"name": "Pistole", "type": "weapon", "damage": "1d6", "qty": 2, "value": 60}], "equipped": {"weapon": "Pistole", "armor": None}}
+        st["shops"] = [{"name": "Laden", "kinds": ["gun"], "stock": [], "node": st["location"]["node"], "tick": 0}]
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        self.assertIn("SOLD", self.run_engine("sell", "Pistole", "Laden"))
+        self.assertIn("NOT DONE", self.run_engine("sell", "Pistole", "Laden"))  # the one in the hand stays
+
+    def test_how_models_write_amounts_and_names(self):
+        self.run_engine("item", "add", "Medkit", "x2")
+        self.assertEqual([i.get("qty") for i in self.state()["player"]["inventory"] if i["name"] == "Medkit"], [2])
+        self.turn("[Narrator]: Zwei Leute kommen herein und setzen sich.\nACTIONS: a | b\nHERE: the player, Mira und Dex")
+        self.assertEqual([x["name"] for x in self.state()["present"]], ["Mira", "Dex"])
 
 
 if __name__ == "__main__":

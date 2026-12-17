@@ -237,6 +237,23 @@ class GameTests(unittest.TestCase):
         self.assertIsNone(self.page()["turn"])
         self.assertTrue(self.client.get("/api/turn?id=old").json()["gone"])
 
+    def test_too_late_to_stop(self):
+        """A scene that is being saved is saved: else the next turn would start while the script still writes the save."""
+        gm.current = turn = gm.Turn("läuft")
+        gm.saving(turn)
+        self.client.post("/api/turn/stop")
+        self.assertEqual((turn.done, turn.stopped), (False, False))
+        self.assertEqual(self.client.post("/api/toggle_pause").status_code, 409)
+        turn.show(done=True)
+        gm.current = turn = gm.Turn("läuft")
+        gm.stop()
+        self.assertRaises(gm.Stopped, gm.saving, turn)
+
+    def test_odd_pieces_of_an_answer(self):
+        conn = {"model": "x", "key": ""}
+        for data in ([], None, {"choices": None}, {"choices": [None]}, {"choices": [{"delta": None, "message": None}]}):
+            self.assertEqual(gm._words(data, conn), "", data)
+
     def test_no_model_or_no_text(self):
         self.client.post("/api/gm", json={"models": []})
         self.assertFalse(self.page()["ready"])
