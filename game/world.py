@@ -140,7 +140,28 @@ def start_save(lang=None, world=None, overwrite=False):
 # --------------------------------------------------------------------------
 # Things and shops
 # --------------------------------------------------------------------------
-def make_item(kind, tier, name, about="", skill=None):
+SLOTS = ("head", "armor", "hands", "legs", "feet")  # "armor" = the upper body, so it is called in every save
+WEAR = {  # what a thing is worn on, told by its name; the order counts: "Handschuhe" before "Schuhe"
+    "hands": r"handschuh|fäustling|armschien|\bgloves?\b|gauntlet|bracer",
+    "feet": r"stiefel|schuhe?\b|sneaker|sandal|\bboots?\b|\bshoes?\b",
+    "legs": r"(?<!neben)hosen?\b|\bjeans\b|leggings|beinschien|beinschutz|knieschon|knieschütz|\bpants\b|trousers|\bshorts\b|\bskirt\b|greaves|knee ?pads?",
+    "head": r"helm\b|helmet|\w+hut\b|\bhut\b|mütze|kappe\b|kapuze\b|haube\b|brille\b|maske\b|visier\b|\bcap\b|\bhat\b|\bhood\b|goggles|glasses|\bmask\b|\bvisor\b",
+    "armor": r"jacke\b|mantel\b|weste\b|hemd\b|pullover|hoodie|anzug\b|uniform\b|poncho|umhang|\brobe\b|harnisch|panzerung|jacket|\bcoat\b|\bvest\b|shirt\b|\bsuit\b|cloak|\bcape\b"}
+
+
+def slot_of(it):
+    """Where on the body a thing belongs -> "weapon", one of SLOTS, "implant" or None."""
+    kind = it.get("type")
+    if kind in ("weapon", "implant"):
+        return kind
+    if it.get("slot") in SLOTS:
+        return it["slot"]
+    if kind == "consumable":
+        return None
+    return next((s for s, words in WEAR.items() if re.search(words, str(it.get("name")), re.I)), "armor" if kind == "armor" else None)
+
+
+def make_item(kind, tier, name, about="", skill=None, slot=None):
     """Names from the world, numbers from the table."""
     tier = min(TIERS, max(1, tier))
     value, what = ITEMS[kind][tier - 1]
@@ -155,6 +176,8 @@ def make_item(kind, tier, name, about="", skill=None):
         it["bonus"] = {skill if skill in SKILLS else SKILLS[sum(map(ord, name)) % len(SKILLS)]: what}
     if about:
         it["effect"] = about
+    if slot in SLOTS and kind in ("armor", "gear"):
+        it["slot"] = slot
     return it
 
 
@@ -198,7 +221,7 @@ def stock(shop_kinds, rich=None, most=7):
         mine = [g for g in pool if g["kind"] == kind]
         g = random.choices(mine, [weight[x["tier"] - 1] for x in mine])[0]
         pool.remove(g)
-        it = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"))
+        it = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
         picked.append({"item": it, "price": max(5, round(it["value"] * level / 5) * 5),
                        "qty": random.randint(2, 5) if g["kind"] in ("medicine", "gear") else 1})
     return sorted(picked, key=lambda x: (list(ITEMS).index(_kind(x["item"])), x["price"]))
@@ -262,6 +285,9 @@ def check_goods(raw, labels=None):
         g = {"kind": kind, "tier": _number(x.get("tier"), 1, TIERS, 1), "name": name, "about": _text(x.get("about"), 120)}
         if kind in ("tool", "implant"):
             g["skill"] = skill_id(x.get("skill"), labels) or SKILLS[len(out) % len(SKILLS)]
+        part = {"body": "armor"}.get(slot := _text(x.get("slot"), 10).lower(), slot)
+        if kind in ("armor", "gear") and part in SLOTS:
+            g["slot"] = part
         out.append(g)
     return out if len(out) >= 15 and len({g["kind"] for g in out}) >= 4 else []
 

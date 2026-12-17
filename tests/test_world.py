@@ -510,5 +510,58 @@ class SmallThingsTests(Base):
         self.assertEqual([x["name"] for x in self.state()["present"]], ["Mira", "Dex"])
 
 
+class GearTests(Base):
+    """2026-12-17: the body with its slots and the sorted bag."""
+
+    def setUp(self):
+        super().setUp()
+        self.change(inventory=[{"name": "Lederjacke", "type": "armor", "armor": 1}, {"name": "Einsatzhelm", "type": "armor", "armor": 2}, {"name": "Regenhose", "type": "gear"},
+                               {"name": "Taktikstiefel", "type": "armor", "armor": 1}, {"name": "Messer", "type": "weapon", "damage": "1d6"}, {"name": "Stim", "type": "consumable", "qty": 2},
+                               {"name": "Auge", "type": "implant", "bonus": {"Perception": 1}}, {"name": "Seil", "type": "gear"}],
+                    equipped={"weapon": None, "armor": None}, armor=0, cyberware=[])
+
+    def gear(self):
+        return next(n for n in hud.tab_inventory(hud.view(self.state())) if n["type"] == "gear")
+
+    def test_where_things_are_worn(self):
+        for name, kind, slot in (("Kletterhandschuhe", "tool", "hands"), ("Laufschuhe", "gear", "feet"), ("Infrarotbrille", "tool", "head"), ("Schutzhut", "gear", "head"), ("Cargohose mit Kevlar", "armor", "legs"),
+                                 ("Kevlar", "armor", "armor"), ("Riot helmet", "armor", "head"), ("Rain poncho", "gear", "armor"), ("Seil", "gear", None), ("Suitcase", "gear", None), ("Hosentasche voller Kram", "gear", None),
+                                 ("Helmut", "gear", None), ("Katana", "weapon", "weapon"), ("Auge", "implant", "implant"), ("Schuhcreme", "consumable", None)):
+            self.assertEqual(world.slot_of({"name": name, "type": kind}), slot, name)
+        self.assertEqual(world.slot_of({"name": "Bottes", "type": "armor", "slot": "feet"}), "feet")  # any language: the list of goods says it
+        found = world.check_goods(goods_list()[:-1] + ', {"kind": "armor", "tier": 1, "name": "Casque", "slot": "body"}]')
+        self.assertEqual(found[-1].get("slot"), "armor")
+
+    def test_the_best_piece_counts_and_a_set_gives_one_more(self):
+        for name, armor in (("Lederjacke", 1), ("Einsatzhelm", 2), ("Regenhose", 2), ("Taktikstiefel", 3)):
+            self.assertIn("EQUIPPED", self.run_engine("equip", name))
+            self.assertEqual(self.state()["player"]["armor"], armor, name)
+        self.assertIn("wears: Einsatzhelm, Lederjacke, Regenhose, Taktikstiefel", self.run_engine("status"))
+        self.assertIn("TAKEN OFF", self.run_engine("unequip", "Einsatzhelm"))
+        self.assertEqual(self.state()["player"]["armor"], 1)
+        self.run_engine("item", "remove", "Lederjacke")
+        self.assertEqual((self.state()["player"]["armor"], self.state()["player"]["equipped"]["armor"]), (1, None))
+        self.assertIn("not equipped", self.run_engine("unequip", "Seil"))
+
+    def test_the_page_can_do_every_move(self):
+        self.run_engine("equip", "Lederjacke")
+        gear = self.gear()
+        self.assertEqual([s["id"] for s in gear["slots"] if s["name"]], ["armor"])
+        self.assertEqual(next(s for s in gear["slots"] if s["name"])["off"]["cmd"], ["unequip", "Lederjacke"])
+        bag = {x["name"]: x for x in gear["bag"]}
+        self.assertEqual({n: x["group"] for n, x in bag.items()}, {"Lederjacke": "wear", "Einsatzhelm": "wear", "Regenhose": "wear", "Taktikstiefel": "wear", "Messer": "weapon",
+                                                                  "Stim": "use", "Auge": "implant", "Seil": "other"})
+        self.assertEqual({n: x["do"]["cmd"] for n, x in bag.items() if "do" in x}, {"Einsatzhelm": ["equip", "Einsatzhelm"], "Regenhose": ["equip", "Regenhose"], "Taktikstiefel": ["equip", "Taktikstiefel"],
+                                                                                   "Messer": ["equip", "Messer"], "Stim": ["act", "--use", "Stim"], "Auge": ["equip", "Auge"]})
+        self.assertIn("für immer", bag["Auge"]["do"]["ask"])
+        self.assertTrue({x["group"] for x in gear["bag"]} <= {f["id"] for f in gear["filters"]})
+        self.assertIn("unequip", gm.MENU)
+
+    def test_an_old_save_with_the_helmet_on_the_chest(self):
+        self.change(equipped={"weapon": None, "armor": "Einsatzhelm"}, armor=2)
+        self.run_engine("equip", "Einsatzhelm")
+        self.assertEqual(self.state()["player"]["equipped"], {"weapon": None, "armor": None, "head": "Einsatzhelm"})
+
+
 if __name__ == "__main__":
     unittest.main()

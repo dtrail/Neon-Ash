@@ -17,7 +17,8 @@
     buy|sell "<item>" ["<shop>"] | haggle ["<shop>"]     the buttons of the shop page
     item add "<name>" [qty] [--type weapon|armor|consumable|tool|gear] [--damage 2d6 [--skill Melee]] [--armor 1]
                             [--heal 1d6] [--bonus Skill:1] [--effect "…"] [--value n]
-    item use|remove "<name>" [qty] | equip "<name>"
+                            [--slot head|body|hands|legs|feet]
+    item use|remove "<name>" [qty] | equip|unequip "<name>"
     quest add "<title>" ["notes"] | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
     xp <n> | upgrade "<skill>" | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
@@ -733,7 +734,7 @@ def item(args):
                 parse_dice(kw[k])  # refuse now, not in the middle of a fight
         known = next((g for g in world.goods() if g["name"].lower() == name.lower()), None)
         if known and not kw:  # the story hands out something the shops have too: the same thing, the same values
-            new = world.make_item(known["kind"], known["tier"], known["name"], known.get("about", ""), known.get("skill"))
+            new = world.make_item(known["kind"], known["tier"], known["name"], known.get("about", ""), known.get("skill"), known.get("slot"))
             inv.append(new | ({"qty": qty} if qty > 1 else {}))
             save_state(state)
             print(f"ITEM ADDED: {known['name']} ({new['type']})")
@@ -742,6 +743,9 @@ def item(args):
         for k in ("damage", "heal", "effect"):
             if k in kw:
                 new[k] = kw[k]
+        part = {"body": "armor"}.get(str(kw.get("slot")).lower(), str(kw.get("slot")).lower())
+        if part in world.SLOTS:
+            new["slot"] = part
         if "armor" in kw:
             new["armor"] = _int(kw["armor"])
             new["type"] = "armor"
@@ -789,16 +793,42 @@ def item(args):
             it["qty"] = have - qty
         else:
             inv.remove(it)
-            eq = p.get("equipped") or {}
-            for slot in ("weapon", "armor"):
-                if eq.get(slot) == it["name"]:
-                    eq[slot] = None
-                    if slot == "armor":
-                        p["armor"] = 0
+            take_off(p, it["name"])
         save_state(state)
         print(f"ITEM REMOVED: {it['name']}" + (f" x{qty}" if qty > 1 else ""))
         return
     print(f"Unknown item operation '{op}'.")
+
+
+FULL_SET = 3  # so many pieces with armor protect better than the best of them alone
+
+
+def dress(p):
+    """What the clothes are worth together: the best piece counts, +1 for a set."""
+    eq = p.get("equipped") or {}
+    worn = [_int(x.get("armor")) for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") in [eq.get(s) for s in world.SLOTS]]
+    worn = [n for n in worn if n > 0]
+    p["armor"] = max(worn, default=0) + (len(worn) >= FULL_SET)
+
+
+def take_off(p, name):
+    """-> was it in the hand or on the body?"""
+    eq = p.get("equipped") or {}
+    slots = [s for s in ("weapon", *world.SLOTS) if eq.get(s) and str(eq[s]).lower() == str(name).lower()]
+    for s in slots:
+        eq[s] = None
+    if set(slots) - {"weapon"}:
+        dress(p)
+    return bool(slots)
+
+
+def unequip(name):
+    state, p = _need_char()
+    if not take_off(p, name):
+        print(f"'{name}' is not equipped. Nothing changed.")
+        return
+    save_state(state)
+    print(f"TAKEN OFF: {name} (armor {_int(p.get('armor'))})")
 
 
 def equip(name):
@@ -808,12 +838,14 @@ def equip(name):
         print(f"'{name}' is not in the inventory.")
         return
     eq = p.setdefault("equipped", {"weapon": None, "armor": None})
-    if it.get("type") == "weapon":
+    slot = world.slot_of(it)
+    if slot == "weapon":
         eq["weapon"] = it["name"]
-    elif it.get("type") == "armor":
-        eq["armor"] = it["name"]
-        p["armor"] = _int(it.get("armor"))
-    elif it.get("type") == "implant":
+    elif slot in world.SLOTS:
+        take_off(p, it["name"])  # an older save may have it in another place
+        eq[slot] = it["name"]
+        dress(p)
+    elif slot == "implant":
         built_in = [c for c in p.get("cyberware") or [] if isinstance(c, dict)]
         if sum(bool(c.get("bonus")) for c in built_in) >= IMPLANTS_MAX:
             print(f"NO ROOM: the body takes {IMPLANTS_MAX} of these, no more. Nothing changed.")
@@ -821,10 +853,10 @@ def equip(name):
         p["inventory"].remove(it)
         p["cyberware"] = built_in + [{k: v for k, v in it.items() if k != "type"}]
     else:
-        print(f"'{it['name']}' can't be equipped (only weapons, armor and implants).")
+        print(f"'{it['name']}' can't be equipped (only weapons, armor, clothes and implants).")
         return
     save_state(state)
-    print(f"EQUIPPED: {it['name']}" + (f" (armor {p['armor']})" if it.get("type") == "armor" else ""))
+    print(f"EQUIPPED: {it['name']}" + (f" (armor {p['armor']})" if it.get("armor") else ""))
 
 
 SHOPS_MAX, RESTOCK = 12, 48  # ticks until half of the shelves have changed
@@ -1084,8 +1116,8 @@ def status(most=None):
           + (f" Looks: {short(str(p['look']), 120)}." if p.get("look") else ""))
     if p.get("cyberware"):
         inv += "; built in: " + newest((str(c.get("name") if isinstance(c, dict) else c) for c in p["cyberware"]), ", ")
-    hand = weapon_at_hand(p)[0]
-    print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}. Active quests: {quests}. Contacts: {contacts}.")
+    hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
+    print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {contacts}.")
     if isinstance(state.get("present"), list) and not foes(state):
         near, far = ([x["name"] for x in people(state) if x["how"] == how] for how in ("here", "call"))
         print((f"With the player right now: {', '.join(near)} (face to face)." if near else "Nobody is with the player.")
@@ -1327,7 +1359,7 @@ def remember_done(args):
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, last | {k: (last.get(k) or []) + [key] for k in ("did", "late")})
 
 
-DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop")
+DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop")
 
 
 PLACEHOLDER = re.compile(r"<[^<>]+>")  # "<what this scene changes>": copied from the template
@@ -1673,31 +1705,33 @@ def create_character(raw):
     lang = i18n.current(state) or "en"
     pack = load_roles()[role]
     stats = balance_stats(stats)
-    inventory, vehicles, weapon, armor_item = [], [], None, None
+    inventory, vehicles, weapon, worn = [], [], None, {}
     for g in pack.get("gear") or []:
         if g["kind"] == "vehicle":
             vehicles.append(g["name"])
             continue
-        it = world.make_item(g["kind"], g.get("tier", 1), g["name"], g.get("about", ""), g.get("skill"))
+        it = world.make_item(g["kind"], g.get("tier", 1), g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
         if g.get("qty"):
             it["qty"] = g["qty"]
         inventory.append(it)
         if it["type"] == "weapon" and not weapon:
             weapon = it["name"]
-        if it["type"] == "armor" and not armor_item:
-            armor_item = it
+        if world.slot_of(it) in world.SLOTS:
+            worn.setdefault(world.slot_of(it), it["name"])
     look = form.get("cc_look", "").strip()
     max_hp = 10 + 2 * stats["BODY"]
     p = {
         "name": name, "handle": form.get("cc_handle", "").strip() or name, "role": role,
         "gender": gender_from(form["cc_gender"]), "look": look, "stats": stats,
         "skills": dict(pack["skills"]), "hp": max_hp, "max_hp": max_hp,
-        "armor": _int((armor_item or {}).get("armor")), "luck": {"cur": LUCK_MAX, "max": LUCK_MAX},
+        "armor": 0, "luck": {"cur": LUCK_MAX, "max": LUCK_MAX},
         "credits": pack.get("money", 300), "xp": 0, "inventory": inventory,
-        "equipped": {"weapon": weapon, "armor": (armor_item or {}).get("name")},
+        "equipped": {"weapon": weapon, "armor": None},
         "cyberware": [dict(pack["trait"])] if pack.get("trait") else [],
         "conditions": [],
     }
+    p["equipped"] |= worn
+    dress(p)
     if vehicles:
         p["vehicles"] = vehicles
     state["player"] = p
@@ -1844,6 +1878,8 @@ def _main(args):
         item(a)
     elif cmd == "equip" and a:
         equip(" ".join(a))
+    elif cmd == "unequip" and a:
+        unequip(" ".join(a))
     elif cmd == "quest":
         quest(a)
     elif cmd == "contact" and len(a) >= 2:
