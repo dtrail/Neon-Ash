@@ -109,6 +109,10 @@ The game then runs at **http://127.0.0.1:8001/**.
 On a phone, set the battery usage of Termux and of your browser to *Unrestricted* (Android's settings → Apps). Otherwise Android
 may stop the game or the voices in the background.
 
+**Music from other apps:** while the game is open with *Voice new scenes automatically* on, it can pause other sound apps such as Spotify, even when
+no voice is playing. The page has to keep the sound so that Android doesn't put it to sleep. If you take a longer break, end the game
+(Settings → *End the game*), that saves battery too.
+
 ---
 
 ## Which model?
