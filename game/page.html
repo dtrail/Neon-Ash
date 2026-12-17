@@ -154,6 +154,10 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 .picks { border: 1px solid var(--accent); border-top: 0; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
 .picks button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); min-height: 44px; overflow-wrap: anywhere; }
 .picks p { margin: 0; padding: 8px 12px; }
+#speech { border-left: 2px solid var(--line); padding-left: 10px; }
+.voice { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.voice > span, .voice > input { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.voice > select { flex: 0 1 9.5em; min-width: 0; }
 .status-line { font-size: .82rem; color: var(--dim); overflow-wrap: anywhere; white-space: pre-line; }
 /* a picture, large: tap to open, tap to close */
 .say img, .mine img, #stage-face, #status img, .scene img.picture { cursor: zoom-in; }
@@ -263,8 +267,22 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <option value="edge">{{w_eng_edge}}</option>
                 <option value="azure">{{w_eng_azure}}</option>
                 <option value="local">{{w_eng_local}}</option>
+                <option value="server">{{w_eng_server}}</option>
                 <option value="off">{{w_off}}</option>
             </select>
+            <div id="speech" hidden>
+                <p class="caption">{{w_speech_note}}</p>
+                <label for="speech-url">{{w_speech_url}}</label>
+                <input type="text" id="speech-url" inputmode="url" autocapitalize="off" placeholder="http://192.168.0.10:8004/v1">
+                <label for="speech-model">{{w_speech_model}}</label>
+                <input type="text" id="speech-model" autocapitalize="off" placeholder="tts-1">
+                <label for="speech-key">{{w_speech_key}}</label>
+                <input type="password" id="speech-key" autocomplete="off">
+                <button type="button" class="small" onclick="loadSpeechVoices()">{{w_speech_load}}</button>
+                <div id="speech-status" class="status-line"></div>
+                <div id="speech-voices"></div>
+                <div class="voice"><input type="text" id="speech-add" autocapitalize="off" placeholder="{{w_speech_add_ph}}"><button type="button" class="small" onclick="addSpeechVoice()">{{w_speech_add}}</button></div>
+            </div>
             <div id="local-status" style="font-size:0.75rem; opacity:0.8; margin-top:4px;"></div>
             <button type="button" class="small" onclick="setupVoices()">{{w_voices_setup}}</button>
             <div id="setup-log" class="status-line"></div><br>
@@ -825,11 +843,16 @@ async function loadSettingsForm() {
     document.getElementById('elevenlabs-sub').checked = !!sData.elevenlabs_subscription;
     // keys stay on the server: an empty field keeps the stored key, typing replaces it
     for (const [id, key] of [['gemini-key', 'gemini_api_key'], ['el-key', 'elevenlabs_api_key'], ['azure-key', 'azure_api_key'],
-                             ['cf-token', 'cloudflare_api_token'], ['poll-token', 'pollinations_token']]) {
+                             ['speech-key', 'speech_key'], ['cf-token', 'cloudflare_api_token'], ['poll-token', 'pollinations_token']]) {
         const el = document.getElementById(id);
         el.value = '';
         if ((sData.stored_keys || []).includes(key)) el.placeholder = T.w_key_stored;
+        else if (key === 'speech_key') el.placeholder = '';  // gone with the old address
     }
+    $('speech-url').value = sData.speech_url || '';
+    $('speech-model').value = sData.speech_model || '';
+    showSpeechVoices(sData.speech_voices || {});
+    $('speech').hidden = $('tts-engine').value !== 'server';
     document.getElementById('azure-region').value = sData.azure_region || "westeurope";
     document.getElementById('images-toggle').checked = !!sData.images_enabled;
     document.getElementById('image-engine').value = (sData.image_engine && sData.image_engine !== 'off') ? sData.image_engine : "pollinations";
@@ -951,6 +974,9 @@ async function saveSettings(skipLoad) {
         elevenlabs_subscription: document.getElementById('elevenlabs-sub').checked,
         azure_api_key: document.getElementById('azure-key').value,
         azure_region: document.getElementById('azure-region').value.trim(),
+        speech_url: $('speech-url').value.trim(),
+        speech_model: $('speech-model').value.trim(),
+        speech_key: $('speech-key').value,
         images_enabled: document.getElementById('images-toggle').checked,
         image_engine: document.getElementById('image-engine').value,
         image_style: document.getElementById('image-style').value,
@@ -965,6 +991,62 @@ async function saveSettings(skipLoad) {
         body: JSON.stringify(settings)
     });
     if (!skipLoad) loadData();
+}
+
+// --- A speech server of one's own ---
+$('tts-engine').addEventListener('change', () => { $('speech').hidden = $('tts-engine').value !== 'server'; });
+async function askSpeech(path, body) {  // -> the answer, or null with the reason on the page
+    const res = await fetch('/api/speech/' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}).catch(() => null);
+    if (res && res.ok) return res;
+    const why = res ? (await res.json().catch(() => ({}))).detail || res.status : '';
+    $('speech-status').textContent = '❌ ' + T.w_error + why;
+    return null;
+}
+function showSpeechVoices(voices) {
+    $('speech-voices').replaceChildren(...Object.entries(voices).map(([name, gender]) => {
+        const row = el('div', 'voice'), pick = el('select'), hear = el('button', 'small', '▶');
+        pick.append(...[['female', '♀ ' + T.w_female], ['male', '♂ ' + T.w_male], ['unknown', '? ' + T.w_unknown], ['off', T.w_speech_off], ['', T.w_speech_remove]]
+            .map(([value, text]) => { const o = el('option', '', text); o.value = value; return o; }));
+        pick.value = gender;
+        pick.setAttribute('aria-label', name);
+        pick.onchange = () => setSpeechVoice(name, pick.value);
+        hear.type = 'button';
+        hear.title = T.w_speech_try;
+        hear.setAttribute('aria-label', T.w_speech_try + ': ' + name);
+        hear.onclick = async () => {
+            hear.disabled = true;
+            $('speech-status').textContent = '';
+            const res = await askSpeech('try', {voice: name});
+            if (res) { stopAudio(); currentAudio = new Audio(URL.createObjectURL(await res.blob())); currentAudio.play().catch(() => {}); }
+            hear.disabled = false;
+        };
+        row.append(el('span', '', name), pick, hear);
+        return row;
+    }));
+}
+async function setSpeechVoice(voice, gender) {
+    const res = await askSpeech('voice', gender === undefined ? {voice} : {voice, gender});
+    if (!res) return false;
+    showSpeechVoices((await res.json()).voices);
+    loadCharacters();
+    return true;
+}
+async function addSpeechVoice() {
+    const name = $('speech-add').value.trim();
+    if (!name) return;
+    await saveSettings(true);  // a new address starts with an empty list: first the address, then the voice
+    if (await setSpeechVoice(name)) $('speech-add').value = '';
+}
+async function loadSpeechVoices() {
+    $('speech-status').textContent = T.w_loading_voices;
+    await saveSettings(true);
+    await loadSettingsForm();  // shows the address as it is stored
+    const res = await askSpeech('voices');
+    if (!res) return;
+    const data = await res.json();
+    $('speech-status').textContent = data.found ? '✅ ' + fmt(T.w_speech_found, {n: data.found}) : T.w_speech_none;
+    showSpeechVoices(data.voices);
+    loadCharacters();
 }
 
 let currentAudio = null, heldAudio = null;
@@ -1036,6 +1118,7 @@ async function loadCharacters() {
                   + '<b>' + esc(c.name||key) + '</b> [' + esc(key) + '] · ' + esc(g)
                   + (c.style ? ' · <i>' + esc(c.style) + '</i>' : '')
                   + '<br><span style="opacity:0.8">Gemini: ' + esc(c.resolved_gemini_voice||'-') + ' · ElevenLabs: ' + esc(c.resolved_elevenlabs_voice||'-')
+                  + (c.speech_voice ? ' · Server: ' + esc(c.speech_voice) : '')
                   + ' · Pitch ×' + esc(c.pitch_factor||1) + ' · Speed ×' + esc(c.speed||1) + '</span>'
                   + '<br><button class="small" data-reset-voice="' + esc(key) + '">' + esc(T.w_reroll) + '</button>'
                   + '</div>';

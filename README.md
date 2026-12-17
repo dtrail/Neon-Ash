@@ -166,12 +166,29 @@ Settings → *Enable voice narration*. New scenes are read as soon as they are t
 | Azure | free allowance, then per character | Azure Speech key |
 | Edge | free, online | Settings → *Set up the free voices* |
 | Offline voices (German, English) | free, no network | Settings → *Set up the free voices* |
+| Your own speech server (Chatterbox, Qwen TTS, Kokoro …) | free, runs on your PC | a server with the OpenAI interface, see below |
 
 *Set up the free voices* downloads extra packages into your save folder. On Debian and Ubuntu it needs the system package
 `python3-venv`. The game runs without all this, and not every system can
 install both: if it fails on your phone, use one of the others.
 
 (*) If you use Gemini for both the game master and the voices, they share the limits of your key.
+
+### Your own speech server
+
+On a PC with a good graphics card, speech models like Chatterbox or Qwen3-TTS run for free and without a limit. The game doesn't install
+them, it only talks to them: any server with the OpenAI interface (`/v1/audio/speech`) should do, for example
+[Chatterbox-TTS-Server](https://github.com/devnen/Chatterbox-TTS-Server) or
+[Qwen3-TTS-Openai-Fastapi](https://github.com/groxaxo/Qwen3-TTS-Openai-Fastapi).
+
+1. Start the speech server on the PC.
+2. Settings → *TTS engine* → *Your own speech server*, type in its address, for example `http://127.0.0.1:8004/v1`.
+3. *Load voices*, listen to them, check who is male and who is female, save.
+
+- **Playing on the phone?** Then take the address the PC has in your Wi-Fi, for example `http://192.168.0.10:8004/v1`. The speech server must
+  allow access from your network. The connection is not encrypted, so use it only at home.
+- **German or another language:** Chatterbox *Turbo* speaks only English, choose Chatterbox *Multilingual* in its settings.
+- The model field can usually stay as it is. If the server wants another name, its error message says so.
 
 ## Pictures (optional)
 
