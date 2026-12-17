@@ -75,7 +75,7 @@ def page(st=None):
 
 def texts(ui):
     """Every word the player can read."""
-    return "\n".join(str(v) for n in each(ui) for k, v in n.items() if k in ("value", "label", "message", "title", "name", "items"))
+    return "\n".join(str(v) for n in each(ui) for k, v in n.items() if k in ("value", "label", "message", "title", "name", "note", "items"))
 
 
 def commands(ui):
@@ -1189,7 +1189,7 @@ class TurnScriptTests(unittest.TestCase):
         self.assertEqual((p["hp"], p["credits"], p["conditions"]), (9, 450, ["digital markiert"]))
         self.assertEqual([(q["title"], q["notes"]) for q in st["quests"]], [("Finde V", "vor Sonnenaufgang")])
         self.assertEqual(p["inventory"][-1]["name"], "Keycard gold")
-        for want in ("HP 9/12", "450 Cr", "Finde V", "V: Kurierin", "Zustände: digital markiert"):
+        for want in ("HP 9/12", "450 Cr", "Finde V", "Kurierin", "Zustände: digital markiert"):
             self.assertIn(want, ui)
 
     def test_the_same_turn_twice_books_nothing_twice(self):

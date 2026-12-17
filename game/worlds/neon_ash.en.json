@@ -9,6 +9,17 @@
  "time": "2089-11-14 08:00",
  "skills": {},
  "implants": "Cyberware",
+ "assistant": {"name": "Echo", "about": "a small AI on the deck, dry and precise"},
+ "calls": "Deck",
+ "contacts": [
+  {"name": "Juna", "about": "broker at the bar 'Dataflow', she knows every way and every job; you owe her"},
+  {"role": "Hacker", "name": "Nilo", "about": "a hacker from the old days, knows the networks of Shirai, talks too much"},
+  {"role": "Mercenary", "name": "Kessler", "about": "served in your unit, guards doors on Rust Angels turf now and hears everything there"},
+  {"role": "Mechanic", "name": "Tamika", "about": "has a workshop at the container port, lends tools and wants stories for it"},
+  {"role": "Street medic", "name": "Arda", "about": "runs the back-alley clinic 'Needle', values steady hands, asks no questions"},
+  {"role": "Broker", "name": "Varga", "about": "trader in Rust Alley, gets almost anything, never forgets a price"},
+  {"role": "Drifter", "name": "Kojo", "about": "shunts trains at the maglev station, knows what is moved at night"}
+ ],
  "roles": [
   {
    "name": "Hacker",

@@ -9,6 +9,17 @@
  "time": "2089-11-14 08:00",
  "skills": {},
  "implants": "Cyberware",
+ "assistant": {"name": "Echo", "about": "eine kleine KI auf dem Deck, trocken und genau"},
+ "calls": "Deck",
+ "contacts": [
+  {"name": "Juna", "about": "Vermittlerin in der Bar 'Datenfluss', kennt jeden Weg und jeden Job; du stehst bei ihr in der Schuld"},
+  {"role": "Hacker", "name": "Nilo", "about": "Hacker aus alten Tagen, kennt die Netze von Shirai, redet zu viel"},
+  {"role": "Söldner", "name": "Kessler", "about": "war in deiner Einheit, steht heute an Türen im Revier der Rostengel, hört dort alles"},
+  {"role": "Schrauber", "name": "Tamika", "about": "hat eine Werkstatt am Containerhafen, leiht Werkzeug her, will dafür Geschichten hören"},
+  {"role": "Straßenarzt", "name": "Arda", "about": "betreibt die Hinterhofklinik 'Nadel', schätzt ruhige Hände, fragt nicht nach"},
+  {"role": "Vermittler", "name": "Varga", "about": "Händlerin in der Rostgasse, besorgt fast alles, vergisst keinen Preis"},
+  {"role": "Drifter", "name": "Kojo", "about": "rangiert Züge am Maglev-Bahnhof, weiß, was nachts bewegt wird"}
+ ],
  "roles": [
   {
    "name": "Hacker",

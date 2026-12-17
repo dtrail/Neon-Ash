@@ -96,6 +96,12 @@ def money(n):
     return f"{n} {current().get('currency') or 'Cr'}"
 
 
+def extra(key):
+    """Something only some worlds have. Games begun before the built-in world had it get it as well."""
+    here = current()
+    return here.get(key) or (builtin().get(key) if here.get("id") in (None, "", BUILTIN) else None)
+
+
 def implant_word():
     return current().get("implants") or i18n.t("cyberware")
 

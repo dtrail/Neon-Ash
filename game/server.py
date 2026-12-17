@@ -973,6 +973,28 @@ def api_turn_stop():
     return {"success": True}
 
 
+def _assistant():
+    return hud.assistant() | {"talk": gm.questions()}
+
+
+@app.get("/api/assistant")
+def api_assistant():
+    return _assistant()
+
+
+@app.post("/api/assistant")
+def api_ask(data: dict):
+    """A question outside of the story ({"text": …}), or a correction for the game master ({"tell": id})."""
+    try:
+        if data.get("tell"):
+            gm.pass_on(str(data["tell"]))
+        else:
+            gm.assist(data.get("text"), _settings_or_empty())
+    except gm.GMError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _assistant()
+
+
 @app.get("/api/gm")
 def api_gm():
     return {"models": gm.public(_settings_or_empty())}

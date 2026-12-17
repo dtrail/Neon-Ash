@@ -72,7 +72,7 @@ class GameTests(unittest.TestCase):
         cls.http.server_close()
 
     def setUp(self):
-        for f in ("history.jsonl", "open_turn.json", "latest_scene.json", "log.md", "state.json", "settings.json"):
+        for f in ("history.jsonl", "open_turn.json", "latest_scene.json", "log.md", "state.json", "settings.json", "assistant.json"):
             if os.path.exists(os.path.join(SAVE, f)):
                 os.remove(os.path.join(SAVE, f))
         world.start_save("de")
@@ -130,6 +130,47 @@ class GameTests(unittest.TestCase):
         self.assertEqual(len(Provider.seen), 4)  # learned: no second round of refusals
         self.assertEqual(Provider.seen[-1]["auth"], "Bearer secret")
         self.assertEqual(gm.extras("https://openrouter.ai/api/v1")[0]["reasoning"], {"enabled": False})
+
+    # --- the assistant ---
+    def test_the_assistant_answers_and_changes_nothing(self):
+        before = rpgpaths.load_json(rpgpaths.STATE_PATH)
+        Provider.script[:] = ["Jede Strecke kostet **2 Ticks** zu Fuß.", "Stimmt, du bist noch im Safehouse.\nNOTE: Der Spieler ist im Safehouse."]
+        data = self.client.post("/api/assistant", json={"text": "Wie funktioniert Bewegung?"}).json()
+        self.assertEqual((data["name"], data["talk"][-1]["q"], data["talk"][-1]["a"]), ("Echo", "Wie funktioniert Bewegung?", "Jede Strecke kostet 2 Ticks zu Fuß."))
+        sent = Provider.seen[-1]["messages"]
+        for known in ("## 9. Zeit und Reisen", "Known places: Safehouse", "Vex (Hacker)", "Deutsch"):
+            self.assertIn(known, sent[0]["content"])
+        data = self.client.post("/api/assistant", json={"text": "Wieso bin ich in der Klinik?"}).json()
+        self.assertIn("Wie funktioniert Bewegung?", [m["content"] for m in Provider.seen[-1]["messages"]])
+        self.assertEqual((data["talk"][-1]["a"], data["talk"][-1]["note"]), ("Stimmt, du bist noch im Safehouse.", "Der Spieler ist im Safehouse."))
+        self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH), before)
+        self.assertFalse(os.path.exists(rpgpaths.OPEN_TURN_PATH))
+        for _ in range(2):  # pressed twice: told once
+            data = self.client.post("/api/assistant", json={"tell": data["talk"][-1]["id"]}).json()
+        self.assertTrue(data["talk"][-1]["told"])
+        self.assertEqual(rpgpaths.load_json(rpgpaths.STATE_PATH)["corrections"], ["Der Spieler ist im Safehouse."])
+        self.play(scene("Eins"), text="Weiter")
+        self.assertIn("CORRECTION", Provider.seen[-1]["messages"][-1]["content"])
+        self.assertNotIn("corrections", {k for k, v in rpgpaths.load_json(rpgpaths.STATE_PATH).items() if v})
+
+    def test_the_assistant_in_trouble(self):
+        ask = lambda **d: self.client.post("/api/assistant", json=d)  # noqa: E731
+        self.assertEqual(ask(text=" ").status_code, 400)
+        self.assertEqual(ask(tell="17").status_code, 400)
+        Provider.script[:] = [(429, "quota")]
+        r = ask(text="Was kann ich?")
+        self.assertEqual(r.status_code, 400)
+        self.assertNotIn("secret", r.text)
+        self.use("one", "two")
+        Provider.script[:] = [(429, "quota"), "Hacken."]
+        self.assertEqual(ask(text="Was kann ich?").json()["talk"][-1]["a"], "Hacken.")
+
+    def test_no_roll_for_looking_up_contacts(self):
+        self.play(scene("Eins"), text="Ich sehe mich um")
+        end = self.play("ROLL: Hacking 11\n", scene("Zwei"), text="Habe ich Kontakte im Deck?")
+        self.assertEqual((end["step"], end["error"]), ("done", ""))
+        self.assertFalse(rpgpaths.load_json(rpgpaths.LATEST_SCENE_PATH).get("rolls"))
+        self.assertNotIn("FIRST decide", Provider.seen[-1]["messages"][-1]["content"])
 
     # --- a turn ---
     def test_one_request_and_the_scripts_do_the_rest(self):

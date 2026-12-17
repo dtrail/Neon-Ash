@@ -112,10 +112,15 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .staged #step { margin: 0; }
 
 /* who can be spoken to */
-#people { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; flex: none; }
-#people button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; white-space: nowrap; flex: none; }
-#people button:not(:has(img)) { padding-left: 12px; }
-#people img { width: 34px; height: 34px; object-fit: cover; }
+#people { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 8px 12px 0; background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; flex: none; }
+#people button { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; max-width: 46vw; font-size: .82rem; white-space: nowrap; flex: none; }
+#people button:not(:has(img)) { padding-left: 10px; }
+#people button span { overflow: hidden; text-overflow: ellipsis; }
+#people #ask-open { position: sticky; right: 0; margin-left: auto; background: var(--panel); }
+#people button.foe { border-color: var(--warn); }
+#people select { width: auto; max-width: 42vw; flex: none; font-size: .82rem; padding: 6px 8px; margin: 0; }
+#people select.on { border-color: var(--accent2); color: var(--accent2); }
+#people img { width: 28px; height: 28px; object-fit: cover; }
 #people button[aria-pressed=true] { border-color: var(--accent2); color: var(--accent2); }
 #people:not([hidden]) + #composer { border-top: 0; }
 #choices { display: grid; gap: 8px; margin-bottom: 14px; }
@@ -189,12 +194,30 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 .say img, .mine img, #stage-face, #status img, .scene img.picture { cursor: zoom-in; }
 #zoom { max-width: none; max-height: none; width: 100%; height: 100%; padding: 12px; border: 0; background: rgba(4, 6, 12, .9); cursor: zoom-out; }
 #zoom[open] { display: flex; align-items: center; justify-content: center; }
+/* questions outside of the story */
+#ask { width: min(100vw, 640px); max-width: none; height: min(86dvh, 820px); max-height: none; margin: auto auto 0; padding: 0; border: 1px solid var(--accent); background: var(--panel); color: var(--text); }
+#ask[open] { display: flex; flex-direction: column; }
+#ask::backdrop { background: rgba(4, 6, 12, .7); }
+#ask-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#ask-head div { flex: 1; min-width: 0; }
+#ask-head p, #ask-hint { margin: 0; }
+#ask-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px; overflow-wrap: anywhere; }
+#ask-log .a { white-space: pre-line; margin: 4px 0 18px; }
+#ask form { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+#ask textarea { resize: none; height: 44px; }
+.contact { display: flex; gap: 10px; align-items: center; margin: 0 0 10px; }
+.contact p { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #zoom img { max-width: 100%; max-height: 100%; width: min(96vw, 720px); object-fit: contain; }
 </style>
 </head>
 <body>
 <header id="status" hidden></header>
 <dialog id="zoom" aria-label="{{w_zoom}}"><img alt=""></dialog>
+<dialog id="ask" aria-labelledby="ask-name">
+    <div id="ask-head"><div><b id="ask-name"></b><p class="caption" id="ask-about"></p></div><button class="small" id="ask-close">{{w_close}}</button></div>
+    <div id="ask-log"></div>
+    <form id="ask-form"><textarea id="ask-text" rows="1" maxlength="600" enterkeyhint="send" placeholder="{{w_ask_input}}" aria-label="{{w_ask_input}}"></textarea><button class="filled" id="ask-send">{{w_ask_send}}</button></form>
+</dialog>
 <nav id="tabs">
     <button class="active" data-tab="game">{{w_tab_game}}</button>
     <button data-tab="quests" class="ingame">{{w_tab_quests}}</button>
@@ -527,6 +550,13 @@ function grab(from, only, words, where, aim, drop) {
         for (const [k, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) window.addEventListener(k, f);
     });
 }
+NODES.contact = n => {
+    const row = el('div', 'contact'), words = el('p');
+    words.append(el('b', '', n.name), ': ' + n.note);
+    row.append(words);
+    if (n.call) { const b = el('button', 'small', n.call); b.onclick = () => { switchTab('game'); speakTo = n.name; showPeople(); $('say').focus(); }; row.append(b); }
+    return row;
+};
 NODES.gear = n => {
     const box = el('div', 'gear'), top = el('div', 'gear-top'), body = el('div', 'gear-body'), bag = el('div', 'gear-bag'), chips = el('div', 'chips'), list = el('div');
     body.innerHTML = BODY;
@@ -687,19 +717,70 @@ function followVoice(audio) {
 // --- Who can be spoken to ---
 let speakTo = null;
 function showPeople() {
-    const box = $('people'), all = form ? [] : page.people || [];
-    if (!all.some(x => x.name === speakTo)) speakTo = null;
-    box.hidden = !all.length;
-    box.replaceChildren(...all.map(x => {
-        const b = el('button', 'small');
+    const box = $('people'), all = form ? [] : page.people || [], reach = form ? [] : page.reach || [];
+    if (!all.some(x => x.name === speakTo) && !reach.includes(speakTo)) speakTo = null;
+    box.hidden = form || !page.assistant;
+    const pick = (title, names) => {  // many of them: one line to choose from
+        const s = el('select', names.includes(speakTo) ? 'on' : ''), none = el('option', '', title);
+        none.value = ''; s.append(none); s.setAttribute('aria-label', title);
+        for (const n of names) { const o = el('option', '', n); o.value = n; s.append(o); }
+        s.value = names.includes(speakTo) ? speakTo : '';
+        s.onchange = () => { speakTo = s.value || null; showPeople(); if (speakTo) $('say').focus(); };
+        return s;
+    };
+    const chips = all.length > 3 ? [pick(T.w_talk_to, all.map(x => x.name))] : all.map(x => {
+        const b = el('button', 'small' + (x.foe ? ' foe' : ''));
         if (x.face) { const i = el('img'); i.alt = ''; i.src = local(x.face); b.append(i); }
         b.append(el('span', '', x.name + (x.how === 'call' ? ' · ' + T.w_remote : '')));
         b.setAttribute('aria-pressed', String(x.name === speakTo));
         b.onclick = () => { speakTo = speakTo === x.name ? null : x.name; showPeople(); if (speakTo) $('say').focus(); };
         return b;
-    }));
-    $('say').placeholder = speakTo ? fmt(T.w_say_to, {name: speakTo}) : page.hint || '';
+    });
+    if (reach.length) chips.push(pick('📞 ' + T.w_call, reach));
+    if (page.assistant) { const b = el('button', 'small'); b.id = 'ask-open'; b.append(el('span', '', '❔ ' + page.assistant.name)); b.title = fmt(T.w_ask_open, page.assistant); b.setAttribute('aria-label', b.title); b.onclick = openAsk; chips.push(b); }
+    box.replaceChildren(...chips);
+    $('say').placeholder = speakTo ? fmt(reach.includes(speakTo) ? T.w_say_call : T.w_say_to, {name: speakTo}) : page.hint || '';
 }
+
+// --- The assistant: questions outside of the story ---
+let asking = '';
+function showAsk(data, error) {
+    $('ask-name').textContent = data.name; $('ask-about').textContent = data.about;
+    const rows = [el('p', 'caption', T.w_ask_hint)];
+    for (const x of data.talk) {
+        rows.push(el('p', 'you', x.q), el('p', 'a', x.a));
+        if (!x.note) continue;
+        const card = el('div', 'alert info', T.w_ask_note + x.note), b = el('button', 'small', T.w_ask_tell);
+        b.onclick = () => { b.disabled = true; askApi({tell: x.id}); };
+        card.append(el('br'), x.told ? el('b', '', T.w_ask_told) : b); rows.push(card);
+    }
+    if (asking) rows.push(el('p', 'you', asking), el('p', 'caption', data.name + ' ' + T.w_ask_wait));
+    if (error) rows.push(el('div', 'alert error', error));
+    $('ask-log').replaceChildren(...rows);
+    $('ask-send').disabled = !!asking;
+    requestAnimationFrame(() => { $('ask-log').scrollTop = $('ask-log').scrollHeight; });
+}
+let askData = {name: '', about: '', talk: []};
+async function askApi(what) {
+    let error = '';
+    try {
+        const res = await fetch('/api/assistant', what ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)} : {});
+        const data = await res.json();
+        if (res.ok) askData = data; else error = String(data.detail || res.status);
+    } catch (e) { error = T.w_no_server; }
+    if (!what || what.text) { if (what) { if (error && !$('ask-text').value) $('ask-text').value = asking; asking = ''; } }
+    showAsk(askData, error);
+}
+function openAsk() { askData = Object.assign(askData, page.assistant); showAsk(askData); if (!$('ask').open) $('ask').showModal(); if (!asking) askApi(); }
+$('ask-close').addEventListener('click', () => $('ask').close());
+$('ask').addEventListener('click', e => { if (e.target === $('ask')) $('ask').close(); });
+$('ask-text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask-form').requestSubmit(); } });
+$('ask-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = $('ask-text').value.trim();
+    if (!text || asking) return;
+    asking = text; $('ask-text').value = ''; showAsk(askData); askApi({text});
+});
 
 // --- The game ---
 let was_talk = null, page = {}, form = false, running = null, lastPress = null, shownScene = null, painted = 0;

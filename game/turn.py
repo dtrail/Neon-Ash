@@ -64,14 +64,19 @@ def slug(label):
 
 
 CHECK_RE = re.compile(r"\s*[\[(]([^\[\]()]+)[\])]\W*$")
+CHECK_FIRST = re.compile(r"\W*\[([^\[\]]+)\]\s*(?=\w|[\"„“])")
 
 
 def option(label):
     """'Hack the drone [Hacking 13]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 13]}."""
-    m = CHECK_RE.search(label)
-    check = engine.option_check(m[1]) if m else None
-    if check or m and "<" in m[1]:  # "[<skill> <DV>]": copied from the template
-        label = label[:m.start()].strip()
+    for where in (CHECK_RE, CHECK_FIRST):  # some models put it in front
+        m = where.search(label) if where is CHECK_RE else where.match(label)
+        check = engine.option_check(m[1]) if m else None
+        if check or m and "<" in m[1]:  # "[<skill> <DV>]": copied from the template
+            label = (label[:m.start()] + label[m.end():]).strip()
+            break
+    if check and engine.harmless(label, check[0]):
+        check = None
     return {"label": label, "event": slug(label)} | ({"check": check} if check else {})
 
 
@@ -97,13 +102,15 @@ def finish(raw):
         rpgpaths.save_json(path, book)  # what the changes roll belongs to this scene
     did, unpaid = engine.do(opts["DO"], book.get("did") or [])
     for place in opts["AT"][-1:]:
-        engine.at(place)
+        if engine.may_go(place, text):
+            engine.at(place)
     now = engine.load_state()
     if hud.place_key(now) != hud.place_key(before):
         engine.left_behind(before, now)
     rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
-    engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()))
+    if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state())):
+        opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
     engine.settle()
     if unpaid:  # the scene may tell of a purchase that never happened: player and next turn get the truth
         opts["ALERT"].append(f"{i18n.t('unpaid_title')}|{unpaid}|warning")

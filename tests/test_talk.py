@@ -57,6 +57,95 @@ class TalkTests(test_world.Base):
             self.assertIsNone(engine.speech(self.state(), [text]), text)
         self.assertEqual(engine.speech(self.state(), ["„Mira, hörst du mich?“"])["to"], "Mira")
 
+    # --- 2026-12-17: after a fight, "do I have any friendly contacts in my deck?" ---
+    ASKED = "Habe ich irgendwelche freundlichen Kontakte im Deck? Ich würde sonst mal jemanden anrufen und fragen, wie ich am besten zum Kiosk komme."
+
+    def test_opponents_can_be_spoken_to_whatever_the_scene_says(self):
+        self.turn("[Narrator]: Er zieht ein Messer und kommt näher.\nHERE: nobody\nDO: foe \"Konzernwache\" normal\nACTIONS: Weiter")
+        page = self.page()
+        self.assertEqual([(x["name"], x["foe"]) for x in page["people"]], [("Konzernwache", True)])
+        self.assertIn("Opponents who are still there", engine.scene_format()[1])
+        self.assertEqual(engine.speech(self.state(), ["--say", "Konzernwache", "Gib auf!"])["how"], "here")
+        self.turn("[Narrator]: Die Wache lauert hinter dem Gitter und atmet schwer.\nHERE: Konzernwache\nACTIONS: Weiter")
+        self.assertEqual(len(self.page()["people"]), 1)  # not twice
+
+    def test_a_fight_nobody_is_left_in_ends(self):
+        self.turn("[Narrator]: Er zieht ein Messer und kommt näher.\nDO: foe \"Konzernwache\" normal\nACTIONS: Weiter")
+        self.turn("[Narrator]: Das Gitter fällt zu, du bist allein im Dunst.\nHERE: niemand\nACTIONS: Weiter")
+        self.assertTrue(engine.foes(self.state()))  # once may be a slip
+        page = self.turn("[Narrator]: Stille. Nur der Regen und das Summen der Rohre.\nHERE: niemand\nACTIONS: Weiter")
+        self.assertFalse(engine.foes(self.state()))
+        self.assertIn("Der Kampf ist vorbei", json.dumps(page["chat"][-1], ensure_ascii=False))
+
+    def test_contacts_from_the_start(self):
+        page = self.page()
+        self.assertEqual(page["reach"], ["Juna", "Nilo"])
+        out = self.run_engine("act", self.ASKED)
+        self.assertIn("Nilo: Hacker aus alten Tagen", out)
+        self.assertIn("never a roll", out)
+        self.turn("[Narrator]: Du blätterst durch das Deck, zwei Namen leuchten auf.\nHERE: nobody\nACTIONS: [Hacking 11] Kontakt zu Deck-Bekannten aufnehmen | [Medizin 9] Wunde versorgen | Juna anrufen")
+        options = rpgpaths.load_json(rpgpaths.LATEST_SCENE_PATH)["actions"]
+        self.assertEqual([(x["label"], x.get("check")) for x in options], [
+            ("Kontakt zu Deck-Bekannten aufnehmen", None), ("Wunde versorgen", ["Medicine", 9]), ("Juna anrufen", None)])
+        out = self.run_engine("act", "--say", "Nilo", "Wie komme ich zum Kiosk?")
+        self.assertIn('says to Nilo, over radio or phone: "Wie komme ich zum Kiosk?"', out)
+        self.assertIn("The player talks to Nilo: Hacker aus alten Tagen", out)
+        page = self.turn('[Nilo|m|hastig]: "Durch den Tunnel, dann links."\nHERE: Nilo\nACTIONS: "Danke."')
+        self.assertEqual((self.present(), page["talk"], page["reach"]), ([("Nilo", "call")], "Nilo", ["Juna"]))  # "(remote)" was forgotten
+        self.turn('[Narrator]: Die Verbindung bricht ab, ein Schuss fällt.\nDO: contact "Nilo" "erschossen"\nACTIONS: Weiter')
+        self.assertEqual(engine.contacts(self.state())["Nilo"], "erschossen")
+
+    def test_other_worlds_have_no_phone(self):
+        with mock.patch.object(test_world.world, "current", return_value={"id": "sumpf", "name": "Sumpf"}):
+            self.assertEqual((engine.contacts(self.state()), engine.reachable(self.state()), hud.assistant()["name"]), ({}, [], "Assistent"))
+
+    def test_only_machines_need_no_roll_for_a_call(self):
+        for text, sid, free in ((self.ASKED, "Hacking", True), ("Ich rufe Juna an", "Tech", True), ("Juna anrufen und anlügen", "Persuasion", False),
+                                ("Den Anruf der Wache abfangen", "Hacking", False), ("Das Schloss knacken", "Security", False)):
+            self.assertEqual(engine.harmless(text, sid), free, text)
+
+    def test_a_question_moves_nobody(self):
+        """The game master wrote AT: clinic, though the scene still took place in the sewer."""
+        scene = "[Narrator]: Du klemmst in der düsteren Weite der Kanalisation, {}.\nAT: Hinterhofklinik 'Nadel'\nACTIONS: Weiter"
+        where = lambda: self.state()["location"]["node"]  # noqa: E731
+        self.run_engine("act", self.ASKED)
+        self.turn(scene.format("das Deck summt"))
+        self.assertEqual(where(), "safehouse")
+        for n, words in enumerate(("Ich gehe zur Klinik", "Weiter", "Ich folge ihm")):
+            self.setUp()
+            self.run_engine("act", words)
+            self.turn(scene.format(f"der Regen rauscht {n}"))
+            self.assertEqual(where(), "clinic", words)
+        self.setUp()
+        self.run_engine("act", "Ich warte ab")
+        self.turn("[Narrator]: Zwei Sanitäter tragen dich in die Klinik, es riecht nach Jod.\nAT: Hinterhofklinik 'Nadel'\nACTIONS: Weiter")
+        self.assertEqual(where(), "clinic")  # the scene tells of it
+        self.setUp()
+        for n, now in ((1, "safehouse"), (2, "clinic")):  # told twice: the story is there
+            self.run_engine("act", f"Ich warte ab {n}")
+            self.turn(scene.format(f"Tropfen fallen {n * 7}"))
+            self.assertEqual(where(), now)
+        self.assertNotIn("slip", self.state())
+
+    def test_a_correction_reaches_the_next_scene_only(self):
+        self.run_engine("correct", "Der Spieler ist in der Kanalisation.")
+        out = self.run_engine("act", "Weiter")
+        self.assertIn("CORRECTION", out)
+        self.assertIn("Der Spieler ist in der Kanalisation.", out)
+        self.run_engine("correct", "Es regnet nicht.")  # while the scene is being written
+        self.turn("[Narrator]: Das Wasser steht knöcheltief, es tropft von der Decke.\nACTIONS: Weiter")
+        self.assertEqual(self.state()["corrections"], ["Es regnet nicht."])
+
+    def test_the_facts_change_nothing(self):
+        self.run_engine("event", "Eine Nachricht von Kurogane")
+        before = self.state()
+        out = self.run_engine("facts")
+        for want in ("Skills: ", "Shooting 2", "Known places: Safehouse", "the player is here", "Juna"):
+            self.assertIn(want, out)
+        self.assertNotIn("Kurogane", out.split("Known places")[0])  # it has not happened for the player yet
+        self.assertNotIn("Containerhafen", out.split("Known places")[1].split("\n")[0])
+        self.assertEqual(self.state(), before)
+
     def test_addressed_and_the_form_of_a_conversation(self):
         self.turn(MEET)
         self.assertIn("over radio or phone", self.run_engine("act", "--say", "Mira", "Bist du da?"))

@@ -40,7 +40,7 @@ PLAYER_KEYS = {
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
     "game_time", "date", "time", "location", "quests", "factions", "pending_events", "log_entries",
-    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "world", "language", "contacts",
+    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts",
 }
 
 
@@ -54,6 +54,11 @@ def _num(v, default=0):
         return float(str(v).replace("+", "").split("/")[0])
     except ValueError:
         return default
+
+def known_people(st):
+    import engine
+    return engine.contacts(st)
+
 
 def view(st):
     p = st.get("player") if isinstance(st.get("player"), dict) else st
@@ -102,7 +107,7 @@ def view(st):
         "max_humanity": p.get("max_humanity"), "programs": p.get("programs") or [],
         "role": p.get("role") or p.get("archetype"), "role_rank": p.get("role_rank"),
         "handle": p.get("handle"), "red": str(st.get("ruleset", "")).startswith("neon_ash_red"),
-        "lite": st.get("ruleset") == "neon_ash_lite", "contacts": st.get("contacts") or {},
+        "lite": st.get("ruleset") == "neon_ash_lite", "contacts": known_people(st),
         "state": st,
     }
 
@@ -707,7 +712,10 @@ def tab_quests(v):
     if closed:
         ch.append(text(" · ".join(f"{mark(q)} {title(q)}" for q in closed[::-1]), "caption"))
     if v["contacts"]:
-        ch += [text(t("contacts"), "title"), bullets(f"{k}: {fmt(x)}" for k, x in v["contacts"].items())]
+        import engine
+        far = {x["name"] for x in engine.reachable(v["state"])}
+        ch += [text(t("contacts"), "title")] + [{"type": "contact", "name": str(k), "note": fmt(x), "call": t("call") if k in far else None}
+                                                for k, x in v["contacts"].items()]
     factions = " · ".join(f"{k.replace('_', ' ')} {signed(x)}" for k, x in v["factions"].items() if _num(x, 1))
     info = [t("danger", v=v["danger"] if "/" in str(v["danger"]) else f"{v['danger']}/5") if v["danger"] is not None else None,
             t("factions", v=factions) if factions else None]
@@ -834,7 +842,7 @@ def page(st, paint):
     if player.get("name"):
         me = portrait_item(player["name"], [player["name"]], player)
         faces[me["key"]] = me
-    for x in engine.people(st):
+    for x in engine.present(st):
         faces.setdefault("char:" + subject_key(x["name"]), portrait_item(x["name"], [x["name"]]))
     urls, waiting = paint([*places.values(), *list(faces.values())[-24:]])
     chat = []
@@ -850,6 +858,7 @@ def page(st, paint):
     actions = last.get("actions") if isinstance(last.get("actions"), list) else []
     talk = engine.partner(st)
     return {"people": [x | {"face": urls.get("char:" + subject_key(x["name"]))} for x in engine.people(st)], "talk": talk["name"] if talk else None,
+            "reach": [x["name"] for x in engine.reachable(st)], "assistant": assistant(),
             "name": v["name"], "stage": {"background": urls.get(here["key"]) if here else None,
                                          "lines": part(lambda v: stage_lines(scenes[-1], urls)) if scenes else []},
             "status": status_card(v), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
@@ -857,6 +866,13 @@ def page(st, paint):
             "chat": chat, "buttons": part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
             "hint": t("free_action_hint", name=v["name"]), "news": news(v),
             "tabs": {"quests": part(tab_quests), "character": part(tab_character), "inventory": part(tab_inventory), "shop": part(tab_shop), "map": part(tab_map)}}
+
+
+def assistant():
+    """Who answers questions outside of the story."""
+    who = world.extra("assistant")
+    who = who if isinstance(who, dict) and who.get("name") else {}
+    return {"name": str(who.get("name") or t("assistant")), "about": str(who.get("about") or t("assistant_about"))}
 
 
 # --------------------------------------------------------------------------

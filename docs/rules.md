@@ -98,3 +98,10 @@ Raising a skill to level N costs N XP (tab "Character").
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).
 - Going somewhere is told in the scene. You are never moved without your own decision.
+
+## 10. Contacts and assistant
+- In Neon Ash you know two people from the start: Juna, the broker, and somebody from your role. Whoever you meet is added.
+- You can call them at any time, below the story or on the "Quests" tab. Looking them up and calling needs no check, persuading them does.
+- Whoever is with you, opponents in a fight included, can be tapped and spoken to.
+- The assistant (in Neon Ash: Echo) answers questions about the rules, the world and your game. This is no turn and costs no game time.
+  If the game master made a mistake, it suggests a correction, and you decide whether to pass it on. It never changes numbers.

@@ -317,6 +317,15 @@ def chance(p, name, dv, mod=0):
     return sid, 1 - (1 - good) ** 2 if kind == "skill" and ready(p, REROLL.get(sid)) else good
 
 
+CALLING = re.compile(r"\b(?:kontakt\w*|adressbuch|telefonbuch|anruf\w*|ruf\w*\b.*\ban\b|bekannte\w*|contacts?\b|phone ?book|address book|call\b|calling\b)", re.I)
+RISKY = re.compile(r"hack|knack|fremd|abhör|abfang|verfolg|kontaktmin|versteck|stehl|stiehl|crack|steal|tap into|trace|intercept", re.I)
+
+
+def harmless(text, sid):
+    """Looking up or calling the people one knows needs no skill with machines. What is said to them may need a roll."""
+    return sid in ("Hacking", "Tech", "Security") and bool(CALLING.search(text)) and not RISKY.search(text)
+
+
 def option_check(text):
     """'Hacking 13' at the end of an option -> ["Hacking", 13], None if it names no skill."""
     words = re.sub(r"[^\w\s]+|\b(?:DV|SG|check|probe)\b", " ", text, flags=re.I).split()
@@ -1271,8 +1280,22 @@ def upgrade(name):
     print(f"UPGRADE {sid} {cur} → {cur + 1} (" + (f"free, {p['points']} points left)" if free else f"-{cost} XP, {p['xp']} left)"))
 
 
-def status(most=None):
-    """Everything the GM needs for the next scene in a few lines; hands over waiting events once.
+def contacts(state):
+    """Whom the player knows -> {name: who they are}: the people from before the story, then everyone met in it. What the story
+    says about somebody counts more than how it began."""
+    role, met = (state.get("player") or {}).get("role"), state.get("contacts") or {}
+    first = {c["name"]: c["about"] for c in world.extra("contacts") or [] if c.get("role") in (None, role)}
+    return {k: v for k, v in first.items() if not any(same(k, x) for x in met)} | met
+
+
+def reachable(state):
+    """Who can be called from wherever the player is: only in worlds that have something to call with."""
+    here = people(state)
+    return [{"name": k, "how": "call"} for k in contacts(state) if not any(same(k, x["name"]) for x in here)] if world.extra("calls") else []
+
+
+def status(most=None, peek=False):
+    """Everything the GM needs for the next scene in a few lines; hands over waiting events once (peek: leaves them alone).
     most = only the newest entries per list and no endless ones, so that a long game costs no more than a short one."""
     state = _need_state()
     if not rpgpaths.has_character(state):
@@ -1294,7 +1317,7 @@ def status(most=None):
                   for i in p.get("inventory") or [] if isinstance(i, dict)), ", ")
     quests = newest((f"{q.get('title')} ({q.get('notes', '')})" for q in state.get("quests") or []
                      if isinstance(q, dict) and q.get("status") == "active"), "; ")
-    contacts = newest((f"{k}: {v}" for k, v in (state.get("contacts") or {}).items()), "; ")
+    known = newest((f"{k}: {v}" for k, v in contacts(state).items()), "; ")
     print(f"{p.get('name')} ({p.get('role')}) at {where}, {state.get('world_time') or 'tick ' + str(state.get('world_tick', 0))}. "
           f"HP {p.get('hp')}/{p.get('max_hp')}, armor {armor_value(p)}, {world.money(p.get('credits', 0))}, "
           f"luck {(p.get('luck') or {}).get('cur', 0)}, XP {p.get('xp', 0)}"
@@ -1305,7 +1328,8 @@ def status(most=None):
     if p.get("talents"):
         inv += "; known for: " + ", ".join(i18n.t(f"talent_{x}") for x in p["talents"])
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
-    print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {contacts}.")
+    print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
+          + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
     if isinstance(state.get("present"), list) and not foes(state):
         near, far = ([x["name"] for x in people(state) if x["how"] == how] for how in ("here", "call"))
         print((f"With the player right now: {', '.join(near)} (face to face)." if near else "Nobody is with the player.")
@@ -1318,7 +1342,7 @@ def status(most=None):
         print("FIGHT going on against: " + ", ".join(
             f"{x['name']} ({x['level']}, {'badly hurt' if x['hp'] <= x['max_hp'] / 3 else 'hurt' if x['hp'] < x['max_hp'] else 'unhurt'})" for x in foes(state)) + ".")
     events = state.get("pending_events") or []
-    if events:
+    if events and not peek:
         print("WAITING EVENTS (weave them into this scene; they are now cleared): "
               + " | ".join(short(str(e), 200) for e in events[-MAX_WAITING:]))
         state["pending_events"] = []
@@ -1355,10 +1379,11 @@ def scene_format():
     looks = ""
     if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
         import hud
-        faceless = hud.without_look(state, [x["name"] for x in people(state)])
+        faceless = hud.without_look(state, [x["name"] for x in present(state)])
         looks = ("\nFor the portraits, one line for everybody who speaks for the first time: LOOK: <Name>=<age, face, hair, clothes, in English>."
                  + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
-    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it."""
+    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it.""" + (
+        " Opponents who are still there belong to it." if foes(state) else "")
     said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said")
     if isinstance(said, dict) and said.get("to") and not foes(state):
         to = said["to"]
@@ -1430,6 +1455,14 @@ def act(args):
     result = str(last.get("result") or "") if again else resolve_action("--say" if said and how is None else how, words, what)
     recap(conversation(state, said["to"]) if said and said["to"] else "")
     status(most=12)
+    who = next((f"{k}: {v}" for k, v in contacts(state).items() if said and same(k, said["to"])), "")
+    if who:
+        print(f"The player talks to {who}.")
+    wrong = [str(x) for x in state.get("corrections") or []]
+    if wrong:
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH) | {"corrected": wrong})
+        print("CORRECTION (the last scenes got this wrong. It is not an action: go on as if it had always been so. Numbers, items and "
+              f"money stay as listed above): {' | '.join(wrong)}")
     if result:
         print(f"ROLLED for this action: {result}" if "CHECK" in result else f"RESULT of this action: {result}")
 
@@ -1614,6 +1647,35 @@ def do(lines, done=()):
     return did, unpaid
 
 
+CORRECTIONS_MAX = 3
+
+
+def correct(text):
+    """What the last scenes got wrong. The game master reads it with the next action, no number changes."""
+    state, _ = _need_char()
+    text = " ".join(text.split())[:300]
+    state["corrections"] = ([x for x in state.get("corrections") or [] if x != text] + [text])[-CORRECTIONS_MAX:]
+    save_state(state)
+    print(f"CORRECTION WAITING: {text}")
+
+
+def facts():
+    """Everything the assistant may know about the running game. Changes nothing, and nothing the player has not found out."""
+    state, p = _need_char()
+    status(peek=True)
+    own = world.current().get("skills") or {}
+    print("Attributes: " + ", ".join(f"{k} {_int((p.get('stats') or {}).get(k)):+d}" for k in STATS) + ". Skills: "
+          + ", ".join(f"{own.get(sid) or sid} {_int((p.get('skills') or {}).get(sid))}" for sid in load_skills()) + f". Free points: {points_left(p)}.")
+    nodes, edges, here = mapview.map_data(state)
+    known = {n["id"]: n for n in nodes if n.get("discovered")}
+    print("Known places: " + "; ".join(f"{n['name']} (danger {n.get('danger', '?')}/5, " + (
+        "the player is here" if k == here else f"{len(mapview.route(state, here, k) or [0]) - 1} stretches away") + ")" for k, n in known.items()) + ".")
+    rolls = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("rolls")
+    if rolls:
+        print("Rolls of the last scene (dv = difficulty, hurt = malus for wounds, foes = damage they did): " + json.dumps(rolls, ensure_ascii=False)[:1500])
+    recap()
+
+
 def log(text):
     state = load_state() or {}
     when = state.get("world_time") or f"tick {state.get('world_tick', 0)}"
@@ -1711,12 +1773,47 @@ def at(place):
     print(f"NOW AT: {state['location']['name']}" + (f" (+{ticks} ticks)" if ticks else ""))
 
 
+GOING = re.compile(r"\b(?:geh|gegangen|lauf|renn|fahr|reis|flieh|flieg|flücht|folg|verlass|steig|betret|tret|zurück|weiter|hinaus|raus|rein|hinein|heim|hause|aufbrech|"
+                   r"brech\w* auf|weg\b|los\b|komm|begeb|begleit|schleich|eil|unterwegs|go\b|move\b|going|walk|run|drive|ride|travel|leave|follow|head|enter|return|back|"
+                   r"continue|home|come|escape|flee|sneak|hurry)", re.I)
+
+
+def names_place(node, text):
+    """Is this place meant in the text? "die Klinik" is the "Hinterhofklinik 'Nadel'"."""
+    words, small = re.findall(r"\w{3,}", text.lower()), ("der", "die", "das", "den", "dem", "des", "the", "von", "zum", "zur", "and", "und")
+    return any(x == w or len(w) > 3 and x.startswith(w) or len(x) > 3 and w.endswith(x)
+               for w in re.findall(r"\w{3,}", short_name(node).lower()) if w not in small for x in words)
+
+
+def may_go(place, scene):
+    """Does this turn lead to another place of the map? Only if the player's words go there or the scene tells of it. An AT line
+    alone is a slip of the game master, unless the next scene says the same."""
+    state, turn = load_state(), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    node, action = find_node(state, place), str(turn.get("action") or "")
+    slip = node and action and node["id"] != mapview.map_data(state)[2] and i18n.current(state) in ("de", "en") and not any(
+        names_place(node, x) for x in (action, scene, *(turn.get("corrected") or [])))
+    if slip:
+        steps = " ".join(x for x in re.findall(r"[^.!?]+[.!?]*", action) if not x.endswith("?"))
+        others = [n for n in (state.get("map") or {}).get("nodes") or [] if n is not node and names_place(n, steps)]
+        slip = bool(turn.get("said")) or others or not GOING.search(steps)
+    stay = bool(slip) and state.get("slip") != node["id"]
+    if stay or "slip" in state:
+        state.pop("slip", None)
+        save_state(state | ({"slip": node["id"]} if stay else {}))
+    if stay:
+        print(f"STAYS: nothing in this turn leads to {node['name']}.")
+    return not stay
+
+
 def settle():
     """After the changes of a scene, when it is clear where the player is."""
     state = load_state()
     if not rpgpaths.has_character(state):
         return
     told = state.pop("since", None)
+    wrong = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("corrected") or []
+    if wrong:  # a correction that came in while this scene was written waits for the next one
+        state["corrections"], told = [x for x in state.get("corrections") or [] if x not in wrong], True
     if open_shops(state) or told:
         save_state(state)
 
@@ -1734,15 +1831,23 @@ def same(a, b):
     return key(a) == key(b)
 
 
-def people(state):
-    """Who can be spoken to: [{"name", "how": "here" | "call"}]."""
+def present(state):
+    """Who is there, as the scenes tell it."""
     return [x for x in state.get("present") or [] if isinstance(x, dict) and x.get("name")]
+
+
+def people(state):
+    """Who can be spoken to: [{"name", "how": "here" | "call"}]. Opponents in a fight are there, whatever the scene says."""
+    rivals = [{"name": x["name"], "how": "here", "foe": True} for x in foes(state)]
+    kin = lambda n: any(same(n, x["name"]) or same(n, re.sub(r" \d+$", "", x["name"])) for x in rivals)  # noqa: E731
+    return rivals + [x for x in present(state) if not kin(x["name"])]
 
 
 def meet(lines, spoke, moved):
     """After a scene: the HERE line says who is with the player. Without it: whoever spoke has come, after a change of place the
-    others are left behind."""
-    state = load_state()
+    others are left behind. -> True if a fight has ended because nobody is there any more."""
+    state, turn = load_state(), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    said = turn.get("said") if isinstance(turn.get("said"), dict) else {}
     p = state.get("player") or {}
     if lines:
         found = []
@@ -1751,15 +1856,22 @@ def meet(lines, spoke, moved):
             if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
                 found.append({"name": m[1].strip(' "*_[]')[:40], "how": "call" if FAR.search(m[2] or "") else "here"})
     else:
-        stay = [] if moved else people(state)
+        stay = [] if moved else present(state)
         found = stay + [{"name": n, "how": "here"} for n in spoke if not any(same(n, x["name"]) for x in stay)]
     out = []
     for x in found:
         if x["name"] and not any(same(x["name"], n) for n in [p.get("name"), p.get("handle"), "Narrator", *(y["name"] for y in out)]):
-            out.append(x)
-    if (state.get("present") if lines else state.get("present") or []) != out[:PRESENT_MAX]:
+            out.append(x | {"how": "call"} if said.get("how") == "call" and same(x["name"], said.get("to")) else x)
+    over, fight = False, state.get("fight") if foes(state) else None
+    if fight:  # told twice in a row that the player is alone: the game master forgot to end the fight
+        alone = bool(lines) and NOBODY.fullmatch(lines[-1]) and not any("hit" in r for r in turn.get("rolls") or [] if isinstance(r, dict))
+        fight["alone"] = _int(fight.get("alone")) + 1 if alone else 0
+        over = fight["alone"] > 1
+        state["fight"] = None if over else fight
+    if fight or (state.get("present") if lines else state.get("present") or []) != out[:PRESENT_MAX]:
         state["present"] = out[:PRESENT_MAX]
         save_state(state)
+    return over
 
 
 def partner(state):
@@ -1774,7 +1886,7 @@ QUOTED = re.compile(r"""\s*["„“”»«](.+)["“”«»]\s*[.!?]?\s*""", re.
 def speech(state, args):
     """Is this action something the player says? -> {"to": name | "", "how", "words"} | None."""
     if args[:1] == ["--say"] and len(args) > 2:
-        to, words = next((x for x in people(state) if same(x["name"], args[1])), None), " ".join(args[2:]).strip()
+        to, words = next((x for x in people(state) + reachable(state) if same(x["name"], args[1])), None), " ".join(args[2:]).strip()
         quoted = QUOTED.fullmatch(words)
         words = quoted[1].strip() if quoted else words
     else:
@@ -1783,7 +1895,7 @@ def speech(state, args):
             return None
         words, around = m[1].strip(), people(state)
         near = [x for x in around if x["how"] == "here"]
-        to = next((x for x in around if re.search(rf"\b{re.escape(x['name'])}\b", words, re.I)), None) or partner(state) or (
+        to = next((x for x in around + reachable(state) if re.search(rf"\b{re.escape(x['name'])}\b", words, re.I)), None) or partner(state) or (
             near[0] if len(near) == 1 else around[0] if len(around) == 1 else None)
     return {"to": to["name"] if to else "", "how": to["how"] if to else "here", "words": words[:2000]} if words else None
 
@@ -1984,7 +2096,7 @@ def choose_world(world_id):
 
 
 GAME_FILES = ("state.json", "log.md", "visuals.json", "characters.json", "latest_scene.json", "history.jsonl",
-              "creation_draft.json", "open_turn.json", "world.json", "goods.json", "images", "backups")
+              "creation_draft.json", "open_turn.json", "assistant.json", "world.json", "goods.json", "images", "backups")
 
 
 def new_game():
@@ -2094,6 +2206,10 @@ def _main(args):
         talent(a[0])
     elif cmd == "status":
         status()
+    elif cmd == "facts":
+        facts()
+    elif cmd == "correct" and " ".join(a).strip():
+        correct(" ".join(a))
     elif cmd == "act":
         act(a)
     elif cmd == "event" and " ".join(a).strip():

@@ -239,6 +239,12 @@ def wanted_roll(raw, finished=False):
     return m[1].strip(" .*_`[]") if m and (rest or finished or raw.endswith("\n")) else None
 
 
+def needless(roll):
+    import engine
+    check = engine.option_check(roll)
+    return bool(check) and engine.harmless(str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or ""), check[0])
+
+
 def prompt(text, /, **words):
     """A text from prompts/ with its {gaps} filled. Other braces stay as they are, they belong to the JSON in it."""
     with open(os.path.join(PROMPTS, text + ".txt"), encoding="utf-8") as f:
@@ -263,7 +269,7 @@ def messages(brief, may_roll, first):
         task = ("FIRST decide: do these words lie, threaten, or ask for something the other would rather not give? Then answer ONLY with this one "
                 "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (
                 "FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
-                "someone threatens or hunts the player)? Then answer ONLY with this one line, the script rolls and asks you again:\n"
+                "someone threatens or hunts the player)? Looking at their own things, remembering, asking or calling somebody never needs a roll. Then answer ONLY with this one line, the script rolls and asks you again:\n"
                 "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
@@ -425,6 +431,9 @@ def write(turn, conn, brief, may_roll, first):
         if turn.stopped:
             raise Stopped()
         roll = wanted_roll(turn.raw, True)
+        if roll and may_roll and needless(roll):  # once more, without the question for a roll
+            may_roll = False
+            continue
         if roll and may_roll:
             turn.show(step="roll", raw="")
             with _book:
@@ -580,6 +589,83 @@ def stock_up(sett):
             world.keep_goods(found)
         if found:
             return
+
+
+# --------------------------------------------------------------------------
+# The assistant: questions outside of the story
+# --------------------------------------------------------------------------
+QUESTIONS_KEPT, QUESTIONS_TOLD = 30, 3
+NOTE = re.compile(r"^[\W_]*(?:NOTE|NOTIZ)[\W_]*:\s*(.+)$", re.I | re.M)
+_asking = threading.Lock()
+
+
+def questions():
+    return [x for x in rpgpaths.load_dict(rpgpaths.ASSISTANT_PATH).get("talk") or [] if isinstance(x, dict) and x.get("q")]
+
+
+def rules():
+    docs = os.path.join(os.path.dirname(rpgpaths.RPG_ROOT), "docs")
+    for name in (f"rules.{i18n.current()}.md", "rules.md"):
+        try:
+            with open(os.path.join(docs, name), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            continue
+    return "(not at hand)"
+
+
+def assist(question, sett):
+    """Answers a question about the game. Reads the save and never changes it -> the new entry."""
+    question = " ".join(str(question or "").split())[:600]
+    if not question:
+        raise GMError(t("gm_no_text"))
+    if not connections(sett):
+        raise GMError(t("gm_none"))
+    if not rpgpaths.has_character(rpgpaths.load_json(rpgpaths.STATE_PATH)):
+        raise GMError(t("gm_err_script", err="no game"))
+    if not _asking.acquire(blocking=False):
+        raise GMError(t("ask_busy"))
+    try:
+        game, here, who = _game(), world.current(), hud.assistant()
+        talk = [{"role": "system", "content": prompt(
+            "assistant", who=f"{who['name']} ({who['about']})", name=here.get("name"), language=i18n.name(i18n.current() or i18n.DEFAULT),
+            rules=rules(), setting=here.get("setting"), factions=", ".join(here.get("factions") or []) or "–", currency=here.get("currency") or "Cr",
+            foes=", ".join(f"{x['name']} ({x['level']})" for x in here.get("foes") or []) or "–", facts=script("engine.py", "facts").strip())}]
+        for x in questions()[-QUESTIONS_TOLD:]:
+            talk += [{"role": "user", "content": x["q"]}, {"role": "assistant", "content": str(x.get("a") or "")[:600]}]
+        talk.append({"role": "user", "content": question})
+        errors = []
+        for conn in connections(sett):
+            try:
+                said = answer("".join(ask(conn, talk)))
+                note = NOTE.search(said)
+                text = NOTE.sub("", said).replace("**", "").strip() or (note[1].strip() if note else "")
+                if text:
+                    break
+                errors.append(f"{conn['model']}: {t('gm_err_empty')}")
+            except GMError as e:
+                errors.append(str(e))
+        else:
+            raise GMError("\n".join(errors))
+        new = {"id": f"{time.time_ns()}", "q": question, "a": text[:2000]} | ({"note": note[1].strip()[:300]} if note and "<" not in note[1] else {})
+        if _game() == game:  # not into the next game
+            rpgpaths.save_json(rpgpaths.ASSISTANT_PATH, {"talk": (questions() + [new])[-QUESTIONS_KEPT:]})
+        return new
+    finally:
+        _asking.release()
+
+
+def pass_on(entry_id):
+    """The player wants the game master to know what the assistant has found wrong in the story."""
+    talk = questions()
+    entry = next((x for x in talk if x.get("id") == entry_id and x.get("note")), None)
+    if not entry:
+        raise GMError(t("gm_err_script", err="no note"))
+    if not entry.get("told"):
+        with _book:
+            script("engine.py", "correct", entry["note"])
+        talk = questions()
+        rpgpaths.save_json(rpgpaths.ASSISTANT_PATH, {"talk": [x | ({"told": True} if x.get("id") == entry_id else {}) for x in talk]})
 
 
 # commands of the page that are no story turn

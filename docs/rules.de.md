@@ -98,3 +98,10 @@ Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 ## 9. Zeit und Reisen
 - Jede Strecke kostet 2 Ticks zu Fuß, 1 mit Fahrzeug (1 Tick = 30 Minuten).
 - Der Weg gehört zur Szene. Du wirst nie ohne deine Entscheidung bewegt.
+
+## 10. Kontakte und Assistent
+- In Neon Ash kennst du von Anfang an zwei Leute: Juna, die Vermittlerin, und jemanden aus deiner Rolle. Wen du triffst, kommt dazu.
+- Anrufen geht jederzeit, unter der Geschichte oder im Tab „Quests“. Nachschlagen und Anrufen braucht keine Probe, Überreden schon.
+- Wer bei dir ist, auch ein Gegner im Kampf, lässt sich antippen und ansprechen.
+- Der Assistent (in Neon Ash: Echo) beantwortet Fragen zu Regeln, Welt und deinem Spiel. Das ist kein Spielzug und kostet keine Spielzeit.
+  Hat der Spielleiter einen Fehler gemacht, schlägt er eine Korrektur vor, und du entscheidest, ob sie weitergegeben wird. Zahlen ändert er nie.

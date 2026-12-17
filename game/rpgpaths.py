@@ -16,6 +16,7 @@ SETTINGS_PATH = os.path.join(SAVE_DIR, "settings.json")
 LATEST_SCENE_PATH = os.path.join(SAVE_DIR, "latest_scene.json")
 HISTORY_PATH = os.path.join(SAVE_DIR, "history.jsonl")  # every scene, one per line: the chat
 OPEN_TURN_PATH = os.path.join(SAVE_DIR, "open_turn.json")  # the player acted, the new scene is still missing
+ASSISTANT_PATH = os.path.join(SAVE_DIR, "assistant.json")  # questions outside of the story, and the answers
 CHARACTERS_PATH = os.path.join(SAVE_DIR, "characters.json")
 VOICE_CATALOG_PATH = os.path.join(SAVE_DIR, "voice_catalog.json")
 
