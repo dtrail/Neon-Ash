@@ -342,17 +342,25 @@ def stage_lines(scene, urls, done=True):
     part, at = which part of the voices' recording it belongs to, and where in it (0-1)."""
     said, cards = scene.get("said"), roll_cards(scene.get("rolls")) + [alert(e, t("bg_event"), "warning") for e in scene.get("events") or []] + [
         a for a in scene.get("alerts") or [] if isinstance(a, dict)]
-    out = [{"me": True, "text": said.get("words")}] if isinstance(said, dict) and said.get("words") else []
+    own = scene_tags.own_words(scene)  # voiced as the first part
+    out = [{"me": True, "text": said["words"] if isinstance(said, dict) and said.get("words") else own, "part": 0, "at": 0}] if own else []
     out += [{"ui": cards}] if cards else []
     segments = scene_tags.parse_segments(scene.get("text") or "")
-    for n, (tag, body) in enumerate(segments):
+    for n, (tag, body) in enumerate(segments, 1 if own else 0):
         name, at = tag.split("|")[0].strip(), 0
         who = {} if name.lower() in NARRATOR_TAGS else {"who": name, "face": urls.get("char:" + subject_key(name))}
         pieces = [x.strip() for x in body.split("\n") if x.strip()]
         for x in pieces:
             out.append({"text": x, "part": n, "at": round(at / max(1, len(body)), 3)} | who)
             at += len(x)
-    return out if done else out[:-1]
+    end = fallen(scene.get("rolls"))
+    return out + ([{"ui": end}] if end else []) if done else out[:-1]
+
+
+def fallen(rolls):
+    """Below the story: the player is down. The game master may forget to tell it, the player must know."""
+    fell = next((r for r in (rolls if isinstance(rolls, list) else []) if isinstance(r, dict) and "fell" in r), None)
+    return [alert(t("fell_text"), t("fell_fight" if fell["fell"] else "fell_title"), "error")] if fell else []
 
 
 def mark(p):
@@ -405,6 +413,8 @@ def is_attack(v, a):
 def choice_row(v, actions):
     """What the player can press below the story: the fight, the options of the scene, luck, the shop."""
     import engine
+    if v["lite"] and v["hp"] is not None and _num(v["hp"]) <= 0:  # nothing else is possible
+        return [button(t("wake_up"), "filled", cmd=["act", t("wake_up")])]
     fight = fight_buttons(v)
     actions = [a for a in actions if not (fight and is_attack(v, a))]
     risky = fight or any(isinstance(a, dict) and a.get("check") for a in actions)
@@ -448,6 +458,12 @@ def roll_cards(rolls):
             hurt = sum(n for _, n in r["foes"])
             cards.append(alert(" · ".join(f"{who}: −{n} HP" if n else f"{who}: {t('foe_misses')}" for who, n in r["foes"]),
                                t("foes_strike"), "error" if hurt else "success"))
+            continue
+        if "fell" in r:
+            continue
+        if "woke" in r:
+            cards.append(alert(t("woke_text", h=r["woke"], v=world.money(r["lost"])) + (" " + t("woke_late") if r.get("late") else "") + (
+                " " + t("woke_luck", n=r["luck"]) if r.get("luck") else ""), t("woke_title"), "warning"))
             continue
         if "won" in r:
             cards.append(alert(t("fight_loot", v=world.money(r["won"])) + (f" · +{r['xp']} XP" if r.get("xp") else ""), t("fight_won"), "success"))
@@ -781,7 +797,7 @@ def page(st, paint):
             *part(lambda v, s=s: roll_cards(s.get("rolls"))),
             *[alert(e, t("bg_event"), "warning") for e in s.get("events") or []],
             *[a for a in s.get("alerts") or [] if isinstance(a, dict)],
-            *part(lambda v, s=s: vn_blocks(s["text"], urls, narrator=""))]})
+            *part(lambda v, s=s: vn_blocks(s["text"], urls, narrator="") + fallen(s.get("rolls")))]})
     last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
     actions = last.get("actions") if isinstance(last.get("actions"), list) else []
     talk = engine.partner(st)
