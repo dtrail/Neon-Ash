@@ -94,6 +94,12 @@ class TalkTests(test_world.Base):
         self.assertEqual(scene_tags.own_words({"after": "Tür öffnen"}), "")
         self.assertEqual(scene_tags.own_words({"after": 'Ich ziele auf ihn und frage "wer schickt euch?" Dann: „Rede!“'}), "wer schickt euch? Rede!")
         self.assertEqual(scene_tags.own_words({"after": "x", "said": {"words": "Na und?"}}), "Na und?")
+        for words, heard in (("Ich suche Arbeit.", "Ich suche Arbeit."), ("Ich gebe ihm das Geld", ""), ("Ich setze mich neben V", ""), ("Ich gebe dir das Geld", "Ich gebe dir das Geld"),
+                             ('Ich beuge mich vor. "Wer bist du?"', "Wer bist du?"), ("*lehnt sich vor* Wer bist du?", "Wer bist du?"), ("*nickt*", ""), ("Was weißt du über ihn?", "Was weißt du über ihn?")):
+            self.assertEqual(scene_tags.own_words({"after": f'A says to V: "{words}"', "said": {"to": "V", "words": words}}), heard, words)
+        for action, heard in (('Ich gehe in die Bar "Datenfluss"', ""), ('Ich rufe "Halt" und ziele', "Halt"), ('Ich sage zu ihm: "Geh"', "Geh"), ("Ich drücke ab und ziele auf den Kopf", ""),
+                              ('Den Stick "Kurogane 7" einstecken und gehen', "")):
+            self.assertEqual(scene_tags.own_words({"after": action}), heard, action)
         self.turn(MEET)
         self.run_engine("act", "--say", "V", "Na und?")
         lines = self.turn("[Narrator]: Er lacht.\n[V|m|kalt]: \"Setz dich.\"\nHERE: V\nACTIONS: \"Nein.\"")["stage"]["lines"]
