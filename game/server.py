@@ -1,4 +1,5 @@
 """The server behind the page: the game (gm.py, hud.py), the voices, the pictures and the settings. Started by start.py."""
+import contextlib
 import json
 import os
 import subprocess
@@ -14,6 +15,7 @@ import re
 import hashlib
 
 import sys
+import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gm  # noqa: E402
 import hud  # noqa: E402
@@ -1424,12 +1426,51 @@ def api_tts_scene(data: dict):
         segs.insert(0, (key, str(me.get("name") or "Player"), gender, "", own))
     if not segs:
         raise HTTPException(status_code=404, detail="Scene is empty")
-    sett = load_json(SETTINGS_PATH)
-    engine = data.get("engine") or sett.get("tts_engine", "gemini")
-    sizes = []
-    audio, media = synthesize_segments(segs, engine, sett, load_characters(), load_voice_catalog(), sizes)
-    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")),
-                                                              "X-Cues": ",".join(map(str, cues(segs, sizes)))})
+    engine = data.get("engine") or load_json(SETTINGS_PATH).get("tts_engine", "gemini")
+    with _voicing:  # a second request for the same scene waits and gets the recording of the first
+        name = _voiced_name(scene, segs, engine)
+        try:
+            with open(os.path.join(rpgpaths.VOICED_DIR, name + ".json"), encoding="utf-8") as f:
+                info = json.load(f)
+            with open(os.path.join(rpgpaths.VOICED_DIR, name + ".audio"), "rb") as f:
+                audio, media, at, kept = f.read(), info["media"], info["cues"], "1"
+            os.utime(os.path.join(rpgpaths.VOICED_DIR, name + ".json"))  # heard again: kept longer
+        except (OSError, ValueError, KeyError, TypeError):
+            sizes, kept = [], "0"
+            audio, media = synthesize_segments(segs, engine, load_json(SETTINGS_PATH), load_characters(), load_voice_catalog(), sizes)
+            at = cues(segs, sizes)
+            _keep_voiced(_voiced_name(scene, segs, engine), audio, media, at)  # voices just given to new people count in the name
+    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")), "X-Cues": ",".join(map(str, at)), "X-Kept": kept})
+
+
+_voicing = threading.Lock()
+VOICED_KEEP = 3  # recordings of the last scenes
+VOICED_BY = ("gemini_model", "eleven_model", "azure_region", "speech_url", "speech_model", "speech_languages")  # and every "…voice…"
+
+
+def _voiced_name(scene, segs, engine):
+    """Changes with everything that changes the sound: the scene, the engine, the voices of its people, the settings of the voices."""
+    sett = {k: v for k, v in load_json(SETTINGS_PATH).items() if k in VOICED_BY or "voice" in k}
+    chars = load_characters()
+    told = [scene.get("id"), scene.get("text"), engine, game_lang(), segs, sorted((k, chars.get(k)) for k in {s[0] for s in segs}), sett]
+    return hashlib.sha256(json.dumps(told, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:32]
+
+
+def _keep_voiced(name, audio, media, at):
+    """Keeps the recording; only the newest VOICED_KEEP stay. A full disk costs only the saving."""
+    try:
+        os.makedirs(rpgpaths.VOICED_DIR, mode=0o700, exist_ok=True)
+        with open(os.path.join(rpgpaths.VOICED_DIR, name + ".audio"), "wb") as f:
+            f.write(audio)
+        rpgpaths.save_json(os.path.join(rpgpaths.VOICED_DIR, name + ".json"), {"media": media, "cues": at})  # last: it says complete
+        kept = sorted((f for f in os.listdir(rpgpaths.VOICED_DIR) if f.endswith(".json")),
+                      key=lambda f: os.path.getmtime(os.path.join(rpgpaths.VOICED_DIR, f)), reverse=True)
+        for f in kept[VOICED_KEEP:]:
+            for end in (".json", ".audio"):
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(rpgpaths.VOICED_DIR, f[:-5] + end))
+    except OSError:
+        pass
 
 
 @app.get("/api/models")

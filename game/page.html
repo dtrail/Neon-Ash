@@ -1318,7 +1318,7 @@ async function playLatest(manual) {
         if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
         try {
             await currentAudio.play();
-            st.innerText = T.w_playing;
+            st.innerText = res.headers.get('X-Kept') === '1' ? T.w_playing_kept : T.w_playing;
         } catch (e) {
             // Browsers block autoplay until the page got one tap.
             st.innerText = T.w_autoplay;

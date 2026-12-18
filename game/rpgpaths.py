@@ -18,6 +18,7 @@ HISTORY_PATH = os.path.join(SAVE_DIR, "history.jsonl")  # every scene, one per l
 OPEN_TURN_PATH = os.path.join(SAVE_DIR, "open_turn.json")  # the player acted, the new scene is still missing
 ASSISTANT_PATH = os.path.join(SAVE_DIR, "assistant.json")  # questions outside of the story, and the answers
 CHARACTERS_PATH = os.path.join(SAVE_DIR, "characters.json")
+VOICED_DIR = os.path.join(SAVE_DIR, "voiced")  # the recordings of the last scenes: listening again costs nothing
 VOICE_CATALOG_PATH = os.path.join(SAVE_DIR, "voice_catalog.json")
 
 

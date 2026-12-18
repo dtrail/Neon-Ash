@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import time
 import os
 import re
 import shutil
@@ -113,6 +114,7 @@ class ServerTests(unittest.TestCase):
         cls.client = Client()
 
     def setUp(self):
+        shutil.rmtree(rpgpaths.VOICED_DIR, ignore_errors=True)  # every test makes its own recording
         rpgpaths.save_json(rpgpaths.STATE_PATH, STATE)
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "1", "text": 'Regen.\n[Mira|w]: "Hallo."\nSie geht.'})
         self.client.post("/api/settings", json={"gemini_api_key": "g-key", "elevenlabs_api_key": "e-key",
@@ -269,6 +271,31 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         self.assertIn("output_format=mp3_44100_128", sent[0].full_url)
         self.assertNotIn("output_format", json.loads(sent[0].data))
+
+    def test_a_scene_is_voiced_once(self):
+        made = []
+
+        def voice(segs, engine, sett, chars, catalog, sizes=None):
+            made.append(engine)
+            chars.setdefault("mira", {})["voice"] = "Aoede"  # a new person gets a voice while the scene is voiced
+            self.server.save_json(self.server.CHARACTERS_PATH, chars)
+            return b"RIFF" + bytes(len(made)), "audio/wav"
+
+        with mock.patch.object(self.server, "synthesize_segments", voice):
+            first = self.client.post("/api/tts_scene", json={"engine": "gemini"})
+            again = self.client.post("/api/tts_scene", json={"engine": "gemini"})
+            self.assertEqual((made, again.content, again.headers["X-Kept"], again.headers["X-Cues"]),
+                             (["gemini"], first.content, "1", first.headers["X-Cues"]))
+            self.client.post("/api/tts_scene", json={"engine": "edge"})  # another engine sounds different
+            self.client.post("/api/settings", json={"auto_narrate": False})  # changes nothing in the sound
+            self.client.post("/api/tts_scene", json={"engine": "gemini"})
+            self.assertEqual(made, ["gemini", "edge"])
+            for n in range(2, 6):
+                rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": str(n), "text": f"Szene {n}."})
+                self.client.post("/api/tts_scene", json={"engine": "gemini"})
+                time.sleep(0.02)
+        names = os.listdir(rpgpaths.VOICED_DIR)
+        self.assertEqual((len(made), len(names)), (6, 2 * self.server.VOICED_KEEP))
 
     def test_provider_error_is_readable(self):
         import urllib.error
@@ -550,6 +577,7 @@ class ProviderTests(unittest.TestCase):
         cls.client = Client()
 
     def setUp(self):
+        shutil.rmtree(rpgpaths.VOICED_DIR, ignore_errors=True)
         rpgpaths.save_json(rpgpaths.STATE_PATH, red_state())
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "2", "text": '[Erzähler]: Regen.\n[Mira|w]: "Hallo."'})
         self.client.post("/api/settings", json={"audio_enabled": True, "azure_api_key": "az", "azure_region": "westeurope"})
