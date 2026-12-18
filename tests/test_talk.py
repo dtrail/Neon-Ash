@@ -193,7 +193,7 @@ class TalkTests(test_world.Base):
         self.run_engine("act", "--say", "V", "Na und?")
         lines = self.turn("[Narrator]: Er lacht.\n[V|m|kalt]: \"Setz dich.\"\nHERE: V\nACTIONS: \"Nein.\"")["stage"]["lines"]
         heard = []
-        rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {})
+        rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {"voice_narrator": True})
         self.addCleanup(os.remove, rpgpaths.SETTINGS_PATH)
         with mock.patch.object(server, "synthesize_segments", lambda segs, *a: heard.extend(segs) or (b"x", "audio/wav")):
             server.api_tts_scene({"engine": "edge"})

@@ -74,7 +74,7 @@ DEFAULT_SETTINGS = {
     },
     "visual_novel_mode": True,
     "auto_narrate": True,
-    "voice_narrator": True,  # False: only what people say is voiced
+    "voice_narrator": False,  # True: the whole scene is voiced; False: only what people say (spares the free quotas)
     "gemini_model": GEMINI_TTS_MODELS[0],
     "eleven_model": "eleven_multilingual_v2",
 }
@@ -1098,6 +1098,38 @@ def cues(segments, sizes):
     return out
 
 
+def quiet_cues(audio, at):
+    """Cues guessed from the length of the text, moved into the nearest pause of a 16-bit WAV: where one speaker stops and the
+    next begins. Gemini speaks two people in one piece, so only the sound itself tells where the change is."""
+    import array
+    i = audio.find(b"data", 12)
+    if audio[:4] != b"RIFF" or i < 0 or audio.find(b"fmt ", 12) < 0:
+        return at
+    f = audio.find(b"fmt ", 12) + 8
+    channels, rate, bits = struct.unpack("<H", audio[f + 2:f + 4])[0], struct.unpack("<I", audio[f + 4:f + 8])[0], struct.unpack("<H", audio[f + 14:f + 16])[0]
+    if channels != 1 or bits != 16 or not rate:
+        return at
+    pcm = array.array("h", audio[i + 8:i + 8 + (len(audio) - i - 8) // 2 * 2])
+    if sys.byteorder == "big":
+        pcm.byteswap()
+    n, frame = len(pcm), max(1, rate // 50)  # 20 ms
+    if n < rate:
+        return at
+    loud = [sum(map(abs, pcm[f:f + frame])) for f in range(0, n, frame)]
+    calm, moved, reach = 8, {}, 75  # 8 frames = 160 ms of the quietest sound, looked for 1.5 s around the guess
+    marks = sorted({x for x in at if 0 < x < 1})
+    prev = 0
+    for k, v in enumerate(marks):
+        nxt = marks[k + 1] if k + 1 < len(marks) else 1  # never past the cues next to it
+        guess = int(v * len(loud))
+        a, b = max(int(prev * len(loud)) + 1, guess - reach), min(int(nxt * len(loud)) - 1, guess + reach)
+        if b - a >= calm:
+            best = min(range(a, b - calm + 1), key=lambda f: (sum(loud[f:f + calm]), abs(f + calm // 2 - guess)))
+            moved[v] = round((best + calm // 2) / len(loud), 4)
+        prev = moved.get(v, v)
+    return [moved.get(x, x) for x in at]
+
+
 def synthesize_segments(segments, engine, sett, chars, catalog, sizes=None):
     """segments: [(key, display, gender_hint, style_hint, text)] -> (bytes, media_type). sizes = a list for the bytes of each part."""
     # '[Mira]: "…"' has nothing to say; some engines answer with an error and the whole scene stays silent
@@ -1429,7 +1461,7 @@ def api_tts_scene(data: dict):
         raise HTTPException(status_code=404, detail="Scene is empty")
     sett = load_json(SETTINGS_PATH)
     engine = data.get("engine") or sett.get("tts_engine", "gemini")
-    talk = sett.get("voice_narrator") is False  # the narrator stays silent: its parts stay in the list, empty, so the parts keep their numbers
+    talk = sett.get("voice_narrator") is not True  # the narrator stays silent: its parts stay in the list, empty, so the parts keep their numbers
     if talk:
         segs = [(k, d, g, st, "" if k == "gm" else body) for k, d, g, st, body in segs]
         if not any(re.search(r"[^\W_]", x[4]) for x in segs):
@@ -1446,8 +1478,10 @@ def api_tts_scene(data: dict):
             sizes, kept = [], "0"
             audio, media = synthesize_segments(segs, engine, load_json(SETTINGS_PATH), load_characters(), load_voice_catalog(), sizes)
             at = cues(segs, sizes)
+            if len(sizes) != sum(bool(re.search(r"[^\W_]", x[4])) for x in segs):  # guessed from the text: the pauses tell better
+                at = quiet_cues(audio, at)
             _keep_voiced(_voiced_name(scene, segs, engine), audio, media, at)  # voices just given to new people count in the name
-    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")), "X-Cues": "" if talk else ",".join(map(str, at)), "X-Kept": kept})  # without the narrator only a tap turns the stage
+    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")), "X-Cues": ",".join(map(str, at)), "X-Kept": kept})
 
 
 _voicing = threading.Lock()

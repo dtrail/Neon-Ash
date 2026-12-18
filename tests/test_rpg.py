@@ -6,6 +6,7 @@ import time
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -119,7 +120,7 @@ class ServerTests(unittest.TestCase):
         rpgpaths.save_json(rpgpaths.STATE_PATH, STATE)
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "1", "text": 'Regen.\n[Mira|w]: "Hallo."\nSie geht.'})
         self.client.post("/api/settings", json={"gemini_api_key": "g-key", "elevenlabs_api_key": "e-key",
-                                                "audio_enabled": True})
+                                                "audio_enabled": True, "voice_narrator": True})
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_webui_javascript_parses(self):
@@ -305,16 +306,27 @@ class ServerTests(unittest.TestCase):
             heard.append([s[4] for s in segs])
             return b"RIFF", "audio/wav"
 
-        self.client.post("/api/settings", json={"voice_narrator": False})
+        self.client.post("/api/settings", json={"voice_narrator": None})  # not chosen: only the conversations
         with mock.patch.object(self.server, "synthesize_segments", voice):
             res = self.client.post("/api/tts_scene", json={"engine": "gemini"})
-            self.assertEqual((heard, res.headers["X-Cues"]), ([["", '"Hallo."', ""]], ""))  # the parts keep their places
+            self.assertEqual(heard, [["", '"Hallo."', ""]])  # the parts keep their places
             rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "9", "text": "Nur Regen."})
             res = self.client.post("/api/tts_scene", json={"engine": "gemini"})
             self.assertEqual((res.status_code, len(heard)), (204, 1))  # nobody speaks: nothing is paid for
             self.client.post("/api/settings", json={"voice_narrator": True})
             self.assertEqual(self.client.post("/api/tts_scene", json={"engine": "gemini"}).status_code, 200)
             self.assertEqual(heard[-1], ["Nur Regen."])
+
+    def test_cues_move_into_the_pauses(self):
+        import math
+        rate = 8000
+        tone = lambda sec: b"".join(struct.pack("<h", int(8000 * math.sin(i / 3))) for i in range(int(rate * sec)))
+        pcm = tone(1.0) + bytes(2 * int(rate * 0.4)) + tone(2.0) + bytes(2 * int(rate * 0.3)) + tone(1.0)  # 4.7 s, pauses at 1.0-1.4 and 3.4-3.7
+        wav = self.server.wav_header(sample_rate=rate, data_size=len(pcm)) + pcm
+        at = self.server.quiet_cues(wav, [0, 0.15, 0.15, 0.6, 0.6])  # guessed from the text: far off; silent parts keep their twins
+        self.assertEqual((at[0], at[1], at[2], at[3], at[4]), (0, at[1], at[1], at[3], at[3]))
+        self.assertTrue(1.0 / 4.7 < at[1] < 1.4 / 4.7 and 3.4 / 4.7 < at[3] < 3.7 / 4.7, at)
+        self.assertEqual(self.server.quiet_cues(b"ID3mp3", [0, 0.5]), [0, 0.5])  # no WAV: as it was
 
     def test_provider_error_is_readable(self):
         import urllib.error
@@ -616,7 +628,8 @@ class ProviderTests(unittest.TestCase):
         shutil.rmtree(rpgpaths.VOICED_DIR, ignore_errors=True)
         rpgpaths.save_json(rpgpaths.STATE_PATH, red_state())
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "2", "text": '[Erzähler]: Regen.\n[Mira|w]: "Hallo."'})
-        self.client.post("/api/settings", json={"audio_enabled": True, "azure_api_key": "az", "azure_region": "westeurope"})
+        self.client.post("/api/settings", json={"audio_enabled": True, "azure_api_key": "az", "azure_region": "westeurope",
+                                                "voice_narrator": True})
 
     def test_map_svg_endpoint(self):
         r = self.client.get("/map.svg")

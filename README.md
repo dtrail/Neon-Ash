@@ -182,6 +182,10 @@ Your worlds are files in `neon-ash-save/worlds/`. You can play them again, chang
 
 Settings → *Enable voice narration*. New scenes are read as soon as they are there, each character with a fitting voice.
 
+**Only conversations** is the standard: you read the narration, and each character speaks when you turn to their line on the stage.
+The narration is mostly the biggest part of a scene, so this spares a lot of the free quotas. Settings → *Voices* → *Read the whole
+scene* brings the narrator back. A scene is voiced once and kept: hearing it again costs nothing.
+
 | Engine | Cost | Needs |
 |---|---|---|
 | Gemini | generous free tier with a daily limit (*) | Gemini key |

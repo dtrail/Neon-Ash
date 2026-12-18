@@ -1,6 +1,7 @@
 """A speech server of one's own: the answers of the usual ones, over a real connection."""
 import array
 import json
+import shutil
 import os
 import struct
 import sys
@@ -68,7 +69,8 @@ class SpeechServerTests(unittest.TestCase):
         self.before = {p: rpgpaths.load_json(p) for p in (rpgpaths.STATE_PATH, server.SETTINGS_PATH, server.CHARACTERS_PATH)}
         rpgpaths.save_json(rpgpaths.STATE_PATH, {"language": "de", "character_created": True, "player": {"name": "Vex", "gender": "männlich"}})
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "2", "text": '[Erzähler]: Regen.\n[Mira|w]: "Hallo."\n[Bolt|m]: "Weg da."'})
-        rpgpaths.save_json(server.SETTINGS_PATH, {})
+        rpgpaths.save_json(server.SETTINGS_PATH, {"voice_narrator": True})  # the whole scene
+        shutil.rmtree(rpgpaths.VOICED_DIR, ignore_errors=True)  # every test makes its own recording
         rpgpaths.save_json(server.CHARACTERS_PATH, {k: dict(v) for k, v in server.SEED_CHARACTERS.items()})
         self.post("settings", speech_url=self.host)
 

@@ -7,6 +7,7 @@ The world: {setting}{foes}
 - Start calm (arrival + one quiet hook), build tension step by step, one complication per turn.
 - Failure moves the story on: it goes wrong or works at a price.
 - Never move the player to another place on your own, and never decide or say anything for them.
+- Tell the player's part in the second person ("You climb the shaft", in German "Du"), never with their name, "he" or "she".
 - No dice, numbers or rules in the scene: the screen shows them, a voice reads the scene aloud.
 - Keep names, places and facts exactly as given. Nobody knows what only the player knows.
 

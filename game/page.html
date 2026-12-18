@@ -317,7 +317,12 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <button onclick="loadModels(true)" class="small">{{w_load_models}}</button>
             <span id="model-status" style="font-size:0.75rem; opacity:0.8;"></span>
             <label><input type="checkbox" id="audio-toggle" > {{w_audio_on}}</label>
-            <label><input type="checkbox" id="voice-narrator"> {{w_voice_narrator}}</label>
+            <label for="voice-mode">{{w_voice_mode}}</label>
+            <select id="voice-mode" onchange="saveSettings(true); setStage(stage.key, stageFrom, stage.live)">
+                <option value="talk">{{w_voice_talk}}</option>
+                <option value="all">{{w_voice_all}}</option>
+            </select>
+            <p class="caption">{{w_voice_hint}}</p>
             <p style="font-size:0.75rem; opacity:0.8; margin:4px 0 10px 0;">{{w_battery_title}}: {{w_battery}}</p>
             <label>{{w_engine}}</label>
             <select id="tts-engine">
@@ -644,7 +649,18 @@ function useStage(on) {
     showStage(); lock();
 }
 // The same scene with more or better lines: the player stays where they are. Another one begins at its first line.
+let stageFrom = [];  // the lines as the server sent them
+const talkMode = () => $('voice-mode').value === 'talk';
+const told = n => n && !n.me && !n.who && !n.ui;  // a paragraph of the narrator
 function setStage(key, lines, live) {
+    stageFrom = lines;
+    if (talkMode()) lines = lines.reduce((out, n) => {  // only the conversations are voiced: the narration between them is one page to read
+        const last = out[out.length - 1];
+        if (told(n) && told(last)) out[out.length - 1] = Object.assign({}, last, {text: last.text + '\n\n' + n.text});
+        else out.push(n);
+        return out;
+    }, []);
+    const fresh = key !== stage.key;
     const more = key === stage.key || stage.live && !live;
     const end = stage.pos >= stage.lines.length - 1;
     const seen = !live && key !== stage.key && localStorage.getItem('seen') === String(key);  // read before: the page was opened again, or a turn failed
@@ -652,6 +668,7 @@ function setStage(key, lines, live) {
     Object.assign(stage, {key, lines, live, pos: seen ? Math.max(0, lines.length - 1) : more ? Math.min(stage.pos, Math.max(0, lines.length - 1)) : 0});
     if (more && !seen && end && !stage.pos && lines.length > 1 && lines[0].me) stage.pos = 1;  // own words need no second look
     showStage();
+    if (fresh && voiceKey === key) sayPart(stage.lines[stage.pos]);  // the recording came before the scene
 }
 const stageEnd = () => !stage.live && stage.pos >= stage.lines.length - 1;
 function showStage() {
@@ -683,7 +700,7 @@ function turnStage(step, byVoice) {
     const to = stage.pos + step;
     if (to < 0 || to >= stage.lines.length) return;
     stage.pos = to;
-    if (!byVoice) voiceTo(stage.lines[to]);
+    if (!byVoice) talkMode() ? sayPart(stage.lines[to]) : voiceTo(stage.lines[to]);
     showStage(); lock();
 }
 function hideText(on) { bare = on; showStage(); }
@@ -716,7 +733,28 @@ function voiceTo(n) {
     const at = n && voiceAt(n);
     if (currentAudio && !currentAudio.ended && at !== null && at !== undefined && currentAudio.duration > 0 && isFinite(currentAudio.duration)) currentAudio.currentTime = at * currentAudio.duration;
 }
+// Only the conversations: a line plays its own part of the recording when the stage reaches it, then the voice waits.
+let voiceKey = null, stopAt = null, stopTimer = null;
+function sayPart(n) {
+    const a = currentAudio;
+    if (!a || !talkMode() || !staged() || voiceKey !== stage.key || !n || n.part === undefined || n.at || cues[n.part] === undefined) return;
+    const from = cues[n.part], to = n.part + 1 < cues.length ? cues[n.part + 1] : 1;
+    if (to <= from) return;  // the narrator: silent
+    if (!(a.duration > 0) || !isFinite(a.duration)) { a.addEventListener('loadedmetadata', () => sayPart(n), {once: true}); return; }
+    a.currentTime = from * a.duration;
+    stopAt = to;
+    a.play().catch(() => { $('tts-status').innerText = T.w_autoplay; });
+    stopSoon(a);
+}
+function stopSoon(a) {  // timeupdate comes only every quarter second: a timer stops it on time
+    clearTimeout(stopTimer);
+    if (stopAt === null || a !== currentAudio || a.paused) return;
+    const left = stopAt * a.duration - a.currentTime;
+    if (left > 0.4) { stopTimer = setTimeout(() => stopSoon(a), (left - 0.3) * 1000); return; }
+    stopTimer = setTimeout(() => { if (a === currentAudio && stopAt !== null) { stopAt = null; a.meant = true; a.pause(); } }, Math.max(0, left * 1000));
+}
 function followVoice(audio) {
+    if (talkMode()) { stopSoon(audio); return; }
     if (audio !== currentAudio || !staged() || stage.live || !(audio.duration > 0) || !isFinite(audio.duration)) return;
     const now = audio.currentTime / audio.duration + 0.002;
     let to = -1;
@@ -1062,7 +1100,7 @@ async function loadSettingsForm() {
     document.getElementById('image-style').value = sData.image_style || "";
     document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
-    $('voice-narrator').checked = sData.voice_narrator !== false;
+    $('voice-mode').value = sData.voice_narrator === true ? 'all' : 'talk';
     keepAwake();
     loadModels(false);
 }
@@ -1125,6 +1163,7 @@ let resting = false, restOver = null;
 function rest() {
     if (resting) return;
     resting = true;
+    clearTimeout(stopTimer);
     if (currentAudio) holdVoice();
     if (waiting) waiting.abort();
     keepAwake();
@@ -1136,7 +1175,7 @@ async function wake() {
     if (restOver) { restOver(); restOver = null; }
     keepAwake();
     if (narratePending && !narrating) { narratePending = false; playLatest(false); }
-    else if (heldAudio) holdVoice();
+    else if (heldAudio) { holdVoice(); if (currentAudio) stopSoon(currentAudio); }
     if (!await checkNewScene()) alert(T.w_no_server);
 }
 $('rest-open').addEventListener('click', rest);
@@ -1194,7 +1233,7 @@ async function saveSettings(skipLoad) {
         elevenlabs_api_key: document.getElementById('el-key').value,
         // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
         auto_narrate: document.getElementById('auto-narrate').checked,
-        voice_narrator: $('voice-narrator').checked,
+        voice_narrator: $('voice-mode').value !== 'talk',
         gemini_model: document.getElementById('tts-model-gemini').value,
         eleven_model: document.getElementById('tts-model-eleven').value,
         elevenlabs_subscription: document.getElementById('elevenlabs-sub').checked,
@@ -1313,12 +1352,19 @@ async function playLatest(manual) {
         audio.ontimeupdate = () => followVoice(audio);
         audio.onpause = () => {
             if (audio !== currentAudio || audio.ended) return;
+            if (audio.meant) { audio.meant = false; return; }  // the end of one part: the voice waits for the next line
             let tries = 0;
             const retry = setInterval(() => {
                 if (audio !== currentAudio || audio.ended || !audio.paused || ++tries > 60) { clearInterval(retry); return; }
                 audio.play().catch(() => {});
             }, 2000);
         };
+        voiceKey = res.headers.get('X-Scene-Id'); stopAt = null;
+        if (talkMode() && staged()) {  // nothing plays by itself: the line that is shown plays its part
+            st.innerText = T.w_talk_ready;
+            if (!resting) sayPart(stage.lines[stage.pos]);
+            return;
+        }
         if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
         try {
             await currentAudio.play();
