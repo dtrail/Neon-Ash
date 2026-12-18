@@ -17,6 +17,7 @@ from client import GAME as ROOT, SAVE, Client  # noqa: E402
 
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
+import savecheck  # noqa: E402
 import scene_tags  # noqa: E402
 import hud  # noqa: E402
 import world  # noqa: E402
@@ -432,6 +433,23 @@ class LiteRulesTests(unittest.TestCase):
         self.run_engine("item", "add", "Ramen", "2", "--heal", "1")
         self.run_engine("item", "add", "Ramen")
         self.assertEqual(self.p()["inventory"][-1]["qty"], 3)
+
+    def test_a_stimpack_of_the_story_heals(self):
+        rpgpaths.save_json(world.GOODS_PATH, {"goods": [{"kind": "medicine", "tier": 2, "name": "Heil-Paste"}]})  # made list without it
+        self.addCleanup(os.remove, world.GOODS_PATH)
+        for _ in range(3):
+            self.run_engine("item", "use", "Stimpack")
+        self.run_engine("item", "add", "Stimpack")  # only a role starts with it
+        it = self.p()["inventory"][-1]
+        self.assertEqual((it["type"], it["heal"], it["qty"]), ("consumable", "1d6", 1))
+        self.assertIn("USED Stimpack", self.run_engine("item", "use", "Stimpack"))
+        st = rpgpaths.load_json(rpgpaths.STATE_PATH)  # a save from before: the story gave it as plain gear
+        st["player"]["inventory"] += [{"name": "Stimpack", "type": "gear"}, {"name": "Ein Brief", "type": "gear"}]
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        st, fixes = savecheck.check()
+        self.assertEqual([(x["name"], x["type"]) for x in st["player"]["inventory"][-2:]], [("Stimpack", "consumable"), ("Ein Brief", "gear")])
+        self.assertIn("Stimpack: gear → consumable", " ".join(fixes))
+        self.assertEqual(self.p()["inventory"][-2]["type"], "consumable")  # written back
 
     def test_quests_contacts_xp_upgrade_status(self):
         self.run_engine("quest", "add", "Find Mira", "Dataflow bar")

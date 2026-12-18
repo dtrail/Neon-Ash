@@ -74,6 +74,12 @@ def repair(state):
     p = state["player"] if isinstance(state.get("player"), dict) else state
     lang = i18n.current(state)
 
+    for n, it in enumerate(p.get("inventory") if isinstance(p.get("inventory"), list) else []):
+        new = world.fill(it)
+        if new:  # handed out by the story without values: the same thing as in the shops
+            p["inventory"][n] = new
+            fixes.append(f"{new['name']}: {it['type']} → {new['type']}")
+
     for key in ("hp", "max_hp", "credits", "xp", "ip", "humanity", "max_humanity", "world_tick"):
         target = state if key == "world_tick" else p
         # only strings are coerced: dicts/lists ({"cur":..,"max":..}) are structure, not typos

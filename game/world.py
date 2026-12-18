@@ -188,6 +188,26 @@ def make_item(kind, tier, name, about="", skill=None, slot=None):
     return it
 
 
+def known(name):
+    """A thing of this world by its name: the goods of the shops, then what the roles start with. -> {kind, tier, name, …} or None."""
+    w = current()
+    things = goods() + (builtin().get("goods") or [] if w.get("id") == BUILTIN else []) \
+        + [g for r in w.get("roles") or [] if isinstance(r, dict) for g in r.get("gear") or [] if isinstance(g, dict)]
+    low = str(name).strip().lower()
+    return next(({"tier": 1} | g for g in things if g.get("kind") in ITEMS and str(g.get("name", "")).lower() == low), None)
+
+
+def fill(it):
+    """A thing the story handed out by its name only ("Stimpack", type gear): the values of the same thing in the shops. -> new or None."""
+    if not isinstance(it, dict) or it.get("type") != "gear" or set(it) - {"name", "type", "qty"}:
+        return None
+    g = known(it.get("name"))
+    if not g:
+        return None
+    new = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
+    return new | ({"qty": it["qty"]} if "qty" in it else {})
+
+
 def save_goods(goods):
     rpgpaths.save_json(GOODS_PATH, {"goods": goods})
 

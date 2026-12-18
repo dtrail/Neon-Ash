@@ -912,7 +912,7 @@ def item(args):
         for k in ("damage", "heal"):
             if k in kw:
                 parse_dice(kw[k])  # refuse now, not in the middle of a fight
-        known = next((g for g in world.goods() if g["name"].lower() == name.lower()), None)
+        known = world.known(name)
         if known and not kw:  # the story hands out something the shops have too: the same thing, the same values
             new = world.make_item(known["kind"], known["tier"], known["name"], known.get("about", ""), known.get("skill"), known.get("slot"))
             inv.append(new | ({"qty": qty} if qty > 1 else {}))
