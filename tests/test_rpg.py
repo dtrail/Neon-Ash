@@ -298,6 +298,24 @@ class ServerTests(unittest.TestCase):
         names = os.listdir(rpgpaths.VOICED_DIR)
         self.assertEqual((len(made), len(names)), (6, 2 * self.server.VOICED_KEEP))
 
+    def test_only_the_conversations(self):
+        heard = []
+
+        def voice(segs, engine, sett, chars, catalog, sizes=None):
+            heard.append([s[4] for s in segs])
+            return b"RIFF", "audio/wav"
+
+        self.client.post("/api/settings", json={"voice_narrator": False})
+        with mock.patch.object(self.server, "synthesize_segments", voice):
+            res = self.client.post("/api/tts_scene", json={"engine": "gemini"})
+            self.assertEqual((heard, res.headers["X-Cues"]), ([["", '"Hallo."', ""]], ""))  # the parts keep their places
+            rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "9", "text": "Nur Regen."})
+            res = self.client.post("/api/tts_scene", json={"engine": "gemini"})
+            self.assertEqual((res.status_code, len(heard)), (204, 1))  # nobody speaks: nothing is paid for
+            self.client.post("/api/settings", json={"voice_narrator": True})
+            self.assertEqual(self.client.post("/api/tts_scene", json={"engine": "gemini"}).status_code, 200)
+            self.assertEqual(heard[-1], ["Nur Regen."])
+
     def test_provider_error_is_readable(self):
         import urllib.error
 

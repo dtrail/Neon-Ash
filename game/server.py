@@ -74,6 +74,7 @@ DEFAULT_SETTINGS = {
     },
     "visual_novel_mode": True,
     "auto_narrate": True,
+    "voice_narrator": True,  # False: only what people say is voiced
     "gemini_model": GEMINI_TTS_MODELS[0],
     "eleven_model": "eleven_multilingual_v2",
 }
@@ -1426,7 +1427,13 @@ def api_tts_scene(data: dict):
         segs.insert(0, (key, str(me.get("name") or "Player"), gender, "", own))
     if not segs:
         raise HTTPException(status_code=404, detail="Scene is empty")
-    engine = data.get("engine") or load_json(SETTINGS_PATH).get("tts_engine", "gemini")
+    sett = load_json(SETTINGS_PATH)
+    engine = data.get("engine") or sett.get("tts_engine", "gemini")
+    talk = sett.get("voice_narrator") is False  # the narrator stays silent: its parts stay in the list, empty, so the parts keep their numbers
+    if talk:
+        segs = [(k, d, g, st, "" if k == "gm" else body) for k, d, g, st, body in segs]
+        if not any(re.search(r"[^\W_]", x[4]) for x in segs):
+            return Response(status_code=204, headers={"X-Scene-Id": str(scene.get("id", ""))})  # nobody speaks: nothing to pay
     with _voicing:  # a second request for the same scene waits and gets the recording of the first
         name = _voiced_name(scene, segs, engine)
         try:
@@ -1440,7 +1447,7 @@ def api_tts_scene(data: dict):
             audio, media = synthesize_segments(segs, engine, load_json(SETTINGS_PATH), load_characters(), load_voice_catalog(), sizes)
             at = cues(segs, sizes)
             _keep_voiced(_voiced_name(scene, segs, engine), audio, media, at)  # voices just given to new people count in the name
-    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")), "X-Cues": ",".join(map(str, at)), "X-Kept": kept})
+    return Response(content=audio, media_type=media, headers={"X-Scene-Id": str(scene.get("id", "")), "X-Cues": "" if talk else ",".join(map(str, at)), "X-Kept": kept})  # without the narrator only a tap turns the stage
 
 
 _voicing = threading.Lock()

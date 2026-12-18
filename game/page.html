@@ -317,6 +317,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <button onclick="loadModels(true)" class="small">{{w_load_models}}</button>
             <span id="model-status" style="font-size:0.75rem; opacity:0.8;"></span>
             <label><input type="checkbox" id="audio-toggle" > {{w_audio_on}}</label>
+            <label><input type="checkbox" id="voice-narrator"> {{w_voice_narrator}}</label>
             <p style="font-size:0.75rem; opacity:0.8; margin:4px 0 10px 0;">{{w_battery_title}}: {{w_battery}}</p>
             <label>{{w_engine}}</label>
             <select id="tts-engine">
@@ -1061,6 +1062,7 @@ async function loadSettingsForm() {
     document.getElementById('image-style').value = sData.image_style || "";
     document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
+    $('voice-narrator').checked = sData.voice_narrator !== false;
     keepAwake();
     loadModels(false);
 }
@@ -1192,6 +1194,7 @@ async function saveSettings(skipLoad) {
         elevenlabs_api_key: document.getElementById('el-key').value,
         // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
         auto_narrate: document.getElementById('auto-narrate').checked,
+        voice_narrator: $('voice-narrator').checked,
         gemini_model: document.getElementById('tts-model-gemini').value,
         eleven_model: document.getElementById('tts-model-eleven').value,
         elevenlabs_subscription: document.getElementById('elevenlabs-sub').checked,
@@ -1299,6 +1302,7 @@ async function playLatest(manual) {
             if (manual) alert(T.w_tts_error + (err.detail || res.status));
             return;
         }
+        if (res.status === 204) { st.innerText = T.w_nobody_speaks; return; }  // only the narrator, and it is silent
         cues = (res.headers.get('X-Cues') || '').split(',').filter(x => x).map(Number);
         let url = URL.createObjectURL(await res.blob());
         currentAudio = new Audio(url);

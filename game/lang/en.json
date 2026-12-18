@@ -141,6 +141,8 @@
   "w_eleven_model": "ElevenLabs model:",
   "w_load_models": "🔄 Load available models via API",
   "w_audio_on": "Enable voice narration",
+  "w_voice_narrator": "Read the narrator too (off: only the conversations)",
+  "w_nobody_speaks": "🔇 Nobody speaks in this scene.",
   "w_engine": "TTS engine:",
   "w_eng_gemini": "Gemini Flash TTS (default, free tier)",
   "w_eng_edge": "Edge voices (free, no key, unofficial)",
