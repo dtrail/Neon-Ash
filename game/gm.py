@@ -273,9 +273,10 @@ def messages(brief, may_roll, first):
                 "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
-    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"),
+    lang = i18n.name(i18n.current() or i18n.DEFAULT)
+    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"), language=lang,
                                                  foes=f"\nTypical opponents: {foes}." if foes else "")},
-            {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in these lines:\n{lines}\n\n{meaning}"}]
+            {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in {lang}, in these lines:\n{lines}\n\n{meaning}"}]
 
 
 # --------------------------------------------------------------------------

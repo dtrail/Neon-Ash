@@ -1160,6 +1160,11 @@ class LanguageTests(unittest.TestCase):
         st = rpgpaths.load_json(rpgpaths.STATE_PATH)
         self.assertEqual(st["language"], "en")
         self.assertIn("Sektor 1", st["location"]["name"])  # nothing re-created
+        import gm
+        i18n._cache.clear()
+        sent = gm.messages("FACTS: Vincent steht im Regen.", False, False)
+        self.assertIn("Write in English", sent[0]["content"])  # the earlier scenes are German: the model is told twice
+        self.assertIn("next scene, in English", sent[1]["content"])
 
     def test_extra_language_pack_install(self):
         en = rpgpaths.load_json(os.path.join(ROOT, "lang", "en.json"))
