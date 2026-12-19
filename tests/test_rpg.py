@@ -1842,6 +1842,9 @@ class StoryTurnTests(unittest.TestCase):
         self.assertIn("7 Schaden", texts(self.turn("[Narrator]: Sie stürzt ab.\nACTIONS: Weiter [<skill> <DV>] | Hacken [Hacking]")))
         self.assertNotIn("ROLLED", self.run_engine("act", "--pick", "Weiter"))  # no check named: the GM decides as before
         self.assertEqual([a.get("check") for a in load(rpgpaths.LATEST_SCENE_PATH)["actions"]], [None, ["Hacking", 13]])
+        self.turn('[Narrator]: Sie wartet.\nACTIONS: Gehen | "Dafür bezahle ich dich, Juna." [Liebe 10] DO LOG')  # no such skill, and the next lines ran in
+        self.assertEqual([(a["label"], a.get("check")) for a in load(rpgpaths.LATEST_SCENE_PATH)["actions"]],
+                         [("Gehen", None), ('"Dafür bezahle ich dich, Juna."', None)])
 
     def test_the_chance_is_the_one_of_the_dice(self):
         engine = sys.modules["engine"]

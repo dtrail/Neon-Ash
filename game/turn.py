@@ -67,14 +67,21 @@ CHECK_RE = re.compile(r"\s*[\[(]([^\[\]()]+)[\])]\W*$")
 CHECK_FIRST = re.compile(r"\W*\[([^\[\]]+)\]\s*(?=\w|[\"„“])")
 
 
+KEYS_LEFT = re.compile(r"(?:\s+(?:" + "|".join(KEYS) + r")\b:?)+\s*$")  # 'Pay her [Charm 10] DO LOG': the next lines ran into it
+TAG_RE = re.compile(r"\s*\[([^\[\]]*\d[^\[\]]*)\]")  # a tag with a number, anywhere
+
+
 def option(label):
     """'Hack the drone [Hacking 13]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 13]}."""
+    label = KEYS_LEFT.sub("", label).strip()
     for where in (CHECK_RE, CHECK_FIRST):  # some models put it in front
         m = where.search(label) if where is CHECK_RE else where.match(label)
         check = engine.option_check(m[1]) if m else None
         if check or m and "<" in m[1]:  # "[<skill> <DV>]": copied from the template
             label = (label[:m.start()] + label[m.end():]).strip()
             break
+    if not check:  # '[Love 10]': no skill of this game, so no roll and nothing on the button that looks like one
+        label = TAG_RE.sub("", label).strip() or label
     if check and engine.harmless(label, check[0]):
         check = None
     return {"label": label, "event": slug(label)} | ({"check": check} if check else {})
