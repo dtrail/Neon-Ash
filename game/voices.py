@@ -5,6 +5,7 @@ online) and sherpa-onnx with two offline voices. The page starts this (Settings 
     python3 game/voices.py en                   the English pair (de: the German one)
     python3 game/voices.py thorsten_emotional-medium en_GB-alan-medium      single voices, names in local_tts.py
     python3 game/voices.py kokoro               Kokoro, 11 English voices (98 MB): nicer, but slow on weaker phones
+    python3 game/voices.py kokoro_hd            the larger, newer Kokoro, 27 English voices (333 MB): cleaner sound
 
 Each part is optional: where one cannot be installed (Termux has no sherpa-onnx), the other one still works.
 """
@@ -50,12 +51,12 @@ def environment():
 
 
 def download(voice):
-    kokoro = voice == "kokoro"
-    folder = local_tts.KOKORO if kokoro else f"vits-piper-{local_tts.stem(voice)}"
+    kokoro = voice in local_tts.KOKORO_MODELS
+    folder, model = local_tts.KOKORO_MODELS[voice] if kokoro else (f"vits-piper-{local_tts.stem(voice)}", f"{local_tts.stem(voice)}.onnx")
     place = os.path.join(local_tts.MODELS_DIR, folder)
-    if os.path.exists(os.path.join(place, "model.int8.onnx" if kokoro else f"{local_tts.stem(voice)}.onnx")):
+    if os.path.exists(os.path.join(place, model)):
         return say(f"{voice}: already there")
-    say("Downloading Kokoro (98 MB) …" if kokoro else f"Downloading the voice {voice} (20-80 MB) …")
+    say(f"Downloading Kokoro ({333 if voice == 'kokoro_hd' else 98} MB) …" if kokoro else f"Downloading the voice {voice} (20-80 MB) …")
     fresh = os.path.join(local_tts.MODELS_DIR, f".new-{os.getpid()}")
     shutil.rmtree(fresh, ignore_errors=True)
     os.makedirs(fresh)
@@ -89,7 +90,7 @@ def main(args):
         else:
             say(f"FAILED: {package} cannot be installed here.")
     if PACKAGES[1] in ready:
-        for voice in [v for a in args or [i18n.current() or i18n.DEFAULT] for v in PAIRS.get(a, [a] if a in local_tts.VOICES or a == "kokoro" else [])]:
+        for voice in [v for a in args or [i18n.current() or i18n.DEFAULT] for v in PAIRS.get(a, [a] if a in local_tts.VOICES or a in local_tts.KOKORO_MODELS else [])]:
             download(voice)
     say("Done." if ready else "Nothing could be installed. Gemini, ElevenLabs and Azure need no installation.")
     return 0 if ready else 1

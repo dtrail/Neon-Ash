@@ -353,11 +353,13 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="local-status" style="font-size:0.75rem; opacity:0.8; margin-top:4px;"></div>
             <button type="button" class="small" onclick="setupVoices()">{{w_voices_setup}}</button>
             <button type="button" class="small" onclick="setupVoices('kokoro')">{{w_kokoro_setup}}</button>
+            <button type="button" class="small" onclick="setupVoices('kokoro_hd')">{{w_kokoro_hd_setup}}</button>
             <div id="setup-log" class="status-line"></div>
             <label for="local-family">{{w_local_family}}</label>
             <select id="local-family" onchange="saveSettings(true)">
                 <option value="piper">{{w_family_piper}}</option>
                 <option value="kokoro">{{w_family_kokoro}}</option>
+                <option value="kokoro_hd">{{w_family_kokoro_hd}}</option>
             </select>
             <label><input type="checkbox" id="voice-lines" onchange="saveSettings(true)"> {{w_voice_lines}}</label>
             <p class="caption">{{w_voice_lines_hint}}</p><br>
@@ -1119,7 +1121,7 @@ async function loadSettingsForm() {
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
     $('voice-mode').value = sData.voice_narrator === true ? 'all' : 'talk';
     $('pace').value = sData.pace || 3; paceName();
-    $('local-family').value = sData.local_voice_family === 'kokoro' ? 'kokoro' : 'piper';
+    $('local-family').value = ['kokoro', 'kokoro_hd'].includes(sData.local_voice_family) ? sData.local_voice_family : 'piper';
     $('voice-lines').checked = sData.voice_lines === true;
     keepAwake();
     loadModels(false);

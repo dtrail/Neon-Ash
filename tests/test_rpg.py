@@ -909,7 +909,14 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_local_tts_parts_one_by_one(self):
         import local_tts
+        import math
+        import wave
         folder = tempfile.mkdtemp()
+        with self.subTest("a new rate keeps the tone"):
+            tone = lambda rate, n: [math.sin(2 * math.pi * 5000 * i / rate) for i in range(n)]
+            made = local_tts.resample(tone(24000, 6000), 24000 / 22050)
+            self.assertEqual(len(made), 5512)
+            self.assertLess(max(abs(a - b) for a, b in zip(made[100:-100], tone(22050, 5512)[100:-100])), 0.01)  # straight lines: 0.2
         kokoro = mock.Mock(generate=mock.Mock(return_value=mock.Mock(sample_rate=24000, samples=[0.1] * 2400)))
         with mock.patch.object(local_tts, "installed", return_value={"kokoro-bm_george": {}}), \
                 mock.patch.object(local_tts, "engine", return_value=kokoro):
@@ -917,6 +924,12 @@ class ReviewRegressionTests(unittest.TestCase):
                                           {"text": "b", "voice": "kokoro-bm_george", "part": 3}]}, folder)
         self.assertEqual(sorted(os.listdir(folder)), ["1.wav", "3.wav", "done"])
         self.assertEqual(kokoro.generate.call_args.kwargs["sid"], 9)  # George's place in the model
+        with wave.open(os.path.join(folder, "1.wav")) as w:
+            self.assertEqual((w.getframerate(), w.getnframes()), (24000, 2400))  # Kokoro's sound as it is
+        with mock.patch.object(local_tts, "engine", return_value=kokoro):
+            local_tts.speak({"text": '"It\'s late," he said. “Go!”', "voice": "kokoro-af"}, {"kokoro-af": {}}, 24000)
+        self.assertEqual(kokoro.generate.call_args.args[0], "It's late, he said. Go!")  # a closing mark becomes a loud noise
+        self.assertEqual(local_tts.VOICES["kokoro_hd-bm_lewis"]["kokoro"], 27)  # places as in the model's speaker_names
         with mock.patch.object(local_tts, "installed", return_value={}), self.assertRaises(SystemExit):
             local_tts.parts({"segments": []}, folder)
         self.assertIn("No offline voices", open(os.path.join(folder, "error")).read())
@@ -1211,6 +1224,9 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(server.assign_voice("dex", "male", "local", {}, {}, cat, lang="de"), "thorsten-medium")
         cat["local"]["kokoro-am_adam"] = {"gender": "male", "lang": "en", "family": "kokoro"}
         self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro"}, {}, cat, lang="en"), "kokoro-am_adam")
+        self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro_hd"}, {}, cat, lang="en"), "kokoro-am_adam")  # not there yet
+        cat["local"]["kokoro_hd-am_echo"] = {"gender": "male", "lang": "en", "family": "kokoro_hd"}
+        self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro_hd"}, {}, cat, lang="en"), "kokoro_hd-am_echo")
         self.assertEqual(server.assign_voice("dex", "male", "local", {}, {}, cat, lang="en"), "en_US-ryan-medium")  # Piper unless chosen
         self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro"}, {}, cat, lang="de"), "thorsten-medium")
 

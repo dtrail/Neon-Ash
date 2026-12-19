@@ -77,7 +77,7 @@ DEFAULT_SETTINGS = {
     "voice_narrator": False,  # True: the whole scene is voiced; False: only what people say (spares the free quotas)
     "pace": 3,  # how often trouble comes, 1 calm - 5 hot (gm.PACE)
     "voice_lines": False,  # offline voices: each line on its own, the first plays while the next ones are made (weaker devices)
-    "local_voice_family": "piper",  # offline voices: piper (fast) | kokoro (English, nicer, needs a strong device)
+    "local_voice_family": "piper",  # offline voices: piper (fast) | kokoro, kokoro_hd (English, nicer, need a strong device)
     "gemini_model": GEMINI_TTS_MODELS[0],
     "eleven_model": "eleven_multilingual_v2",
 }
@@ -477,8 +477,12 @@ def assign_voice(key, gender, engine, sett, chars, catalog=None, lang=None):
         if engine == "local":
             installed = (catalog or {}).get("local") or providers.local_voices()
             table = {k: v.get("gender", "unknown") for k, v in installed.items() if v.get("lang", "de") == lang}
-            family = {k: g for k, g in table.items() if (installed[k].get("family") or "piper") == sett.get("local_voice_family", "piper")}
-            table = family or table  # Kokoro chosen but only German: the Piper voices speak
+            wish = sett.get("local_voice_family") or "piper"
+            for family in {"kokoro": ("kokoro", "kokoro_hd"), "kokoro_hd": ("kokoro_hd", "kokoro")}.get(wish, ("piper",)):  # not installed: the other Kokoro
+                found = {k: g for k, g in table.items() if (installed[k].get("family") or "piper") == family}
+                if found:
+                    table = found
+                    break  # none at all, as in German: whoever is there speaks
         else:
             table = providers.neural_voices(engine, lang)
         field = "local_voice" if engine == "local" else "neural_voice"
@@ -1448,7 +1452,7 @@ def api_voices_setup():
 @app.post("/api/voices/setup")
 def api_start_voices_setup(data: dict):
     global _setup
-    what = ["kokoro"] if data.get("what") == "kokoro" else []  # else edge-tts and the two offline voices of the game's language
+    what = [data["what"]] if data.get("what") in ("kokoro", "kokoro_hd") else []  # else edge-tts and the two offline voices of the game's language
     if _setup is None or _setup.poll() is not None:
         with open(SETUP_LOG, "w", encoding="utf-8") as log:
             _setup = subprocess.Popen([sys.executable, os.path.join(rpgpaths.RPG_ROOT, "voices.py")] + what, stdout=log, stderr=log,
@@ -1499,6 +1503,7 @@ def api_tts_scene(data: dict):
 
 _voicing = threading.Lock()
 VOICED_KEEP = 3  # recordings of the last scenes
+VOICED_AS = 2  # one more when the voices themselves get better: older recordings are not played again
 VOICED_BY = ("gemini_model", "eleven_model", "azure_region", "speech_url", "speech_model", "speech_languages")  # and every "…voice…"
 
 
@@ -1576,7 +1581,7 @@ def _voiced_name(scene, segs, engine):
     """Changes with everything that changes the sound: the scene, the engine, the voices of its people, the settings of the voices."""
     sett = {k: v for k, v in load_json(SETTINGS_PATH).items() if k in VOICED_BY or "voice" in k}
     chars = load_characters()
-    told = [scene.get("id"), scene.get("text"), engine, game_lang(), segs, sorted((k, chars.get(k)) for k in {s[0] for s in segs}), sett]
+    told = [VOICED_AS, scene.get("id"), scene.get("text"), engine, game_lang(), segs, sorted((k, chars.get(k)) for k in {s[0] for s in segs}), sett]
     return hashlib.sha256(json.dumps(told, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:32]
 
 

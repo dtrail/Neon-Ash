@@ -493,10 +493,10 @@
   "w_ask_told": "✓ Der Spielleiter liest es mit deinem nächsten Zug.",
   "w_close": "Schließen",
   "w_ask_open": "{name} fragen",
-  "w_kokoro_setup": "Kokoro einrichten (Englisch, 98 MB)",
+  "w_kokoro_setup": "Kokoro klein einrichten (Englisch, 98 MB)",
   "w_local_family": "Offline-Stimmen",
   "w_family_piper": "Piper: schnell, Deutsch und Englisch",
-  "w_family_kokoro": "Kokoro: schöner, nur Englisch, braucht ein starkes Gerät",
+  "w_family_kokoro": "Kokoro klein: schöner, nur Englisch, braucht ein starkes Gerät",
   "w_voice_lines": "Satz für Satz vertonen (für schwächere Geräte)",
   "w_voice_lines_hint": "Nur für Offline-Stimmen. Der erste Satz spielt, sobald er fertig ist, die nächsten entstehen derweil, auch während du den Erzähltext liest. Kokoro ist auf schwächeren Handys langsam: Hier hilft das sehr.",
   "w_line_wait": "⏳ Dieser Satz wird noch vertont …",
@@ -506,5 +506,7 @@
   "w_pace_3": "normal",
   "w_pace_4": "angespannt",
   "w_pace_5": "hitzig",
-  "w_pace_hint": "Wie oft neuer Ärger kommt. Ruhig: Zeit zum Ausruhen, Reden und Planen, Gefahr meist nur, wenn du sie suchst. Hitzig: eine Bedrohung jagt die nächste. Würfel und Regeln bleiben gleich. Gilt ab dem nächsten Zug."
+  "w_pace_hint": "Wie oft neuer Ärger kommt. Ruhig: Zeit zum Ausruhen, Reden und Planen, Gefahr meist nur, wenn du sie suchst. Hitzig: eine Bedrohung jagt die nächste. Würfel und Regeln bleiben gleich. Gilt ab dem nächsten Zug.",
+  "w_kokoro_hd_setup": "Kokoro groß einrichten (Englisch, 333 MB)",
+  "w_family_kokoro_hd": "Kokoro groß: klarerer Klang, 27 Stimmen, nur Englisch, braucht ein starkes Gerät"
 }

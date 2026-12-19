@@ -493,10 +493,10 @@
   "w_ask_told": "✓ The game master reads it with your next turn.",
   "w_close": "Close",
   "w_ask_open": "Ask {name}",
-  "w_kokoro_setup": "Set up Kokoro (English, 98 MB)",
+  "w_kokoro_setup": "Set up Kokoro small (English, 98 MB)",
   "w_local_family": "Offline voices",
   "w_family_piper": "Piper: fast, German and English",
-  "w_family_kokoro": "Kokoro: nicer, English only, needs a strong device",
+  "w_family_kokoro": "Kokoro small: nicer, English only, needs a strong device",
   "w_voice_lines": "Voice line by line (for weaker devices)",
   "w_voice_lines_hint": "Only for offline voices. The first line plays as soon as it is ready, the next ones are made meanwhile, also while you read the narration. Kokoro is slow on weaker phones: this helps a lot.",
   "w_line_wait": "⏳ This line is still being voiced …",
@@ -506,5 +506,7 @@
   "w_pace_3": "normal",
   "w_pace_4": "tense",
   "w_pace_5": "hot",
-  "w_pace_hint": "How often new trouble comes. Calm: time to rest, talk and plan, danger mostly when you look for it. Hot: one threat after the other. Dice and rules stay the same. From the next turn on."
+  "w_pace_hint": "How often new trouble comes. Calm: time to rest, talk and plan, danger mostly when you look for it. Hot: one threat after the other. Dice and rules stay the same. From the next turn on.",
+  "w_kokoro_hd_setup": "Set up Kokoro large (English, 333 MB)",
+  "w_family_kokoro_hd": "Kokoro large: cleaner sound, 27 voices, English only, needs a strong device"
 }

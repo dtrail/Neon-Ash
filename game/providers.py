@@ -207,7 +207,7 @@ def local_tts(segments):
     if not venv_ready():
         raise ProviderError(400, "Offline voices are not installed yet (Settings → free voices)")
     env_req = json.dumps({"segments": segments, "pause_ms": 250}).encode("utf-8")
-    return _run([venv_bin("python"), LOCAL_TTS, "synth"], stdin=env_req, timeout=300)
+    return _run([venv_bin("python"), LOCAL_TTS, "synth"], stdin=env_req, timeout=900)  # Kokoro on a slowed down phone
 
 
 # ---------------------------------------------------------------------------
