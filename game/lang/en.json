@@ -484,7 +484,7 @@
   "w_call": "Call …",
   "w_talk_to": "Talk to …",
   "w_say_call": "Call {name}: what do you say?",
-  "w_ask_hint": "Questions about the rules, the world and your game. This is no turn, nothing happens in the story.",
+  "w_ask_hint": "Questions about the rules, the world and your game. Also when something is wrong: a wrong place, a forgotten person, an item that does not work. This is no turn, nothing happens in the story.",
   "w_ask_input": "How does … work?",
   "w_ask_send": "Ask",
   "w_ask_wait": "is thinking …",

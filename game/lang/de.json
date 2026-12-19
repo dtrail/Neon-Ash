@@ -484,7 +484,7 @@
   "w_call": "Anrufen …",
   "w_talk_to": "Sprich mit …",
   "w_say_call": "Ruf {name} an: Was sagst du?",
-  "w_ask_hint": "Fragen zu Regeln, Welt und deinem Spiel. Das ist kein Spielzug, in der Geschichte passiert nichts.",
+  "w_ask_hint": "Fragen zu Regeln, Welt und deinem Spiel. Auch wenn etwas nicht stimmt: ein falscher Ort, eine vergessene Person, ein Gegenstand, der nicht geht. Das ist kein Spielzug, in der Geschichte passiert nichts.",
   "w_ask_input": "Wie funktioniert …?",
   "w_ask_send": "Fragen",
   "w_ask_wait": "denkt nach …",

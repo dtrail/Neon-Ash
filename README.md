@@ -151,7 +151,8 @@ real advantage here, because the model only has to write a short scene.
   put your words in quotes. They answer at once, and you get three things to say next.
 - **Contacts:** in Neon Ash you know two people from the start, and everyone you meet is added. Call them from anywhere, no roll needed.
 - **The assistant** (❔ Echo, next to the text field) answers questions about the rules, the world and your own game. It is no turn: nothing happens
-  in the story. If the game master got something wrong, it offers a correction that you can pass on. One question is one request to your model.
+  in the story. Ask it as well when something seems wrong: a wrong place, a forgotten person, an item you cannot use. It checks
+  the game, and if the game master got something wrong, it offers a correction that you can pass on. One question is one request to your model.
 - Fights have buttons for attack, cover and flight. Opponents have hit points and strike back. 🍀 uses a point of luck for the next roll.
 - Shops and traders have their own tab. Every one has other goods.
 - The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.
