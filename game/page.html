@@ -292,6 +292,9 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <label><input type="checkbox" id="stage-on" onchange="useStage(this.checked)"> {{w_stage_on}}</label>
             <label for="language">{{w_language}}</label>
             <select id="language" onchange="setLanguage(this.value)"></select>
+            <label for="pace">{{w_pace}}: <b id="pace-name"></b></label>
+            <input type="range" id="pace" min="1" max="5" step="1" value="3" oninput="paceName()" onchange="saveSettings(true)">
+            <p class="caption">{{w_pace_hint}}</p>
             <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
         </div>
         <div class="card" id="battery-note">
@@ -1066,6 +1069,7 @@ async function loadModelsOfGM() {
     (data.models.length ? data.models : [{}]).forEach(addModel);
 }
 
+function paceName() { $('pace-name').textContent = T['w_pace_' + $('pace').value] || ''; }
 async function setupVoices(what) {  // edge-tts and the offline voices, voices.py does it in the background
     const log = $('setup-log');
     try {
@@ -1114,6 +1118,7 @@ async function loadSettingsForm() {
     document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
     $('voice-mode').value = sData.voice_narrator === true ? 'all' : 'talk';
+    $('pace').value = sData.pace || 3; paceName();
     $('local-family').value = sData.local_voice_family === 'kokoro' ? 'kokoro' : 'piper';
     $('voice-lines').checked = sData.voice_lines === true;
     keepAwake();
@@ -1249,6 +1254,7 @@ async function saveSettings(skipLoad) {
         // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
         auto_narrate: document.getElementById('auto-narrate').checked,
         voice_narrator: $('voice-mode').value !== 'talk',
+        pace: Number($('pace').value),
         local_voice_family: $('local-family').value,
         voice_lines: $('voice-lines').checked,
         gemini_model: document.getElementById('tts-model-gemini').value,

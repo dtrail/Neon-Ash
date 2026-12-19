@@ -251,6 +251,26 @@ def prompt(text, /, **words):
         return re.sub(r"\{(\w+)\}", lambda m: str(words.get(m[1], m[0])), f.read())
 
 
+PACE = {  # Settings → pace: how often trouble comes. The dice and the rules stay the same.
+    1: "Calm pace: trouble is rare and never comes out of nowhere, mostly when the player looks for it. After a danger the next "
+       "scenes stay quiet: safe places stay safe, there is time to rest, heal, talk, trade and plan.",
+    2: "Relaxed pace: a new complication only every few scenes. After a fight, a chase or an escape at least one quiet scene "
+       "follows, to breathe, heal and plan. Safe places stay safe.",
+    3: "Steady pace: build tension step by step, a complication in most scenes, but after a fight, a chase or an escape a "
+       "quiet scene follows.",
+    4: "Tense pace: build tension step by step, one complication per turn.",
+    5: "Hot pace: pressure in every scene, enemies hunt the player, rest is short and never quite safe.",
+}
+
+
+def pace():
+    """The pace of the settings, 1 (calm) to 5 (hot), 3 when not chosen."""
+    try:
+        return min(5, max(1, int(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("pace") or 3)))
+    except (TypeError, ValueError):
+        return 3
+
+
 def messages(brief, may_roll, first):
     import engine
     here = world.current()
@@ -274,7 +294,7 @@ def messages(brief, may_roll, first):
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
     lang = i18n.name(i18n.current() or i18n.DEFAULT)
-    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"), language=lang,
+    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"), language=lang, pace=PACE[pace()],
                                                  foes=f"\nTypical opponents: {foes}." if foes else "")},
             {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in {lang}, in these lines:\n{lines}\n\n{meaning}"}]
 

@@ -499,5 +499,12 @@
   "w_family_kokoro": "Kokoro: nicer, English only, needs a strong device",
   "w_voice_lines": "Voice line by line (for weaker devices)",
   "w_voice_lines_hint": "Only for offline voices. The first line plays as soon as it is ready, the next ones are made meanwhile, also while you read the narration. Kokoro is slow on weaker phones: this helps a lot.",
-  "w_line_wait": "⏳ This line is still being voiced …"
+  "w_line_wait": "⏳ This line is still being voiced …",
+  "w_pace": "Pace of the story",
+  "w_pace_1": "calm",
+  "w_pace_2": "relaxed",
+  "w_pace_3": "normal",
+  "w_pace_4": "tense",
+  "w_pace_5": "hot",
+  "w_pace_hint": "How often new trouble comes. Calm: time to rest, talk and plan, danger mostly when you look for it. Hot: one threat after the other. Dice and rules stay the same. From the next turn on."
 }

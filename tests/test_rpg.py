@@ -1165,6 +1165,11 @@ class LanguageTests(unittest.TestCase):
         sent = gm.messages("FACTS: Vincent steht im Regen.", False, False)
         self.assertIn("Write in English", sent[0]["content"])  # the earlier scenes are German: the model is told twice
         self.assertIn("next scene, in English", sent[1]["content"])
+        self.assertIn("Steady pace", sent[0]["content"])  # not chosen: normal
+        for pace, words in ((1, "Calm pace"), (5, "Hot pace"), ("x", "Steady pace"), (9, "Hot pace")):
+            rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {"pace": pace})
+            self.assertIn(words, gm.messages("FACTS", False, False)[0]["content"])
+        self.assertNotIn("{pace}", gm.messages("FACTS", False, False)[0]["content"])
 
     def test_extra_language_pack_install(self):
         en = rpgpaths.load_json(os.path.join(ROOT, "lang", "en.json"))

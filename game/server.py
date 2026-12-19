@@ -75,6 +75,7 @@ DEFAULT_SETTINGS = {
     "visual_novel_mode": True,
     "auto_narrate": True,
     "voice_narrator": False,  # True: the whole scene is voiced; False: only what people say (spares the free quotas)
+    "pace": 3,  # how often trouble comes, 1 calm - 5 hot (gm.PACE)
     "voice_lines": False,  # offline voices: each line on its own, the first plays while the next ones are made (weaker devices)
     "local_voice_family": "piper",  # offline voices: piper (fast) | kokoro (English, nicer, needs a strong device)
     "gemini_model": GEMINI_TTS_MODELS[0],

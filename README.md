@@ -158,6 +158,8 @@ real advantage here, because the model only has to write a short scene.
 - The dice are rolled by the game and shown before the story goes on. "Try again" after an error keeps the same roll.
 - Quests, character, inventory and map have their own tabs. The map lifts its fog where the story takes you.
 - Your character has 15 skills and 3 free points at the start, and learns talents later (there are 30). You spend the experience yourself.
+- *Pace of the story* (Settings) goes from calm (time to rest, talk and plan, danger mostly when you look for it) to hot (one threat
+  after the other). The dice and the rules stay the same.
 - The rules are the same in every world: [English](docs/rules.md), [Deutsch](docs/rules.de.md).
 
 ---
