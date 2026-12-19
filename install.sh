@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | sh
 #
-# Gets Python if it is missing, puts the game into ~/neon-ash and creates the command "neon-ash".
+# Gets Python if it is missing, puts the game into ~/neon-ash and creates the command "neon-ash". With a desktop there is an icon too.
 # Your save is in ~/neon-ash-save, this script never touches it.
 set -eu
 
@@ -40,6 +40,43 @@ fetch() {
     if command -v curl >/dev/null; then curl -fsSL "$1" -o "$2"; else wget -qO "$2" "$1"; fi
 }
 
+in_path() { case ":$PATH:" in *":$1:"*) return 0 ;; esac; return 1; }
+
+# Where the command goes: a folder the shell looks into, so that "neon-ash" works from everywhere.
+command_folder() {
+    if [ -n "${NEON_ASH_BIN:-}" ]; then echo "$NEON_ASH_BIN"; return; fi
+    if [ -n "${TERMUX_VERSION:-}" ] && [ -n "${PREFIX:-}" ]; then echo "$PREFIX/bin"; return; fi
+    if [ "$(id -u)" = 0 ]; then echo /usr/local/bin; return; fi  # /usr/bin belongs to the package manager
+    for d in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+        if in_path "$d" && { [ "$d" = "$HOME/.local/bin" ] || [ -w "$d" ]; }; then echo "$d"; return; fi
+    done
+    echo "$HOME/.local/bin"
+}
+
+# One click: an icon where there is a desktop. $1 = the command. Without an icon the game works all the same.
+icons() {
+    [ -z "${TERMUX_VERSION:-}" ] || return 0
+    if [ "$(uname)" = Darwin ]; then
+        [ -d "$HOME/Desktop" ] || return 0
+        icon="$HOME/Desktop/Neon Ash.command"
+        printf '#!/bin/sh\nexec "%s" --background\n' "$1" >"$icon" && chmod +x "$icon" && say "Icon on the desktop: Neon Ash"
+        return 0
+    fi
+    desk=$(xdg-user-dir DESKTOP 2>/dev/null) || desk=
+    [ -n "$desk" ] || desk=$HOME/Desktop
+    [ "$desk" != "$HOME" ] && [ "$desk" != "$HOME/" ] || desk=  # no desktop folder: xdg-user-dir names the home folder
+    [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || { [ -n "$desk" ] && [ -d "$desk" ]; } || return 0  # no desktop here
+    menu=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+    mkdir -p "$menu"
+    printf '[Desktop Entry]\nType=Application\nName=Neon Ash\nComment=Text RPG in your browser\nExec="%s" --background\nIcon=applications-games\nTerminal=false\nCategories=Game;RolePlaying;\n' "$1" >"$menu/neon-ash.desktop"
+    say "In the app menu: Neon Ash"
+    if [ -n "$desk" ] && [ -d "$desk" ]; then
+        cp "$menu/neon-ash.desktop" "$desk/neon-ash.desktop" && chmod +x "$desk/neon-ash.desktop"
+        gio set "$desk/neon-ash.desktop" metadata::trusted true >/dev/null 2>&1 || true  # GNOME asks otherwise
+        say "Icon on the desktop: Neon Ash"
+    fi
+}
+
 main() {
     python_ok || get_python </dev/null  # the rest of this script may be waiting on stdin
     python_ok || die "Python 3.9 or newer is needed, this is $(python3 --version 2>&1)."
@@ -64,16 +101,15 @@ main() {
         mv "$DIR.new" "$DIR"
     fi
 
-    bin=${PREFIX:-}/bin
-    [ -n "${TERMUX_VERSION:-}" ] || bin=$HOME/.local/bin
+    bin=$(command_folder)
     mkdir -p "$bin"
     printf '#!/bin/sh\nexec python3 "%s/start.py" "$@"\n' "$DIR" >"$bin/neon-ash"
     chmod +x "$bin/neon-ash"
     say ""
-    case ":$PATH:" in
-        *":$bin:"*) say "Ready. Start it any time with: neon-ash" ;;
-        *) say "Ready. Start it any time with: $bin/neon-ash" ;;
-    esac
+    icons "$bin/neon-ash" || say "No icon could be created, the command works without it."
+    if in_path "$bin"; then say "Ready. Start it any time with: neon-ash"
+    else say "Ready. Start it any time with: $bin/neon-ash"
+    fi
     [ -n "${NEON_ASH_NO_START:-}" ] || exec python3 "$DIR/start.py"
 }
 

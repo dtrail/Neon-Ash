@@ -55,7 +55,8 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 ## Install
 
-The script gets Python if it is missing, downloads the game, creates a start command and opens the page.
+The script gets Python if it is missing, downloads the game, creates the command `neon-ash` and, where there is a desktop, an icon for
+it, and opens the page.
 
 **Android:** install [Termux](https://f-droid.org/packages/com.termux/) (the version from F-Droid), open it and paste:
 
@@ -90,10 +91,15 @@ The game then runs at **http://127.0.0.1:8001/**.
 
 | | |
 |---|---|
-| Start it again | `neon-ash` (Windows: the icon on the desktop) |
+| Start it again | the icon *Neon Ash* on the desktop (Linux: also in the app menu), or `neon-ash` in the terminal |
+| Start it in the background | `neon-ash --background` gives the terminal back, `neon-ash --stop` ends it |
 | Take a break | *⏸ Pause* above the story, then *Continue* |
 | End it | Settings → *End the game*, or Ctrl+C in the terminal |
 | Update | paste the install line again. Your save is not touched, the version before stays in `neon-ash.old` |
+
+**On the home screen of a phone:** open the game in your browser and choose *Add to home screen* in its menu. The link opens the page, but
+it can't start the game: type `neon-ash --background` in Termux first. Is the command not found? Open a new terminal, or use the full
+path that the installer shows at the end.
 
 **By hand:** `git clone https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
 (`--background` gives the terminal back, `--stop` ends it, `--port 8010` uses another port).
