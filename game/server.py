@@ -75,6 +75,8 @@ DEFAULT_SETTINGS = {
     "visual_novel_mode": True,
     "auto_narrate": True,
     "voice_narrator": False,  # True: the whole scene is voiced; False: only what people say (spares the free quotas)
+    "voice_lines": False,  # offline voices: each line on its own, the first plays while the next ones are made (weaker devices)
+    "local_voice_family": "piper",  # offline voices: piper (fast) | kokoro (English, nicer, needs a strong device)
     "gemini_model": GEMINI_TTS_MODELS[0],
     "eleven_model": "eleven_multilingual_v2",
 }
@@ -474,6 +476,8 @@ def assign_voice(key, gender, engine, sett, chars, catalog=None, lang=None):
         if engine == "local":
             installed = (catalog or {}).get("local") or providers.local_voices()
             table = {k: v.get("gender", "unknown") for k, v in installed.items() if v.get("lang", "de") == lang}
+            family = {k: g for k, g in table.items() if (installed[k].get("family") or "piper") == sett.get("local_voice_family", "piper")}
+            table = family or table  # Kokoro chosen but only German: the Piper voices speak
         else:
             table = providers.neural_voices(engine, lang)
         field = "local_voice" if engine == "local" else "neural_voice"
@@ -1203,18 +1207,7 @@ def synthesize_segments(segments, engine, sett, chars, catalog, sizes=None):
             return wav_header(sample_rate=rate, data_size=len(pcm)) + pcm, "audio/wav"
 
         if engine == "local":
-            cat = {"local": providers.local_voices()}
-            lang = game_lang()
-            if not any(v.get("lang", "de") == lang for v in cat["local"].values()):
-                raise providers.ProviderError(
-                    400, f"No offline voice for '{lang}' installed (Settings → free voices) "
-                         f"(offline voices exist for de and en; other languages: use the edge engine)")
-            req = []
-            for key, _d, _g, style_hint, diag in segments:
-                rec = resolved[key]
-                req.append({"text": diag, "voice": assign_voice(key, rec.get("gender", "unknown"), "local", sett, chars, cat),
-                            "pitch": rec.get("pitch_factor", 1.0), "style": style_hint or rec.get("style", "")})
-            return providers.local_tts(req), "audio/wav"
+            return providers.local_tts(local_request(segments, resolved, sett, chars)), "audio/wav"
 
         if engine == "server":
             if speech.cast(chars, sett):
@@ -1227,6 +1220,22 @@ def synthesize_segments(segments, engine, sett, chars, catalog, sizes=None):
         raise HTTPException(status_code=e.status, detail=e.detail)
 
     raise HTTPException(status_code=400, detail="TTS engine is off or unknown")
+
+
+def local_request(segments, resolved, sett, chars):
+    """Segments -> what local_tts.py is asked for; "part" = the number of each in the list it was given."""
+    cat = {"local": providers.local_voices()}
+    lang = game_lang()
+    if not any(v.get("lang", "de") == lang for v in cat["local"].values()):
+        raise providers.ProviderError(
+            400, f"No offline voice for '{lang}' installed (Settings → free voices) "
+                 f"(offline voices exist for de and en; other languages: use the edge engine)")
+    req = []
+    for n, (key, _d, _g, style_hint, diag) in enumerate(segments):
+        rec = resolved[key]
+        req.append({"text": diag, "voice": assign_voice(key, rec.get("gender", "unknown"), "local", sett, chars, cat),
+                    "pitch": rec.get("pitch_factor", 1.0), "style": style_hint or rec.get("style", ""), "part": n})
+    return req
 
 
 def scene_segments(text):
@@ -1436,11 +1445,12 @@ def api_voices_setup():
 
 
 @app.post("/api/voices/setup")
-def api_start_voices_setup():
+def api_start_voices_setup(data: dict):
     global _setup
+    what = ["kokoro"] if data.get("what") == "kokoro" else []  # else edge-tts and the two offline voices of the game's language
     if _setup is None or _setup.poll() is not None:
         with open(SETUP_LOG, "w", encoding="utf-8") as log:
-            _setup = subprocess.Popen([sys.executable, os.path.join(rpgpaths.RPG_ROOT, "voices.py")], stdout=log, stderr=log,
+            _setup = subprocess.Popen([sys.executable, os.path.join(rpgpaths.RPG_ROOT, "voices.py")] + what, stdout=log, stderr=log,
                                       stdin=subprocess.DEVNULL, env=os.environ | {"PYTHONUTF8": "1"})
     return {"running": True, "log": ""}
 
@@ -1466,6 +1476,8 @@ def api_tts_scene(data: dict):
         segs = [(k, d, g, st, "" if k == "gm" else body) for k, d, g, st, body in segs]
         if not any(re.search(r"[^\W_]", x[4]) for x in segs):
             return Response(status_code=204, headers={"X-Scene-Id": str(scene.get("id", ""))})  # nobody speaks: nothing to pay
+    if engine == "local" and sett.get("voice_lines") is True:
+        return _voice_lines(scene, segs, engine, sett)
     with _voicing:  # a second request for the same scene waits and gets the recording of the first
         name = _voiced_name(scene, segs, engine)
         try:
@@ -1487,6 +1499,76 @@ def api_tts_scene(data: dict):
 _voicing = threading.Lock()
 VOICED_KEEP = 3  # recordings of the last scenes
 VOICED_BY = ("gemini_model", "eleven_model", "azure_region", "speech_url", "speech_model", "speech_languages")  # and every "…voice…"
+
+
+_lines = {}  # name -> the process that speaks its lines
+
+
+def _voice_lines(scene, segs, engine, sett):
+    """Line by line: one process makes every part as its own file, in order, and the page fetches each part when it needs it
+    (/api/tts_line). The first line plays while the others are made: for slow voices on weak devices."""
+    spoken = [n for n, x in enumerate(segs) if re.search(r"[^\W_]", x[4])]
+    with _voicing:
+        chars, catalog = load_characters(), load_voice_catalog()
+        resolved = {}  # first: someone new gets a voice here, and the voices are part of the name
+        for key, display, gender_hint, style_hint, _t in segs:
+            if key not in resolved:
+                resolved[key] = resolve_character(key, display, gender_hint, style_hint or None, sett, chars, catalog)
+        name = _voiced_name(scene, segs, engine)
+        folder = os.path.join(rpgpaths.VOICED_DIR, name + ".lines")
+        going = _lines.get(name)
+        if not (going and going.poll() is None or os.path.exists(os.path.join(folder, "done"))):
+            try:
+                req = [r for r in local_request(segs, resolved, sett, chars) if r["part"] in spoken]
+                if not providers.venv_ready():
+                    raise providers.ProviderError(400, "Offline voices are not installed yet (Settings → free voices)")
+            except providers.ProviderError as e:
+                raise HTTPException(status_code=e.status, detail=e.detail)
+            shutil.rmtree(folder, ignore_errors=True)
+            os.makedirs(folder, mode=0o700)
+            _keep_lines(name)
+            proc = subprocess.Popen([providers.venv_bin("python"), providers.LOCAL_TTS, "parts", folder], stdin=subprocess.PIPE,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            proc.stdin.write(json.dumps({"segments": req}).encode("utf-8"))
+            proc.stdin.close()
+            _lines[name] = proc
+    return Response(content=json.dumps({"lines": name, "parts": spoken}), media_type="application/json",
+                    headers={"X-Scene-Id": str(scene.get("id", "")), "X-Lines": name})
+
+
+def _keep_lines(name):
+    """Only the newest VOICED_KEEP scenes keep their lines; a process still speaking one that goes is stopped."""
+    found = sorted((f for f in os.listdir(rpgpaths.VOICED_DIR) if f.endswith(".lines")),
+                   key=lambda f: os.path.getmtime(os.path.join(rpgpaths.VOICED_DIR, f)), reverse=True)
+    for f in found[VOICED_KEEP:]:
+        old = f[:-6]
+        if old != name:
+            proc = _lines.pop(old, None)
+            if proc and proc.poll() is None:
+                proc.kill()
+            shutil.rmtree(os.path.join(rpgpaths.VOICED_DIR, f), ignore_errors=True)
+
+
+@app.get("/api/tts_line")
+def api_tts_line(name: str = "", part: int = 0, wait: float = 20):
+    """One line of a scene voiced line by line, as soon as it is there. 202: not yet, ask again."""
+    if not re.fullmatch(r"[0-9a-f]{32}", name or ""):
+        raise HTTPException(status_code=400, detail="bad name")
+    folder = os.path.join(rpgpaths.VOICED_DIR, name + ".lines")
+    path, end = os.path.join(folder, f"{int(part)}.wav"), time.monotonic() + min(max(wait, 0), 25)
+    while True:
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                return Response(content=f.read(), media_type="audio/wav")
+        if os.path.exists(os.path.join(folder, "error")):
+            with open(os.path.join(folder, "error"), encoding="utf-8", errors="replace") as f:
+                raise HTTPException(status_code=500, detail="Offline voice: " + f.read()[-300:])
+        proc = _lines.get(name)
+        if not os.path.isdir(folder) or os.path.exists(os.path.join(folder, "done")) or not (proc and proc.poll() is None):
+            raise HTTPException(status_code=404, detail="This line is not being voiced")
+        if time.monotonic() >= end:
+            return Response(status_code=202)
+        time.sleep(0.25)
 
 
 def _voiced_name(scene, segs, engine):

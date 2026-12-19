@@ -193,12 +193,17 @@ scene* brings the narrator back. A scene is voiced once and kept: hearing it aga
 | ElevenLabs | generous free tier with 10k credits | ElevenLabs key |
 | Azure | free allowance, then per character | Azure Speech key |
 | Edge | free, online | Settings → *Set up the free voices* |
-| Offline voices (German, English) | free, no network | Settings → *Set up the free voices* |
+| Offline voices, Piper (German, English) | free, no network | Settings → *Set up the free voices* |
+| Offline voices, Kokoro (English, nicer) | free, no network, needs a strong device | Settings → *Set up Kokoro* (98 MB) |
 | Your own speech server (Chatterbox, Qwen TTS, Kokoro …) | free, runs on your PC | a server with the OpenAI interface, see below |
 
 *Set up the free voices* downloads extra packages into your save folder. On Debian and Ubuntu it needs the system package
 `python3-venv`. The game runs without all this, and not every system can
 install both: if it fails on your phone, use one of the others.
+
+Kokoro sounds better than Piper but needs a lot more computing: on a mid-range phone one second of speech takes 2 to 10 seconds,
+on a PC it is faster than speech. Choose it under *Offline voices*. On weaker devices, switch on *Voice line by line*: the first
+line plays as soon as it is ready, and the next ones are made while you listen or read the narration.
 
 (*) If you use Gemini for both the game master and the voices, they share the limits of your key.
 

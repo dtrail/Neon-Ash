@@ -151,7 +151,7 @@
   "w_eng_gemini": "Gemini Flash TTS (Standard, Free Tier)",
   "w_eng_edge": "Edge-Stimmen (gratis, ohne Key, inoffiziell)",
   "w_eng_azure": "Azure Speech (Free Tier F0, Key nötig)",
-  "w_eng_local": "Lokal auf dem Handy (Piper, offline, gratis; Deutsch/Englisch)",
+  "w_eng_local": "Lokal auf dem Gerät (Piper oder Kokoro, offline, gratis; Deutsch/Englisch)",
   "speech_away": "Der Sprachserver {host} antwortet nicht. Läuft er, und ist er von diesem Gerät aus erreichbar?",
   "speech_no_url": "Für den eigenen Sprachserver fehlt die Adresse (Einstellungen).",
   "speech_no_voices": "Der eigene Sprachserver hat noch keine Stimmen: in den Einstellungen laden oder eintragen.",
@@ -492,5 +492,12 @@
   "w_ask_tell": "An den Spielleiter weitergeben",
   "w_ask_told": "✓ Der Spielleiter liest es mit deinem nächsten Zug.",
   "w_close": "Schließen",
-  "w_ask_open": "{name} fragen"
+  "w_ask_open": "{name} fragen",
+  "w_kokoro_setup": "Kokoro einrichten (Englisch, 98 MB)",
+  "w_local_family": "Offline-Stimmen",
+  "w_family_piper": "Piper: schnell, Deutsch und Englisch",
+  "w_family_kokoro": "Kokoro: schöner, nur Englisch, braucht ein starkes Gerät",
+  "w_voice_lines": "Satz für Satz vertonen (für schwächere Geräte)",
+  "w_voice_lines_hint": "Nur für Offline-Stimmen. Der erste Satz spielt, sobald er fertig ist, die nächsten entstehen derweil, auch während du den Erzähltext liest. Kokoro ist auf schwächeren Handys langsam: Hier hilft das sehr.",
+  "w_line_wait": "⏳ Dieser Satz wird noch vertont …"
 }

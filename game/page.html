@@ -349,7 +349,15 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             </div>
             <div id="local-status" style="font-size:0.75rem; opacity:0.8; margin-top:4px;"></div>
             <button type="button" class="small" onclick="setupVoices()">{{w_voices_setup}}</button>
-            <div id="setup-log" class="status-line"></div><br>
+            <button type="button" class="small" onclick="setupVoices('kokoro')">{{w_kokoro_setup}}</button>
+            <div id="setup-log" class="status-line"></div>
+            <label for="local-family">{{w_local_family}}</label>
+            <select id="local-family" onchange="saveSettings(true)">
+                <option value="piper">{{w_family_piper}}</option>
+                <option value="kokoro">{{w_family_kokoro}}</option>
+            </select>
+            <label><input type="checkbox" id="voice-lines" onchange="saveSettings(true)"> {{w_voice_lines}}</label>
+            <p class="caption">{{w_voice_lines_hint}}</p><br>
             <label>{{w_gemini_key}}</label>
             <input type="password" id="gemini-key" autocomplete="off" placeholder="{{w_gemini_key_ph}}" >
             <label>{{w_el_key}}</label>
@@ -730,12 +738,17 @@ function voiceAt(n) {
     return cues[n.part] + (next - cues[n.part]) * n.at;
 }
 function voiceTo(n) {
+    if (lines) { if (n && n.part !== undefined && !n.at && lines.parts.includes(n.part) && voiceKey === stage.key) playLine(n.part, true); return; }
     const at = n && voiceAt(n);
     if (currentAudio && !currentAudio.ended && at !== null && at !== undefined && currentAudio.duration > 0 && isFinite(currentAudio.duration)) currentAudio.currentTime = at * currentAudio.duration;
 }
 // Only the conversations: a line plays its own part of the recording when the stage reaches it, then the voice waits.
 let voiceKey = null, stopAt = null, stopTimer = null;
 function sayPart(n) {
+    if (lines) {
+        if (talkMode() && staged() && voiceKey === stage.key && n && n.part !== undefined && !n.at && lines.parts.includes(n.part)) playLine(n.part, false);
+        return;
+    }
     const a = currentAudio;
     if (!a || !talkMode() || !staged() || voiceKey !== stage.key || !n || n.part === undefined || n.at || cues[n.part] === undefined) return;
     const from = cues[n.part], to = n.part + 1 < cues.length ? cues[n.part + 1] : 1;
@@ -1053,10 +1066,10 @@ async function loadModelsOfGM() {
     (data.models.length ? data.models : [{}]).forEach(addModel);
 }
 
-async function setupVoices() {  // edge-tts and the offline voices, voices.py does it in the background
+async function setupVoices(what) {  // edge-tts and the offline voices, voices.py does it in the background
     const log = $('setup-log');
     try {
-        await fetch('/api/voices/setup', {method: 'POST'});
+        await fetch('/api/voices/setup', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({what: what || ''})});
         for (;;) {
             const now = await (await fetch('/api/voices/setup')).json();
             log.textContent = now.log.trim().split('\n').slice(-4).join('\n') || T.w_gm_wait;
@@ -1101,6 +1114,8 @@ async function loadSettingsForm() {
     document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
     $('voice-mode').value = sData.voice_narrator === true ? 'all' : 'talk';
+    $('local-family').value = sData.local_voice_family === 'kokoro' ? 'kokoro' : 'piper';
+    $('voice-lines').checked = sData.voice_lines === true;
     keepAwake();
     loadModels(false);
 }
@@ -1234,6 +1249,8 @@ async function saveSettings(skipLoad) {
         // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
         auto_narrate: document.getElementById('auto-narrate').checked,
         voice_narrator: $('voice-mode').value !== 'talk',
+        local_voice_family: $('local-family').value,
+        voice_lines: $('voice-lines').checked,
         gemini_model: document.getElementById('tts-model-gemini').value,
         eleven_model: document.getElementById('tts-model-eleven').value,
         elevenlabs_subscription: document.getElementById('elevenlabs-sub').checked,
@@ -1322,6 +1339,71 @@ function holdVoice() {  // same recording again later: nothing is synthesized (a
 function stopAudio() {
     heldAudio = null;
     if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; currentAudio = null; }
+    if (lines) Object.values(lines.urls).forEach(u => URL.revokeObjectURL(u));
+    lines = null; lineTurn++;
+}
+function keepPlaying(audio) {
+    // Android pauses the browser's audio when another app takes the audio focus (dictation,
+    // keyboard sounds, another app's voice). Resume on our own unless the player pressed Stop.
+    audio.onpause = () => {
+        if (audio !== currentAudio || audio.ended) return;
+        if (audio.meant) { audio.meant = false; return; }  // the end of one part: the voice waits for the next line
+        let tries = 0;
+        const retry = setInterval(() => {
+            if (audio !== currentAudio || audio.ended || !audio.paused || ++tries > 60) { clearInterval(retry); return; }
+            audio.play().catch(() => {});
+        }, 2000);
+    };
+    return audio;
+}
+// Line by line (offline voices, a setting): every part is its own recording. The server makes them in order from the moment
+// the scene is there, also while the narration is read; a line fetches its part when it is reached and waits for it if need be.
+let lines = null, lineTurn = 0;  // lines = {name, parts: the numbers that speak, urls: part -> recording}
+async function lineUrl(k) {
+    const my = lines;
+    while (my && my === lines) {
+        if (my.urls[k]) return my.urls[k];
+        const res = await fetch('/api/tts_line?name=' + my.name + '&part=' + k);
+        if (res.status === 202) continue;  // not made yet
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            $('tts-status').innerText = '❌ ' + T.w_tts_error + (err.detail || res.status);
+            return null;
+        }
+        my.urls[k] = URL.createObjectURL(await res.blob());
+    }
+    return null;
+}
+async function playLine(k, chain) {  // chain: the next parts follow (the whole scene is read)
+    const mine = ++lineTurn, st = $('tts-status');
+    const old = currentAudio; currentAudio = null; heldAudio = null;
+    if (old) old.pause();
+    if (!lines.urls[k]) st.innerText = T.w_line_wait;
+    const url = await lineUrl(k);
+    if (!url || mine !== lineTurn) return;
+    const audio = keepPlaying(new Audio(url));
+    currentAudio = audio;
+    audio.ontimeupdate = () => followLine(audio, k);
+    audio.onended = () => {
+        if (audio !== currentAudio) return;
+        const next = lines && lines.parts.find(p => p > k);
+        if (chain && next !== undefined) { toPart(next); playLine(next, true); }
+        else st.innerText = T.w_done;
+    };
+    if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
+    try { await audio.play(); st.innerText = T.w_playing; } catch (e) { st.innerText = T.w_autoplay; }
+}
+function toPart(k) {  // the whole scene is read: the stage goes to the line where the next part begins
+    if (talkMode() || !staged() || stage.live || voiceKey !== stage.key) return;
+    const i = stage.lines.findIndex(n => n.part === k && !n.at);
+    if (i > stage.pos) turnStage(i - stage.pos, true);
+}
+function followLine(audio, k) {  // a long part has more lines: they follow its time
+    if (talkMode() || audio !== currentAudio || !staged() || stage.live || voiceKey !== stage.key || !(audio.duration > 0) || !isFinite(audio.duration)) return;
+    const now = audio.currentTime / audio.duration + 0.002;
+    let to = -1;
+    stage.lines.forEach((n, i) => { if (n.part === k && (n.at || 0) <= now) to = i; });
+    if (to > stage.pos) turnStage(to - stage.pos, true);  // only forward: whoever reads faster is not pulled back
 }
 async function playLatest(manual) {
     if (narrating) return;
@@ -1342,23 +1424,25 @@ async function playLatest(manual) {
             return;
         }
         if (res.status === 204) { st.innerText = T.w_nobody_speaks; return; }  // only the narrator, and it is silent
+        if (res.headers.get('X-Lines')) {  // line by line: the server is making them now
+            const info = await res.json();
+            lines = {name: info.lines, parts: info.parts, urls: {}};
+            voiceKey = res.headers.get('X-Scene-Id'); cues = []; stopAt = null;
+            if (talkMode() && staged()) {
+                st.innerText = T.w_talk_ready;
+                if (!resting) sayPart(stage.lines[stage.pos]);
+            } else if (info.parts.length) {
+                if (staged() && !talkMode()) { const n = stage.lines[stage.pos]; if (n && n.part !== undefined && info.parts.includes(n.part)) { playLine(n.part, true); return; } }
+                playLine(info.parts[0], true);
+            }
+            return;
+        }
         cues = (res.headers.get('X-Cues') || '').split(',').filter(x => x).map(Number);
         let url = URL.createObjectURL(await res.blob());
-        currentAudio = new Audio(url);
+        currentAudio = keepPlaying(new Audio(url));
         currentAudio.onended = () => { st.innerText = T.w_done; };
-        // Android pauses the browser's audio when another app takes the audio focus (dictation,
-        // keyboard sounds, another app's voice). Resume on our own unless the player pressed Stop.
         const audio = currentAudio;
         audio.ontimeupdate = () => followVoice(audio);
-        audio.onpause = () => {
-            if (audio !== currentAudio || audio.ended) return;
-            if (audio.meant) { audio.meant = false; return; }  // the end of one part: the voice waits for the next line
-            let tries = 0;
-            const retry = setInterval(() => {
-                if (audio !== currentAudio || audio.ended || !audio.paused || ++tries > 60) { clearInterval(retry); return; }
-                audio.play().catch(() => {});
-            }, 2000);
-        };
         voiceKey = res.headers.get('X-Scene-Id'); stopAt = null;
         if (talkMode() && staged()) {  // nothing plays by itself: the line that is shown plays its part
             st.innerText = T.w_talk_ready;

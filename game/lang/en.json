@@ -151,7 +151,7 @@
   "w_eng_gemini": "Gemini Flash TTS (default, free tier)",
   "w_eng_edge": "Edge voices (free, no key, unofficial)",
   "w_eng_azure": "Azure Speech (free tier F0, key needed)",
-  "w_eng_local": "Offline on the phone (Piper, free; German/English)",
+  "w_eng_local": "Offline on the device (Piper or Kokoro, free; German/English)",
   "speech_away": "The speech server {host} does not answer. Is it running, and can this device reach it?",
   "speech_no_url": "The address of your own speech server is missing (Settings).",
   "speech_no_voices": "Your own speech server has no voices yet: load them or type them in, in the settings.",
@@ -492,5 +492,12 @@
   "w_ask_tell": "Pass it on to the game master",
   "w_ask_told": "✓ The game master reads it with your next turn.",
   "w_close": "Close",
-  "w_ask_open": "Ask {name}"
+  "w_ask_open": "Ask {name}",
+  "w_kokoro_setup": "Set up Kokoro (English, 98 MB)",
+  "w_local_family": "Offline voices",
+  "w_family_piper": "Piper: fast, German and English",
+  "w_family_kokoro": "Kokoro: nicer, English only, needs a strong device",
+  "w_voice_lines": "Voice line by line (for weaker devices)",
+  "w_voice_lines_hint": "Only for offline voices. The first line plays as soon as it is ready, the next ones are made meanwhile, also while you read the narration. Kokoro is slow on weaker phones: this helps a lot.",
+  "w_line_wait": "⏳ This line is still being voiced …"
 }

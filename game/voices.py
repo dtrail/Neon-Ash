@@ -4,6 +4,7 @@ online) and sherpa-onnx with two offline voices. The page starts this (Settings 
     python3 game/voices.py                      two offline voices in the language of the game
     python3 game/voices.py en                   the English pair (de: the German one)
     python3 game/voices.py thorsten_emotional-medium en_GB-alan-medium      single voices, names in local_tts.py
+    python3 game/voices.py kokoro               Kokoro, 11 English voices (98 MB): nicer, but slow on weaker phones
 
 Each part is optional: where one cannot be installed (Termux has no sherpa-onnx), the other one still works.
 """
@@ -20,7 +21,7 @@ import local_tts  # noqa: E402
 import providers  # noqa: E402
 
 PAIRS = {"de": ["thorsten-medium", "kerstin-low"], "en": ["en_US-ryan-medium", "en_US-amy-low"]}
-SOURCE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-{}.tar.bz2"
+SOURCE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{}.tar.bz2"
 PACKAGES = ("edge-tts", "sherpa-onnx<2")  # sherpa-onnx 2.x needs extra settings for these voices
 
 
@@ -49,17 +50,18 @@ def environment():
 
 
 def download(voice):
-    name = local_tts.stem(voice)
-    place = os.path.join(local_tts.MODELS_DIR, f"vits-piper-{name}")
-    if os.path.exists(os.path.join(place, f"{name}.onnx")):
+    kokoro = voice == "kokoro"
+    folder = local_tts.KOKORO if kokoro else f"vits-piper-{local_tts.stem(voice)}"
+    place = os.path.join(local_tts.MODELS_DIR, folder)
+    if os.path.exists(os.path.join(place, "model.int8.onnx" if kokoro else f"{local_tts.stem(voice)}.onnx")):
         return say(f"{voice}: already there")
-    say(f"Downloading the voice {voice} (20-80 MB) …")
+    say("Downloading Kokoro (98 MB) …" if kokoro else f"Downloading the voice {voice} (20-80 MB) …")
     fresh = os.path.join(local_tts.MODELS_DIR, f".new-{os.getpid()}")
     shutil.rmtree(fresh, ignore_errors=True)
     os.makedirs(fresh)
     try:
         packed = os.path.join(fresh, "voice.tar.bz2")
-        with urllib.request.urlopen(SOURCE.format(name), timeout=60) as r, open(packed, "wb") as f:
+        with urllib.request.urlopen(SOURCE.format(folder), timeout=60) as r, open(packed, "wb") as f:
             shutil.copyfileobj(r, f)
         with tarfile.open(packed, "r:bz2") as t:
             for m in t.getmembers():
@@ -67,8 +69,8 @@ def download(voice):
                     raise ValueError(f"unsafe path in the archive: {m.name}")
             t.extractall(fresh)
         shutil.rmtree(place, ignore_errors=True)
-        os.replace(os.path.join(fresh, f"vits-piper-{name}"), place)  # only a complete voice gets its final name
-        say(f"{voice}: ready")
+        os.replace(os.path.join(fresh, folder), place)  # only a complete voice gets its final name
+        say(f"{voice}: ready" + (" (on weaker phones: Settings → read line by line)" if kokoro else ""))
     except (OSError, ValueError, tarfile.TarError) as e:
         say(f"FAILED: {voice}: {e}")
     finally:
@@ -87,7 +89,7 @@ def main(args):
         else:
             say(f"FAILED: {package} cannot be installed here.")
     if PACKAGES[1] in ready:
-        for voice in [v for a in args or [i18n.current() or i18n.DEFAULT] for v in PAIRS.get(a, [a] if a in local_tts.VOICES else [])]:
+        for voice in [v for a in args or [i18n.current() or i18n.DEFAULT] for v in PAIRS.get(a, [a] if a in local_tts.VOICES or a == "kokoro" else [])]:
             download(voice)
     say("Done." if ready else "Nothing could be installed. Gemini, ElevenLabs and Azure need no installation.")
     return 0 if ready else 1

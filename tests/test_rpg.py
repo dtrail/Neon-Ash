@@ -317,6 +317,43 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(self.client.post("/api/tts_scene", json={"engine": "gemini"}).status_code, 200)
             self.assertEqual(heard[-1], ["Nur Regen."])
 
+    def test_line_by_line(self):
+        made = []
+
+        class Speaker:  # local_tts.py parts: writes each part when it is done
+            def __init__(self, cmd, **kw):
+                self.folder, self.stdin, self.done = cmd[-1], self, False
+
+            def write(self, data):
+                self.req = json.loads(data)
+
+            def close(self):
+                made.append([x["part"] for x in self.req["segments"]])
+                for x in self.req["segments"][:1]:  # the first is there, the rest not yet
+                    open(os.path.join(self.folder, f"{x['part']}.wav"), "wb").write(b"RIFF" + x["text"].encode())
+
+            def poll(self):
+                return 0 if self.done else None
+
+        local = {"kokoro-af_bella": {"gender": "female", "lang": "de", "family": "kokoro"}}
+        self.client.post("/api/settings", json={"voice_narrator": None, "voice_lines": True})
+        with mock.patch.object(self.server.subprocess, "Popen", Speaker), mock.patch.object(self.server.providers, "venv_ready", return_value=True), \
+                mock.patch.object(self.server.providers, "local_voices", return_value=local):
+            res = self.client.post("/api/tts_scene", json={"engine": "local"})
+            self.assertEqual((res.status_code, res.json()["parts"], made), (200, [1], [[1]]))  # only Mira speaks: the narrator is silent
+            name = res.headers["X-Lines"]
+            self.assertEqual(self.client.post("/api/tts_scene", json={"engine": "local"}).headers["X-Lines"], name)
+            self.assertEqual(len(made), 1)  # asked again while it speaks: nothing is made twice
+            line = self.client.get(f"/api/tts_line?name={name}&part=1")
+            self.assertEqual((line.status_code, line.content), (200, b'RIFF"Hallo."'))
+            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=2&wait=0").status_code, 202)  # still being made
+            self.server._lines[name].done = True
+            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=2&wait=0").status_code, 404)  # it ended without it
+            self.assertEqual(self.client.get("/api/tts_line?name=../x&part=1").status_code, 400)
+            self.client.post("/api/settings", json={"voice_lines": False})
+            with mock.patch.object(self.server, "synthesize_segments", return_value=(b"RIFF", "audio/wav")):
+                self.assertNotIn("X-Lines", self.client.post("/api/tts_scene", json={"engine": "local"}).headers)  # the whole scene as before
+
     def test_cues_move_into_the_pauses(self):
         import math
         rate = 8000
@@ -870,6 +907,20 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertEqual(w.getframerate(), 22050)
             self.assertAlmostEqual(w.getnframes() / 22050, 2.0, delta=0.05)  # both still 1 s long
 
+    def test_local_tts_parts_one_by_one(self):
+        import local_tts
+        folder = tempfile.mkdtemp()
+        kokoro = mock.Mock(generate=mock.Mock(return_value=mock.Mock(sample_rate=24000, samples=[0.1] * 2400)))
+        with mock.patch.object(local_tts, "installed", return_value={"kokoro-bm_george": {}}), \
+                mock.patch.object(local_tts, "engine", return_value=kokoro):
+            local_tts.parts({"segments": [{"text": "a", "voice": "kokoro-bm_george", "part": 1},
+                                          {"text": "b", "voice": "kokoro-bm_george", "part": 3}]}, folder)
+        self.assertEqual(sorted(os.listdir(folder)), ["1.wav", "3.wav", "done"])
+        self.assertEqual(kokoro.generate.call_args.kwargs["sid"], 9)  # George's place in the model
+        with mock.patch.object(local_tts, "installed", return_value={}), self.assertRaises(SystemExit):
+            local_tts.parts({"segments": []}, folder)
+        self.assertIn("No offline voices", open(os.path.join(folder, "error")).read())
+
     def test_savecheck_keeps_structured_values(self):
         import savecheck
         st = red_state()
@@ -1148,6 +1199,10 @@ class LanguageTests(unittest.TestCase):
                          "en_US-ryan-medium": {"gender": "male", "lang": "en"}}}
         self.assertEqual(server.assign_voice("dex", "male", "local", {}, {}, cat, lang="en"), "en_US-ryan-medium")
         self.assertEqual(server.assign_voice("dex", "male", "local", {}, {}, cat, lang="de"), "thorsten-medium")
+        cat["local"]["kokoro-am_adam"] = {"gender": "male", "lang": "en", "family": "kokoro"}
+        self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro"}, {}, cat, lang="en"), "kokoro-am_adam")
+        self.assertEqual(server.assign_voice("dex", "male", "local", {}, {}, cat, lang="en"), "en_US-ryan-medium")  # Piper unless chosen
+        self.assertEqual(server.assign_voice("dex", "male", "local", {"local_voice_family": "kokoro"}, {}, cat, lang="de"), "thorsten-medium")
 
     def test_data_is_consistent(self):
         skills = self.engine.load_skills()
