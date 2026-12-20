@@ -281,7 +281,7 @@ def speakers(narration, st):
 # --------------------------------------------------------------------------
 # Parts of the page
 # --------------------------------------------------------------------------
-def status_card(v):
+def status_card(v, others=()):
     badges = []
     if v["hp"] is not None:
         low = _num(v["hp"]) <= max(3, _num(v["max_hp"]) // 3) if not v["red"] else _num(v["hp"]) <= _num(v["max_hp"]) / 2
@@ -321,7 +321,8 @@ def status_card(v):
         v["location"], v["time"] or (t("tick", n=v["tick"]) if v["tick"] is not None else None),
     ) if x)
     return {"type": "card", "children": [{"type": "row", "children": badges}, text(line, "caption", color="secondary")] + (
-        [text(t("conditions", list=clip(fmt(v["conditions"]), 200)), "caption", color="error")] if v["conditions"] else [])}
+        [text(t("conditions", list=clip(fmt(v["conditions"]), 200)), "caption", color="error")] if v["conditions"] else []) + (
+        [text(t("party_with", list=", ".join(f"{p['name']} (HP {p.get('hp')}/{p.get('max_hp')})" for _, p in others)), "caption")] if others else [])}
 
 def vn_blocks(narration, urls=None, narrator=None):
     """Visual-novel view of a tagged scene: narrator text plain, every spoken line as a quote with the speaker's name,
@@ -342,14 +343,20 @@ def vn_blocks(narration, urls=None, narrator=None):
     return out
 
 
-def stage_lines(scene, urls, done=True):
+def author(scene, st):
+    """Whose turn this scene was -> the name, None = of the one who is looking."""
+    by = str(scene.get("by") or rpgpaths.HOST)
+    return None if by == rpgpaths.seat() else str((rpgpaths.player_at(st, by) or {}).get("name") or t("party_someone"))
+
+
+def stage_lines(scene, urls, done=True, other=None):
     """The scene as a play: one thing after the other. What the player said, the dice, then every paragraph and every spoken line.
-    part, at = which part of the voices' recording it belongs to, and where in it (0-1)."""
+    part, at = which part of the voices' recording it belongs to, and where in it (0-1). other = it was not the viewer who spoke."""
     said, cards = scene.get("said"), roll_cards(scene.get("rolls")) + [alert(e, t("bg_event"), "warning") for e in scene.get("events") or []] + [
         a for a in scene.get("alerts") or [] if isinstance(a, dict)]
     own = scene_tags.own_words(scene)  # voiced as the first part
     words = said["words"] if isinstance(said, dict) and said.get("words") else own
-    out = [{"me": True, "text": words} | ({"part": 0, "at": 0} if own else {})] if words else []
+    out = [({"who": other, "face": urls.get("char:" + subject_key(other))} if other else {"me": True}) | {"text": words} | ({"part": 0, "at": 0} if own else {})] if words else []
     out += [{"ui": cards}] if cards else []
     segments = scene_tags.parse_segments(scene.get("text") or "")
     for n, (tag, body) in enumerate(segments, 1 if own else 0):
@@ -756,7 +763,7 @@ def tab_map(v):
 def keep_history(scene, last, new):
     """Adds the scene to the chat. "fix" = the last one once more with a better text: it takes its place."""
     import turn
-    keys = ("id", "after", "text", "rolls", "alerts", "events", "place", "arrived", "said")
+    keys = ("id", "after", "text", "rolls", "alerts", "events", "place", "arrived", "said", "by")
     entry, first = {k: scene[k] for k in keys if k in scene}, not os.path.exists(rpgpaths.HISTORY_PATH) and last.get("text")
     if not new and last.get("text") and turn.corrected(last["text"], scene["text"]):
         entry["fix"] = True
@@ -809,6 +816,8 @@ def write_latest_scene(narration, v, actions=(), did=(), alerts=()):
     said = turn.get("said") if turn else last.get("said")
     if isinstance(said, dict):
         scene["said"] = said
+    if rpgpaths.seat():
+        scene["by"] = rpgpaths.seat()  # whose turn it was: a guest's
     os.makedirs(rpgpaths.SAVE_DIR, exist_ok=True)
     rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, scene)
     try:
@@ -866,7 +875,10 @@ def page(st, paint):
     chat = []
     for s in scenes:
         key = "loc:" + str(s.get("place"))
-        chat.append({"id": s.get("id"), "action": s.get("after") or "", "said": s.get("said"), "ui": [
+        other = author(s, st)
+        said = s.get("said") if not other else None
+        action = [{"type": "quote", "text": s["said"]["words"], "source": other}] if other and isinstance(s.get("said"), dict) and s["said"].get("words") else []
+        chat.append({"id": s.get("id"), "action": "" if action else (f"{other}: " if other and s.get("after") else "") + (s.get("after") or ""), "said": said, "ui": action + [
             *([{"type": "image", "url": urls[key], "aspectRatio": 1.5}] if s.get("arrived") and key in urls else []),
             *part(lambda v, s=s: roll_cards(s.get("rolls"))),
             *[alert(e, t("bg_event"), "warning") for e in s.get("events") or []],
@@ -878,8 +890,8 @@ def page(st, paint):
     return {"people": [x | {"face": urls.get("char:" + subject_key(x["name"]))} for x in engine.people(st)], "talk": talk["name"] if talk else None,
             "reach": [x["name"] for x in engine.reachable(st)], "assistant": assistant(),
             "name": v["name"], "stage": {"background": urls.get(here["key"]) if here else None,
-                                         "lines": part(lambda v: stage_lines(scenes[-1], urls)) if scenes else []},
-            "status": status_card(v), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
+                                         "lines": part(lambda v: stage_lines(scenes[-1], urls, other=author(scenes[-1], st))) if scenes else []},
+            "status": status_card(v, rpgpaths.others(st)), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
             "events": [fmt(e) for e in v["pending_events"][-MAX_EVENTS:]],
             "chat": chat, "buttons": part(lambda v: money_rows(v, scenes)) + part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
             "hint": t("free_action_hint", name=v["name"]), "news": news(v),
@@ -928,9 +940,9 @@ def creation_form():
     st = rpgpaths.load_json(rpgpaths.STATE_PATH, {}) or {}
     if not st.get("language") and not rpgpaths.has_character(st):
         return language_picker()
-    if not st.get("world"):
+    if not st.get("world") and not rpgpaths.seat():  # a guest comes into a world that is there, also into an older game without this entry
         return world_picker()
-    draft = rpgpaths.load_json(engine.DRAFT_PATH, {}) or {}
+    draft = rpgpaths.load_json(engine.draft_path(), {}) or {}
     val = draft.get("values", {})
     roles = engine.load_roles()
     role_opts = [f"{r} – {d['about']}" if d.get("about") else r for r, d in roles.items()]

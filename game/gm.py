@@ -308,7 +308,7 @@ def script(name, *args, text=None, timeout=60):
     try:
         p = subprocess.run([sys.executable, os.path.join(rpgpaths.RPG_ROOT, name), *args], input=text, text=True, timeout=timeout,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
-                           env=os.environ | {"PYTHONUTF8": "1"}, **({} if text is not None else {"stdin": subprocess.DEVNULL}))
+                           env=os.environ | {"PYTHONUTF8": "1", "NEON_ASH_SEAT": rpgpaths.seat()}, **({} if text is not None else {"stdin": subprocess.DEVNULL}))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise GMError(t("gm_err_script", err=e))
     if p.returncode not in (0, 2):
@@ -326,7 +326,7 @@ class Turn:
     def __init__(self, action):
         self.id, self.action = f"{time.time_ns()}", action
         self.rev, self.step, self.raw, self.error, self.note, self.done, self.stopped = 0, "start", "", "", "", False, False
-        self.rolls, self.said = [], None
+        self.rolls, self.said, self.seat = [], None, rpgpaths.seat()
 
     def show(self, **now):
         self.__dict__.update(now)
@@ -338,8 +338,9 @@ class Turn:
             story = [hud.text(" · ".join(names), "caption")] if names else []
         else:
             story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
+        other = hud.author({"by": self.seat}, rpgpaths.load_dict(rpgpaths.STATE_PATH)) if self.seat != rpgpaths.seat() else None  # somebody else is watching
         told = {"said": self.said, "after": self.action, "rolls": self.rolls, "text": visible(self.raw) if self.raw and self.step in ("write", "save") else ""}
-        return {"id": self.id, "rev": self.rev, "action": self.action, "said": self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"]), "step": self.step, "error": self.error, "note": self.note,
+        return {"id": self.id, "rev": self.rev, "action": (f"{other}: " if other else "") + self.action, "said": None if other else self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"], other), "step": self.step, "error": self.error, "note": self.note,
                 "done": self.done, "ui": hud.roll_cards(self.rolls) + story}  # the dice have fallen before the story goes on
 
 
@@ -408,7 +409,8 @@ def saving(turn):
 
 def _run(turn, job, what, sett):
     try:
-        job(turn, what, sett)
+        with rpgpaths.sitting(turn.seat):
+            job(turn, what, sett)
         turn.show(step="done", done=True, note="")
     except Stopped:
         pass
@@ -727,3 +729,32 @@ def press(data, sett):
     with _book:
         script("engine.py", *cmd)
     return {"changed": True}
+
+
+GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment")
+
+
+def press_guest(data):
+    """What a guest may do besides the story: make their character, and everything that concerns only that one."""
+    fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
+    cmd = [str(x) for x in data.get("cmd") or []]
+    if not rpgpaths.player_at(rpgpaths.load_json(rpgpaths.STATE_PATH), rpgpaths.HOST):
+        raise GMError(t("party_not_yet"))
+    with _book:
+        if data.get("form") == "character":
+            script("engine.py", "create", text=json.dumps({k: str(v)[:600] for k, v in fields.items() if k.startswith("cc_")}))
+        elif cmd and cmd[0] in GUEST_MENU and rpgpaths.has_character(rpgpaths.load_json(rpgpaths.STATE_PATH)):
+            script("engine.py", *cmd)
+        else:
+            raise GMError(t("party_look_on"))
+    return {"changed": True}
+
+
+def forget(seat):
+    """Somebody has left for good: their character goes out of the story."""
+    with _book:
+        if busy():
+            raise GMError(t("gm_busy"))
+        state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
+        if isinstance(state.get("party"), dict) and state["party"].pop(seat, None):
+            rpgpaths.save_json(rpgpaths.STATE_PATH, state)

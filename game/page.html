@@ -165,6 +165,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .thing button { flex: none; }
 #ghost { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; background: var(--mine); border: 2px solid var(--accent2); padding: 6px 10px; max-width: 60vw; }
 
+/* a guest has the story and their own character, the rest belongs to the host */
+.guest #voice, .guest #composer, .guest #people, .guest #rest-open, .guest [data-tab=settings], .guest #step button { display: none; }
+#party-urls { font-size: 1.05rem; color: var(--accent); margin-bottom: 8px; user-select: all; overflow-wrap: anywhere; }
+#party-code { font-size: 1.5rem; letter-spacing: .2em; color: var(--accent); user-select: all; }
+#party-guests > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+
 /* nodes of hud.py */
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .column { display: grid; gap: 10px; }
@@ -318,6 +324,18 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <p class="caption">{{w_pace_hint}}</p>
             <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
         </div>
+        <div class="card" id="party">
+            <h2>{{w_party}}</h2>
+            <p class="caption">{{w_party_intro}}</p>
+            <div id="party-open" hidden>
+                <p>{{w_party_go_to}}</p>
+                <div id="party-urls"></div>
+                <p>{{w_party_code}} <b id="party-code"></b></p>
+            </div>
+            <div id="party-guests"></div>
+            <button class="small" id="party-switch"></button>
+            <div id="party-status" class="status-line" role="status"></div>
+        </div>
         <div class="card" id="battery-note">
             <strong>{{w_battery_title}}</strong>
             <p class="caption">{{w_battery}}</p>
@@ -438,6 +456,8 @@ const GEMINI_FALLBACK = __GEMINI_FALLBACK__;
 const ELEVEN_FALLBACK = __ELEVEN_FALLBACK__;
 let settingsCache = {};
 const T = __TEXTS__;
+const GUEST = __GUEST__;  // another device that plays along: party.py
+document.body.classList.toggle('guest', GUEST);
 function fmt(s, v) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); }
 
 function fillSelect(id, models, selected) {
@@ -1037,6 +1057,28 @@ $('composer').addEventListener('submit', e => {
     const text = $('say').value.trim();
     if (text && page.ready) play(speakTo ? {text, to: speakTo} : {text});
 });
+// --- Playing together: the host's side ---
+async function partyApi(what) {
+    let data;
+    try {
+        const res = await fetch('/api/party', what ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)} : {});
+        data = await res.json();
+        $('party-status').textContent = res.ok ? '' : data.detail;
+        if (!res.ok) return;
+    } catch (e) { $('party-status').textContent = T.w_no_server; return; }
+    $('party-open').hidden = !data.open;
+    $('party-code').textContent = data.code;
+    $('party-urls').replaceChildren(...(data.urls.length ? data.urls : [T.w_party_no_net]).map(u => el('div', '', u)));
+    $('party-guests').replaceChildren(...data.guests.map(g => {
+        const row = el('div'), b = el('button', 'small', T.w_party_remove);
+        b.onclick = () => { if (confirm(fmt(T.w_party_remove_ask, {name: g.name}))) partyApi({remove: g.seat}); };
+        row.append(el('span', '', g.name + (g.character ? ' · ' + g.character : ' · ' + T.w_party_no_char)), b);
+        return row;
+    }));
+    $('party-switch').textContent = data.open ? T.w_party_shut : T.w_party_let_in;
+    $('party-switch').onclick = () => partyApi({open: !data.open});
+}
+setInterval(() => { if (!GUEST && tab === 'settings' && !document.hidden) partyApi(); }, 4000);
 function setLanguage(code) { play({cmd: ['language', code]}); }
 function newGame() { if (confirm(T.w_newgame_confirm)) { $('form').replaceChildren(); drawn.form = null; play({cmd: ['newgame']}); } }
 
@@ -1561,10 +1603,16 @@ async function refreshVoices() {
 }
 
 if (localStorage.getItem('batteryNoteOk')) $('battery-note').hidden = true;
-loadLanguages();
-loadData();
-loadModelsOfGM();
-loadCharacters();
+if (GUEST) {
+    refresh();
+    setInterval(() => { if (!running && !document.hidden) refresh(); }, 5000);
+} else {
+    loadLanguages();
+    loadData();
+    loadModelsOfGM();
+    loadCharacters();
+    partyApi();
+}
 </script>
 <script>
 async function stopWebui() {

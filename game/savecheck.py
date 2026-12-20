@@ -40,6 +40,7 @@ def _backups():
 
 
 def backup(state):
+    state = rpgpaths.unseated(state)
     os.makedirs(BACKUP_DIR, exist_ok=True)
     raw = json.dumps(state, sort_keys=True, ensure_ascii=False)
     files = _backups()
@@ -175,6 +176,7 @@ def check(path=None):
         saved, name = restore_latest(need_character=True)
         if saved:  # a game was running: bring it back instead of starting over
             rpgpaths.save_json(path, saved)
+            saved = rpgpaths.seated(saved, rpgpaths.seat())
             return saved, [i18n.t("sc_restored", i18n.current(saved), name=name, broken=os.path.basename(broken))]
         os.remove(path)  # only the state is rebuilt; log.md and rules.md stay
         world.start_save(lang or "en")
@@ -190,6 +192,8 @@ def check(path=None):
         state, name = restore_latest()
         if state is None:
             return None, [i18n.t("sc_no_backup", broken=broken)]
+        rpgpaths.save_json(path, state)
+        state = rpgpaths.seated(state, rpgpaths.seat())
         msgs.append(i18n.t("sc_restored", i18n.current(state), name=name, broken=os.path.basename(broken)))
     elif not raw_ok:
         msgs.append(i18n.t("sc_bad_json", i18n.current(state)))

@@ -49,6 +49,13 @@ import world  # noqa: E402
 STATE_PATH = rpgpaths.STATE_PATH
 SKILLS_PATH = os.path.join(rpgpaths.RPG_ROOT, "data", "skills.json")
 DRAFT_PATH = os.path.join(rpgpaths.SAVE_DIR, "creation_draft.json")
+
+
+def draft_path():
+    """What was typed into the form of a new character: everybody who plays along has one."""
+    return DRAFT_PATH.replace(".json", f"-{rpgpaths.seat()}.json") if rpgpaths.seat() else DRAFT_PATH
+
+
 RULESET = "neon_ash_lite"
 STATS = ["BODY", "REF", "TECH", "MIND", "PRES"]
 STAT_MIN, STAT_MAX, STAT_POINTS = -1, 3, 4
@@ -2168,8 +2175,10 @@ def create_character(raw):
         return
     form = parse_form(raw)
     errors, name, role, stats = validate_form(form)
+    if name and any(same(name, x) for _, p in rpgpaths.others(state) for x in (p.get("name"), p.get("handle")) if x):
+        errors.append(i18n.t("err_name_taken", name=name))  # the story must know who is meant
     if errors:
-        rpgpaths.save_json(DRAFT_PATH, {"values": form, "errors": errors})
+        rpgpaths.save_json(draft_path(), {"values": form, "errors": errors})
         print("NOT CREATED: " + " ".join(errors))  # the form comes back with the values
         return
     lang = i18n.current(state) or "en"
@@ -2222,8 +2231,8 @@ def create_character(raw):
         vis.setdefault("characters", {})[key] = {"name": name, "look": look}
         vis.setdefault("locations", {})
         rpgpaths.save_json(vpath, vis)
-    if os.path.exists(DRAFT_PATH):
-        os.remove(DRAFT_PATH)
+    if os.path.exists(draft_path()):
+        os.remove(draft_path())
     print(f"CREATED: {name} \"{p['handle']}\" – {role}, {p['gender']}. HP {max_hp}, armor {p['armor']}, "
           f"{world.money(p['credits'])}, gear: {', '.join(x['name'] for x in inventory) or '–'}"
           f"{', vehicle: ' + ', '.join(vehicles) if vehicles else ''}.")
@@ -2274,7 +2283,8 @@ def new_game():
         n += 1
         dest = f"{base}-{n}"
     moved = []
-    for name in GAME_FILES:
+    drafts = [x for x in os.listdir(rpgpaths.SAVE_DIR) if re.fullmatch(r"creation_draft-\w+\.json", x)]  # of the guests
+    for name in (*GAME_FILES, *drafts):
         src = os.path.join(rpgpaths.SAVE_DIR, name)
         if os.path.exists(src):
             os.makedirs(dest, exist_ok=True)

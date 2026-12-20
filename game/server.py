@@ -21,6 +21,7 @@ import gm  # noqa: E402
 import hud  # noqa: E402
 import mapview  # noqa: E402
 import i18n  # noqa: E402
+import party  # noqa: E402
 import providers  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
@@ -827,6 +828,10 @@ PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 
 @app.get("/")
 def get_index():
+    return index_page()
+
+
+def index_page(guest=False):
     """The page in the game language: {{key}} in HTML, T.key in the script (lang/<code>.json, keys w_*)."""
     import html as _html
     lang = i18n.current() or i18n.DEFAULT
@@ -838,6 +843,7 @@ def get_index():
     page = page.replace("{{_lang}}", _html.escape(lang))
     page = page.replace("__GEMINI_FALLBACK__", json.dumps(GEMINI_TTS_MODELS))
     page = page.replace("__ELEVEN_FALLBACK__", json.dumps(ELEVEN_MODELS))
+    page = page.replace("__GUEST__", json.dumps(guest))
     page = page.replace("__PROVIDERS__", json.dumps(gm.PROVIDERS))
     page = page.replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
     return Response(page, "text/html; charset=utf-8")
@@ -1666,6 +1672,74 @@ def map_svg():
         raise HTTPException(status_code=404, detail="Spielstand hat keine Karte (map.nodes)")
     return Response(content=mapview.svg(st), media_type="image/svg+xml",
                     headers={"Cache-Control": "no-cache"})
+
+
+# ---------------------------------------------------------------------------
+# Playing together (party.py)
+# ---------------------------------------------------------------------------
+@app.get("/api/party")
+def api_party():
+    return party.overview()
+
+
+@app.post("/api/party")
+def api_change_party(data: dict):
+    """{"open": true | false} or {"remove": seat}."""
+    if "open" in data:
+        (party.let_in if data["open"] else party.shut)()
+    elif data.get("remove"):
+        try:
+            gm.forget(str(data["remove"]))
+        except gm.GMError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        party.remove(str(data["remove"]))
+    return party.overview()
+
+
+@party.door.get("/")
+def guest_index():
+    return join_page() if rpgpaths.seat() == party.NOBODY else index_page(True)
+
+
+def join_page():
+    import html as _html
+    with open(os.path.join(os.path.dirname(PAGE), "join.html"), encoding="utf-8") as f:
+        page = f.read()
+    lang = i18n.current() or i18n.DEFAULT
+    return Response(re.sub(r"\{\{(\w+)\}\}", lambda m: _html.escape(lang if m[1] == "_lang" else i18n.t(m[1], lang)), page), "text/html; charset=utf-8")
+
+
+@party.door.post("/api/join")
+def guest_join(data: dict):
+    key = party.join(data.get("code"), data.get("name"))
+    return Response('{"success": true}', "application/json",
+                    headers={"Set-Cookie": f"{party.COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"})
+
+
+@party.door.get("/api/page")
+def guest_page():
+    st = rpgpaths.load_json(STATE_PATH)
+    out = {"ready": True, "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}
+    if not rpgpaths.player_at(st, rpgpaths.HOST):
+        return out | {"turn": None, "form": {"type": "card", "children": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "body"}]}}
+    if not rpgpaths.has_character(st):
+        return out | {"turn": None, "form": hud.creation_form()}
+    look_on = [{"type": "text", "value": i18n.t("party_look_on"), "style": "caption"}]
+    return out | hud.page(st, _paint) | {"buttons": look_on, "people": [], "reach": [], "talk": None}
+
+
+@party.door.post("/api/play")
+def guest_play(data: dict):
+    try:
+        return gm.press_guest(data)
+    except (gm.GMError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+party.door.get("/api/latest_scene")(api_latest_scene)
+party.door.get("/api/turn")(api_turn)
+party.door.get("/img/{name}")(get_image)
+party.door.get("/map.svg")(map_svg)
 
 
 @app.get("/api/health")

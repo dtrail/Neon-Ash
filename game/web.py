@@ -63,7 +63,7 @@ class App:
         host, origin = headers.get("Host") or "", headers.get("Origin")
         return urlsplit("//" + host).hostname in self.hosts and (not origin or urlsplit(origin).netloc == host)
 
-    def answer(self, method, target, headers, body=b""):
+    def answer(self, method, target, headers, body=b"", client=""):
         """-> Response, whatever happens."""
         try:
             if not self.allowed(headers):
@@ -110,7 +110,7 @@ class App:
                     self.close_connection = True
                     r = as_json({"detail": "Too large"}, 413)
                 else:
-                    r = app.answer(self.command, self.path, self.headers, self.rfile.read(size) if size else b"")
+                    r = app.answer(self.command, self.path, self.headers, self.rfile.read(size) if size else b"", self.client_address[0])
                 try:
                     self.send_response(r.status_code)
                     for k, v in ({"Content-Type": r.media_type, "Content-Length": len(r.body), "X-Content-Type-Options": "nosniff",

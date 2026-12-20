@@ -3,6 +3,8 @@
 The code is in this folder, everything of the player in SAVE_DIR: an update of the game never touches a save, and the API keys in
 settings.json never get near the code. Another place: environment variable NEON_ASH_SAVE.
 """
+import contextlib
+import contextvars
 import json
 import os
 import re
@@ -20,6 +22,63 @@ ASSISTANT_PATH = os.path.join(SAVE_DIR, "assistant.json")  # questions outside o
 CHARACTERS_PATH = os.path.join(SAVE_DIR, "characters.json")
 VOICED_DIR = os.path.join(SAVE_DIR, "voiced")  # the recordings of the last scenes: listening again costs nothing
 VOICE_CATALOG_PATH = os.path.join(SAVE_DIR, "voice_catalog.json")
+
+
+# Playing together: the save has one "player", the host's, and the characters of the guests under "party". Whoever sits at a seat
+# loads the save with their own character in the player's place, and saving puts everything back where it belongs. So the rest
+# of the game knows only "the player". The seat comes from the server, or for the scripts from the environment.
+HOST = ""
+PERSONAL = ("player", "character_created", "since", "payments")  # belongs to one character, everything else to all of them
+_seat = contextvars.ContextVar("seat", default=os.environ.get("NEON_ASH_SEAT") or HOST)
+
+
+def seat():
+    return _seat.get()
+
+
+@contextlib.contextmanager
+def sitting(who):
+    before = _seat.set(who)
+    try:
+        yield
+    finally:
+        _seat.reset(before)
+
+
+def _party(state):
+    return {k: v for k, v in state["party"].items() if isinstance(v, dict)} if isinstance(state.get("party"), dict) else {}
+
+
+def seated(state, who):
+    """The save as `who` sees it."""
+    if who == HOST or not isinstance(state, dict) or state.get("seat"):
+        return state
+    party, host = _party(state), {k: state[k] for k in PERSONAL if k in state}
+    mine = party.pop(who, None) or {"character_created": False}
+    return {k: v for k, v in state.items() if k not in PERSONAL} | mine | {"party": party | {HOST: host}, "seat": who}
+
+
+def unseated(state):
+    """And as it is stored."""
+    if not isinstance(state, dict) or not state.get("seat"):
+        return state
+    party, mine = _party(state), {k: state[k] for k in PERSONAL if k in state}
+    host = party.pop(HOST, {})
+    if mine.get("character_created"):
+        party[state["seat"]] = mine
+    return {k: v for k, v in state.items() if k not in (*PERSONAL, "seat")} | host | {"party": party}
+
+
+def player_at(state, who):
+    """The character of a seat | None."""
+    one = seated(unseated(state), who) if who != HOST else unseated(state)
+    return one.get("player") if isinstance(one, dict) and one.get("character_created") and isinstance(one.get("player"), dict) else None
+
+
+def others(state):
+    """The characters that play along with this one: [(seat, player)]."""
+    here = (state or {}).get("seat") or HOST
+    return [(s, p) for s in (HOST, *sorted(x for x in _party(unseated(state or {})) if x != HOST)) if s != here for p in [player_at(state, s)] if p]
 
 
 def _lenient(raw):
@@ -40,7 +99,8 @@ def parse_json(raw, default=None):
 def load_json(path, default=None):
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return parse_json(f.read(), default)
+            data = parse_json(f.read(), default)
+        return seated(data, seat()) if path == STATE_PATH else data
     except (OSError, UnicodeDecodeError):  # a model saved it in another encoding / cut a character in half
         return default
 
@@ -77,6 +137,7 @@ def has_character(state):
 def save_json(path, data):
     """Atomic write: a crash mid-write can never leave a half-written save."""
     import tempfile
+    data = unseated(data)  # also the backups: every file of the save looks the same, whoever wrote it
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp",
                                dir=os.path.dirname(path) or ".")
     try:

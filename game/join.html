@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="{{_lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Ash</title>
+<style>
+body { background: #0b0f19; color: #e0f0ff; font: 16px/1.5 'Courier New', 'Droid Sans Mono', monospace; margin: 0; padding: 24px 16px; }
+form { max-width: 26rem; margin: 0 auto; }
+h1 { color: #00ffcc; font-size: 1.3rem; }
+label { display: block; color: #93a5c4; margin: 14px 0 4px; }
+input, button { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; border-radius: 2px; }
+input { background: #070a12; color: inherit; border: 1px solid #2a3a5a; }
+input:focus { outline: none; border-color: #00ffcc; }
+#code { font-size: 1.5rem; letter-spacing: .3em; }
+button { background: #00ffcc; border: 0; color: #0b0f19; font-weight: bold; margin-top: 18px; min-height: 46px; }
+#wrong { color: #ff6b94; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<form id="join">
+    <h1>{{party_join_title}}</h1>
+    <p>{{party_join_text}}</p>
+    <label for="name">{{party_your_name}}</label>
+    <input id="name" maxlength="24" autocomplete="nickname" required>
+    <label for="code">{{party_code}}</label>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" required>
+    <p id="wrong" role="alert"></p>
+    <button>{{party_join}}</button>
+</form>
+<script>
+document.getElementById('join').addEventListener('submit', async e => {
+    e.preventDefault();
+    const wrong = document.getElementById('wrong'), value = id => document.getElementById(id).value;
+    wrong.textContent = '';
+    try {
+        const res = await fetch('/api/join', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: value('name'), code: value('code')})});
+        if (res.ok) { location.reload(); return; }
+        wrong.textContent = (await res.json()).detail;
+    } catch (err) { wrong.textContent = '{{w_no_server}}'; }
+});
+</script>
+</body>
+</html>
