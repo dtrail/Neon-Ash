@@ -1472,6 +1472,18 @@ class TurnScriptTests(unittest.TestCase):
             self.run_turn("[Narrator]: Zahltag.\nDO: credits +400 | credits -800")
             self.assertEqual(self.player()["credits"], left)
 
+    def test_people_use_the_nickname(self):
+        import engine
+        st = rpgpaths.load_json(rpgpaths.STATE_PATH)
+        for nick, there in (("Godis", True), (st["player"]["name"], False), ("", False)):
+            st["player"]["handle"] = nick
+            rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+            self.assertEqual('People call the player "Godis"' in engine.scene_format()[1], there)
+            out = subprocess.run([sys.executable, os.path.join(ROOT, "engine.py"), "status"], capture_output=True, text=True, env=dict(os.environ)).stdout
+            self.assertEqual('known as "Godis"' in out, there)
+            said = engine.say_text(st, {"to": "Nilo", "how": "call", "words": "Hi"})
+            self.assertTrue(said.startswith(("Godis" if there else st["player"]["name"]) + " says to Nilo"), said)
+
     def rolled(self, ok=True, on="Persuasion", dv=13, **more):
         rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "Versuch", "at": 1, "did": [], "rolls": [{"on": on, "ok": ok, "dv": dv} | more]})
 
@@ -1957,7 +1969,7 @@ class StoryTurnTests(unittest.TestCase):
 
     def test_act_opens_the_turn_and_the_scene_closes_it(self):
         out = self.run_engine("act", "Den Chip nehmen")
-        for want in ("PLAYER ACTION: Den Chip nehmen", "Vex (Hacker)"):
+        for want in ("PLAYER ACTION: Den Chip nehmen", 'Vex, known as "Glitch" (Hacker)'):
             self.assertIn(want, out)
         self.assertTrue(os.path.exists(rpgpaths.OPEN_TURN_PATH))
         self.turn("[Narrator]: Der Chip ist warm.")
