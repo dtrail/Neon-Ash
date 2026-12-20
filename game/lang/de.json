@@ -472,6 +472,8 @@
   "talent_friends_info": "Alles im Laden kostet 10 % weniger.",
   "talent_scavenger": "Plünderer",
   "talent_scavenger_info": "Gewonnene Kämpfe bringen die Hälfte mehr Beute.",
+  "w_bar_show": "Leiste oben ausklappen",
+  "w_bar_hide": "Leiste oben einklappen",
   "w_text_off": "Text aus",
   "w_text_on": "Text ein",
   "w_zoom": "Bild in groß, antippen schließt es",

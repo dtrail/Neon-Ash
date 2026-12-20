@@ -101,12 +101,21 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .placed #scroll { --said: rgba(38, 56, 96, .55); --mine: rgba(84, 30, 66, .55); }  /* placed = there is a picture of the place behind everything */
 .placed .scene { background: rgba(11, 15, 25, .5); padding: 10px 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .placed #view { border-color: transparent; }
+/* the bar on top folded away, on the story page of a phone: its room goes to the story */
+#fold { margin-right: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#fold.low { color: var(--accent2); }
+.staged #view { left: 0; pointer-events: none; } #view button { pointer-events: auto; flex: none; } #view #fold { flex: 0 1 auto; }
+.folded #status, .folded #tabs, .folded #rest-open span { display: none; }
+.folded #stage { --h: max(300px, min(56dvh + 150px, 760px)); }
+@media (min-width: 900px) { #fold { display: none; } }
 .placed #choices .card, .placed #choices .caption, .placed #now, .placed #voice { background: rgba(11, 15, 25, .72); padding: 8px 12px; }
 .placed #choices button:not(.filled) { background: rgba(11, 15, 25, .78); }
 .placed #choices button:disabled { opacity: 1; color: var(--dim); }
 .bare #stage { --h: 100%; }  /* only the picture, until the next tap */
 .bare #stage-box, .bare #chat, .bare #choices, .bare #voice { display: none; }
 #stage.ended { --h: max(260px, min(46dvh, 600px)); }  /* on a phone the choices must fit below it */
+.folded #stage.ended { --h: max(260px, min(46dvh + 150px, 760px)); }
+.folded.bare #stage { --h: 100%; }
 .staged #chat, .staged #now-ui, .staged #now-action { display: none; }
 .staged #now { border: 0; margin: 0 0 12px; }
 .staged #step { margin: 0; }
@@ -176,7 +185,7 @@ td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(
 td:not(:first-child), th:not(:first-child) { text-align: right; }
 tr:not(:first-child) th { color: var(--accent); padding-top: 14px; }
 td button.small { min-height: 36px; white-space: nowrap; }
-nav button.news::after { content: " ●"; color: var(--accent2); }
+nav button.news::after, #fold.news::after { content: " ●"; color: var(--accent2); }
 ul { margin: 0 0 8px; padding-left: 18px; }
 #tab-map img { width: 100%; height: auto; display: block; }
 .stats { display: grid; grid-template-columns: 1fr 2.2em; align-items: center; gap: 0 8px; }
@@ -240,7 +249,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     <section id="tab-game" class="page active">
         <div id="stage-fill" hidden></div>
         <img id="stage-place" alt="" hidden>
-        <div id="view" hidden><button class="small" id="rest-open">⏸ {{w_rest}}</button><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
+        <div id="view" hidden><button class="small" id="fold" aria-controls="status tabs"></button><button class="small" id="rest-open" aria-label="{{w_rest}}">⏸<span> {{w_rest}}</span></button><button class="small" id="text-off"></button><button class="small" id="stage-log"></button></div>
         <div id="scroll">
             <div id="form" hidden></div>
             <div id="chat">{{w_loading_save}}</div>
@@ -463,7 +472,25 @@ function switchTab(name) {
     tab = name;
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    showBar();
 }
+// The bar on top (values and tabs) can be folded away on the story page. The other pages keep it: it is the way back.
+let folded = localStorage.getItem('bar') === 'folded';
+function showBar() {
+    const away = folded && tab === 'game' && !form && !wide.matches, hp = $('status').querySelector('.badge'), b = $('fold');
+    document.body.classList.toggle('folded', away);
+    b.textContent = away ? '▾ ' + (hp ? hp.textContent : '') : '▴';
+    b.classList.toggle('low', away && !!hp && hp.classList.contains('error'));  // what must not be missed stays in sight
+    b.classList.toggle('news', away && !!document.querySelector('nav button.news'));
+    b.title = away ? T.w_bar_show : T.w_bar_hide;
+    b.setAttribute('aria-label', (b.title + ' ' + b.textContent.slice(2)).trim());
+    b.setAttribute('aria-expanded', String(!away));
+}
+$('fold').addEventListener('click', () => {
+    folded = !folded;
+    try { localStorage.setItem('bar', folded ? 'folded' : 'open'); } catch (e) {}
+    showBar();
+});
 $('tabs').addEventListener('click', e => { if (e.target.dataset.tab) switchTab(e.target.dataset.tab); });
 wide.addEventListener('change', () => switchTab(wide.matches ? tab : 'game'));
 
@@ -882,7 +909,7 @@ async function refresh() {
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);
     }
-    showStage(); showPeople();
+    showStage(); showPeople(); showBar();
     if (data.turn && !running) follow(data.turn);  // the page was closed while the game master was writing
     lock();
     clearTimeout(painted.timer);
