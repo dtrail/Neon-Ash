@@ -360,11 +360,24 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <span id="model-status" style="font-size:0.75rem; opacity:0.8;"></span>
             <label><input type="checkbox" id="audio-toggle" > {{w_audio_on}}</label>
             <label for="voice-mode">{{w_voice_mode}}</label>
-            <select id="voice-mode" onchange="saveSettings(true); setStage(stage.key, stageFrom, stage.live)">
+            <select id="voice-mode" onchange="showEngines(); saveSettings(true); setStage(stage.key, stageFrom, stage.live)">
                 <option value="talk">{{w_voice_talk}}</option>
                 <option value="all">{{w_voice_all}}</option>
             </select>
             <p class="caption">{{w_voice_hint}}</p>
+            <div id="narrator-own" hidden>
+                <label for="narrator-engine">{{w_narrator_engine}}</label>
+                <select id="narrator-engine" onchange="showEngines(); saveSettings(true)">
+                    <option value="">{{w_narrator_same}}</option>
+                    <option value="edge">{{w_eng_edge}}</option>
+                    <option value="local">{{w_eng_local}}</option>
+                    <option value="gemini">{{w_eng_gemini}}</option>
+                    <option value="elevenlabs">ElevenLabs Cloud</option>
+                    <option value="azure">{{w_eng_azure}}</option>
+                    <option value="server">{{w_eng_server}}</option>
+                </select>
+                <p class="caption">{{w_narrator_hint}}</p>
+            </div>
             <p style="font-size:0.75rem; opacity:0.8; margin:4px 0 10px 0;">{{w_battery_title}}: {{w_battery}}</p>
             <label>{{w_engine}}</label>
             <select id="tts-engine">
@@ -1193,7 +1206,6 @@ async function loadSettingsForm() {
     $('speech-url').value = sData.speech_url || '';
     $('speech-model').value = sData.speech_model || '';
     showSpeechVoices(sData.speech_voices || {});
-    $('speech').hidden = $('tts-engine').value !== 'server';
     document.getElementById('azure-region').value = sData.azure_region || "westeurope";
     document.getElementById('images-toggle').checked = !!sData.images_enabled;
     document.getElementById('image-engine').value = (sData.image_engine && sData.image_engine !== 'off') ? sData.image_engine : "pollinations";
@@ -1201,6 +1213,8 @@ async function loadSettingsForm() {
     document.getElementById('cf-account').value = sData.cloudflare_account_id || "";
     document.getElementById('auto-narrate').checked = sData.auto_narrate !== false;
     $('voice-mode').value = sData.voice_narrator === true ? 'all' : 'talk';
+    $('narrator-engine').value = sData.voice_narrator_engine || '';
+    showEngines();
     $('pace').value = sData.pace || 3; paceName();
     $('local-family').value = ['kokoro', 'kokoro_hd'].includes(sData.local_voice_family) ? sData.local_voice_family : 'piper';
     $('voice-lines').checked = sData.voice_lines === true;
@@ -1337,6 +1351,7 @@ async function saveSettings(skipLoad) {
         // voices/elevenlabs_voices intentionally omitted: server-side merge keeps stored maps.
         auto_narrate: document.getElementById('auto-narrate').checked,
         voice_narrator: $('voice-mode').value !== 'talk',
+        voice_narrator_engine: $('narrator-engine').value,
         pace: Number($('pace').value),
         local_voice_family: $('local-family').value,
         voice_lines: $('voice-lines').checked,
@@ -1365,7 +1380,11 @@ async function saveSettings(skipLoad) {
 }
 
 // --- A speech server of one's own ---
-$('tts-engine').addEventListener('change', () => { $('speech').hidden = $('tts-engine').value !== 'server'; });
+function showEngines() {  // a silent narrator needs no engine; a speech server of one's own needs its address, whoever uses it
+    $('narrator-own').hidden = talkMode();
+    $('speech').hidden = $('tts-engine').value !== 'server' && (talkMode() || $('narrator-engine').value !== 'server');
+}
+$('tts-engine').addEventListener('change', showEngines);
 async function askSpeech(path, body) {  // -> the answer, or null with the reason on the page
     const res = await fetch('/api/speech/' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}).catch(() => null);
     if (res && res.ok) return res;
@@ -1456,7 +1475,8 @@ async function lineUrl(k) {
         if (res.status === 202) continue;  // not made yet
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            $('tts-status').innerText = '❌ ' + T.w_tts_error + (err.detail || res.status);
+            my.trouble = '❌ ' + T.w_tts_error + (err.detail || res.status);
+            $('tts-status').innerText = my.trouble;
             return null;
         }
         my.urls[k] = URL.createObjectURL(await res.blob());
@@ -1469,18 +1489,22 @@ async function playLine(k, chain) {  // chain: the next parts follow (the whole 
     if (old) old.pause();
     if (!lines.urls[k]) st.innerText = T.w_line_wait;
     const url = await lineUrl(k);
-    if (!url || mine !== lineTurn) return;
+    if (mine !== lineTurn) return;
+    const next = lines && lines.parts.find(p => p > k);
+    if (!url) {  // one engine is out of order: the other one goes on, the status line keeps the reason
+        if (chain && next !== undefined) playLine(next, true);
+        return;
+    }
     const audio = keepPlaying(new Audio(url));
     currentAudio = audio;
     audio.ontimeupdate = () => followLine(audio, k);
     audio.onended = () => {
         if (audio !== currentAudio) return;
-        const next = lines && lines.parts.find(p => p > k);
         if (chain && next !== undefined) { toPart(next); playLine(next, true); }
-        else st.innerText = T.w_done;
+        else st.innerText = lines && lines.trouble || T.w_done;
     };
     if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
-    try { await audio.play(); st.innerText = T.w_playing; } catch (e) { st.innerText = T.w_autoplay; }
+    try { await audio.play(); st.innerText = lines && lines.trouble || T.w_playing; } catch (e) { st.innerText = T.w_autoplay; }
 }
 function toPart(k) {  // the whole scene is read: the stage goes to the line where the next part begins
     if (talkMode() || !staged() || stage.live || voiceKey !== stage.key) return;

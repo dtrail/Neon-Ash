@@ -196,6 +196,9 @@ Settings → *Enable voice narration*. New scenes are read as soon as they are t
 The narration is mostly the biggest part of a scene, so this spares a lot of the free quotas. Settings → *Voices* → *Read the whole
 scene* brings the narrator back. A scene is voiced once and kept: hearing it again costs nothing.
 
+**A narrator with an engine of its own:** with *Read the whole scene*, choose one under *The narrator speaks with*. Edge for the
+narrator and offline voices for the characters costs nothing and starts quickly, because both work at the same time.
+
 | Engine | Cost | Needs |
 |---|---|---|
 | Gemini | generous free tier with a daily limit (*) | Gemini key |
