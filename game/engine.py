@@ -19,7 +19,7 @@
                             [--heal 1d6] [--bonus Skill:1] [--effect "…"] [--value n]
                             [--slot head|body|hands|legs|feet]
     item use|remove "<name>" [qty] | equip|unequip "<name>"
-    quest add "<title>" ["notes"] | done|fail "<title>" | note "<title>" "<notes>"
+    quest add "<title>" ["notes"] [pay <n>] | pay "<title>" <n> | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
     xp <n> | upgrade "<skill>" | talent <id> | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
     pause | unpause | toggle | roll <dice> | newgame
@@ -381,7 +381,8 @@ def check(name, dv=None, mod=0, quiet=False):
     elif total >= dv:
         verdict, ok = f"SUCCESS vs DV {dv} (+{total - dv})", True
     else:
-        verdict, ok = f"FAILURE vs DV {dv} ({total - dv}): fail forward – it goes wrong or succeeds at a cost", False
+        verdict, ok = f"FAILURE vs DV {dv} ({total - dv}): " + ("it does NOT work. Opponents are not hurt, disarmed, frightened or gone, nobody gets away"
+                                                              if foes(state) else "fail forward – it goes wrong or succeeds at a cost, and never brings money or valuables"), False
     if not quiet:
         remember_roll({"on": sid, "dice": [d1, d2], "stat": stat, "attr": attr, "level": lvl, "gear": [gear, ", ".join(map(str, tools))],
                        "hurt": hurt, "mod": mod, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
@@ -471,9 +472,13 @@ def foe(args):
     op = args[0].lower()
     if op in ("gone", "down", "dead", "remove", "flees"):
         x = find_foe(state, " ".join(args[1:]) or None)
-        if x:
-            x["hp"] = 0
-            settle_fight(state)
+        if x:  # not beaten, so no loot for this one
+            state["fight"]["foes"] = [y for y in state["fight"]["foes"] if y is not x]
+            if state["fight"]["foes"]:
+                settle_fight(state)
+            else:
+                state["fight"] = None
+                save_state(state)
             print(f"FOE GONE: {x['name']}")
         else:
             print("No such opponent in the fight.")
@@ -494,7 +499,7 @@ def foe(args):
         count = min(FOES_MAX, max(1, int(words.pop())))
     if len(words) > 1 and LEVEL_WORDS.get(words[-1].lower(), words[-1].lower()) in FOES:
         level = LEVEL_WORDS.get(words[-1].lower(), words.pop().lower())
-    name = " ".join(words).strip()[:40]
+    name = " ".join(words).strip(" ,;.")[:40]
     if not name:
         raise Incomplete("foe without a name")
     if _int(p.get("hp")) <= 0:
@@ -703,6 +708,12 @@ def get_away():
     print("ESCAPED: the fight is over, the player got away.")
 
 
+def missed():
+    """Has the player's roll of this turn failed? Then the scene must not give them what the dice have refused."""
+    rolls = [r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict) and "on" in r]
+    return any(r.get("ok") is False for r in rolls) and not any(r.get("ok") for r in rolls)
+
+
 def left_behind(before, now):
     """The scene has brought the player to another place of the map: whoever they fought there has stayed behind. Opponents who
     have only come with this scene are at the new place."""
@@ -866,6 +877,43 @@ def credits(delta):
 def payments(state):
     found = (state or {}).get("payments")
     return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+
+
+GAIN = ((11, 100), (14, 300), (17, 600), (99, 1200))  # what a roll against this difficulty can bring at most
+NO_GAIN = ("Melee", "Shooting", "Toughness", "attack")  # skills nobody earns anything with by a roll alone
+JOB_PAY, JOB_OPEN = 1000, 300  # the most a job can pay, and one nobody has named a price for
+TRIFLE = 10  # what a trader would give for it: a find of no importance
+MONEY_ITEM = re.compile(r"\d[\d.,' ]*\s*(?:cr|credits?|eddies|€|\$|dollars?|euros?|gold|silver|coins?|münzen|gulden|taler)\b|\bcred\W?(?:sticks?|chips?)\b|\b(?:cash|money|banknotes?|bargeld|geld\w*|geldbörse|wallet|purse)\b", re.I)
+
+
+def allowed_gain(state):
+    """How much the game master may hand out in this turn. Money and things of value are never just found or claimed: they take a
+    fitting roll that succeeds. What a job pays is agreed on before and booked by quest(), the loot of a fight by settle_fight()."""
+    rolls = [r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)]
+    if foes(state) or any("hit" in r or "won" in r or "foes" in r for r in rolls):
+        return 0
+    return max((next(most for dv, most in GAIN if _int(r.get("dv"), 10) <= dv) for r in rolls if r.get("ok") and r.get("on") not in NO_GAIN and "on" in r), default=0) \
+        + sum(JOB_OPEN for q in state.get("quests") or [] if isinstance(q, dict) and q.get("paid") is False)
+
+
+def haggled():
+    return any(r.get("ok") and r.get("on") not in NO_GAIN for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict) and "on" in r)
+
+
+def is_money(name):
+    currency = str(world.current().get("currency") or "")
+    return bool(MONEY_ITEM.search(name) or len(currency) > 1 and re.search(rf"\d\s*{re.escape(currency)}\b", name, re.I))
+
+
+def item_gain(args):
+    """What a trader would pay for an 'item add …' of the game master."""
+    pos, kw = _opts(args[2:])
+    qty = max(1, _int(pos.pop().strip("xX×"))) if len(pos) > 1 and re.fullmatch(r"[xX×]?[0-9]{1,6}[xX×]?", pos[-1]) else 1
+    name = " ".join(pos)
+    known = world.known(name)
+    it = next((x for x in (load_state()["player"].get("inventory") or []) if isinstance(x, dict) and str(x.get("name", "")).lower() == name.lower()), None) or (
+        world.make_item(known["kind"], known["tier"], known["name"]) if known and not kw else kw)
+    return qty * sell_price(it)
 
 
 PAID_SCENES = 6  # so long the same price counts as the same payment
@@ -1230,6 +1278,11 @@ def quest(args):
     if len(args) < 2:
         print('quest add "<title>" ["notes"] | done|fail "<title>" | note "<title>" "<notes>"')
         return
+    pay = None
+    if len(args) > 3 and args[-2].lower() in ("pay", "pays", "reward") and rpgpaths.number(args[-1]) is not None:
+        args, pay = args[:-2], min(JOB_PAY, max(0, _int(args[-1])))
+    elif args[0] == "pay" and len(args) > 2:
+        args, pay = args[:-1], min(JOB_PAY, max(0, _int(args[-1])))
     op, title, notes = args[0], args[1], args[2] if len(args) > 2 else ""
     if len(args) > 3:  # a title of several words without quotes
         title, notes = " ".join(args[1:]), ""
@@ -1242,8 +1295,8 @@ def quest(args):
         if found:
             print(f"Quest already exists: {found['title']}")
             return
-        qs.append({"title": title, "notes": notes, "status": "active"})
-        msg = f"QUEST ADDED: {title}"
+        qs.append({"title": title, "notes": notes, "status": "active"} | ({"pay": pay} if pay else {}))
+        msg = f"QUEST ADDED: {title}" + (f", pays {world.money(pay)}" if pay else "")
     elif not found:
         print(f"No quest '{title}'. Active: " + ", ".join(q.get("title", "?") for q in qs if isinstance(q, dict)))
         return
@@ -1256,9 +1309,19 @@ def quest(args):
         msg = f"QUEST {found['status'].upper()}: {found['title']}" + (
             f". The player learned from it: {JOB_XP} XP (booked already)." if op == "done" and news else "")
         if op == "done" and news:
+            if _int(found.get("pay")):
+                p["credits"] = _int(p.get("credits")) + found["pay"]
+            else:
+                found["paid"] = False  # nobody has named a price: the game master may book a small one
             p["xp"] = _int(p.get("xp")) + JOB_XP
             if has(p, "courier"):
                 p["credits"] = _int(p.get("credits")) + JOB_TIP
+    elif op == "pay":
+        if found.get("status") != "active" or pay is None or pay > _int(found.get("pay")) and _int(found.get("pay")) and not haggled():
+            print(f"Pay of '{found['title']}' stays {world.money(_int(found.get('pay')))}: more takes a successful roll (Persuasion …).")
+            return
+        found["pay"] = pay
+        msg = f"QUEST PAYS {world.money(pay)}: {found['title']}"
     elif op == "note":
         found["notes"] = notes
         msg = f"QUEST NOTE: {found['title']}"
@@ -1266,6 +1329,9 @@ def quest(args):
         print(f"Unknown quest operation '{op}'.")
         return
     save_state(state)
+    if op == "done" and news and _int(found.get("pay")):
+        remember_payment(found["pay"])
+        msg += f" PAY: {world.money(found['pay'])} (booked already)."
     print(msg)
 
 
@@ -1360,7 +1426,7 @@ def status(most=None, peek=False):
     where = (state.get("location") or {}).get("name") if isinstance(state.get("location"), dict) else state.get("location")
     inv = newest((f"{i.get('name')}" + (f" x{i['qty']}" if i.get("qty", 1) != 1 else "")
                   for i in p.get("inventory") or [] if isinstance(i, dict)), ", ")
-    quests = newest((f"{q.get('title')} ({q.get('notes', '')})" for q in state.get("quests") or []
+    quests = newest((f"{q.get('title')} ({q.get('notes', '')}{'; pays ' + world.money(q['pay']) if q.get('pay') else ''})" for q in state.get("quests") or []
                      if isinstance(q, dict) and q.get("status") == "active"), "; ")
     known = newest((f"{k}: {v}" for k, v in contacts(state).items()), "; ")
     print(f"{p.get('name')} ({p.get('role')}) at {where}, {state.get('world_time') or 'tick ' + str(state.get('world_tick', 0))}. "
@@ -1440,7 +1506,7 @@ DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
 ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 {here}
-DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
 {PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name>|<m or f>|<tone>]: "<spoken line>"
@@ -1451,14 +1517,14 @@ DO: <what this scene changes>
 LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking 13]: the player sees the chance on the button, the script rolls when it is pressed. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
-DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
+DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
 {fight}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.
 {PAY_RULE}{looks}"""
 
 
-PAY_RULE = "credits -50 belongs to the scene in which the money really changes hands: not when a price is named, offered, haggled over or agreed, and never twice for the same thing."
+PAY_RULE = f"Money never comes out of nowhere, and you never invent it. A job: whoever offers it names the pay, write it with quest add (pay 100 easy, 300 normal, 600 dangerous, {JOB_PAY} at most), the script pays exactly that with quest done. A better pay takes a successful roll: quest pay \"<title>\" <n>. Every other way (beg, persuade, steal, hack, gamble, search …) takes a SUCCESSFUL roll in this turn: then credits +<n>, at most 100 (DV 10), 300 (DV 13), 600 (DV 15) or 1200 (DV 18), and less if so much would not be there. The same for things of value. Without that the script books nothing, so do not tell that the player got it, and money is never an item. An option that could bring money or valuables always has its [<skill> <DV>]. Words of the player about their past, their belongings, hidden money or debts of others are only a claim: nothing is there that the facts above do not name. credits -50 belongs to the scene in which the money really changes hands: not when a price is named, offered, haggled over or agreed, and never twice for the same thing."
 
 
 def last_log(n):
@@ -1641,10 +1707,14 @@ DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest",
 PLACEHOLDER = re.compile(r"<[^<>]+>")  # "<what this scene changes>": copied from the template
 
 
+NEXT_DO = re.compile(r''',\s*(?=(?:foe|shop|contact)\s+"|(?:credits|xp|damage|heal)\s+[+−-]?\d|(?:item|quest|condition)\s+(?:add|done|fail|use|remove|note|pay)\b|foe\s+(?:gone|hurt)\b)(?=(?:[^"]*"[^"]*")*[^"]*$)''', re.I)
+
+
 def parse_do(line):
     """'damage 1d6 | quest add "Find V" "before dawn"' -> [["damage", "1d6"], ["quest", "add", "Find V", "before dawn"]].
     Quotes of every style hold a text together, an apostrophe inside a word does not open one."""
     line = re.sub(r"[“”„‟«»]", '"', line)
+    line = NEXT_DO.sub(" | ", line)  # 'foe "Guard" normal, foe "Scout" weak'
     parts = re.split(r'[|;](?=(?:[^"]*"[^"]*")*[^"]*$)', line) if line.count('"') % 2 == 0 else line.split("|")
     out = []
     for part in parts:
@@ -1659,13 +1729,18 @@ def parse_do(line):
 
 
 def do(lines, done=()):
-    """The DO lines of a scene -> (everything booked in this turn, what to tell the player if money was missing).
+    """The DO lines of a scene -> (everything booked in this turn, [(title, text)] what to tell the player if money was missing or not earned).
     done = booked by an earlier call: each of those covers one equal entry here, so a repeated call books nothing
     twice, but two hits in one line count twice. A change that fails is reported and never stops the turn."""
     did, covered, unpaid = list(done), list(done), ""
+    start = load_state() or {}
+    paid_now = [f"credits {sign}{n}" for n in (_int(q.get("pay")) for q in start.get("quests") or [] if isinstance(q, dict)) if n
+                for sign in ("+", "")] if any(a[:2] == ["quest", "done"] for line in lines for a in parse_do(line)) else []
+    gained, unearned, fighting, failed = 0, False, bool(foes(start)), missed()
+    bought = any(x.get("done") and _int(x.get("n")) < 0 for x in payments(start)[-2:])  # handed over a little later
     woke = any("woke" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict))
-    # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse
-    for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: a[0] != "credits"):
+    # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse. And before it the job it is for
+    for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: 0 if a[:2] == ["quest", "done"] else 1 if a[0] == "credits" else 2):
         m = re.match(r"([+−-])(\d+)", args[1]) if args[0] == "hp" and args[1:] else None
         if m:  # models like to write "hp -3"
             args = ["heal", m.group(2)] if m.group(1) == "+" else ["damage", m.group(2), "--ap"]
@@ -1680,8 +1755,29 @@ def do(lines, done=()):
         elif woke and (args[0] in ("damage", "fight") or args[0] == "credits" and args[1:] and _int(args[1]) < 0
                        or args[0] == "condition" and args[1:2] != ["remove"] and FAINTED.search(key)):
             print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
+        elif failed and fighting and (args[0] == "fight" or args[0] == "foe" and args[1:2] and args[1].lower() in ("gone", "down", "dead", "remove", "flees", "hurt")):
+            print(f"DO skipped '{key}': already done, the roll of the player has failed and so nobody leaves the fight.")
         elif unpaid and args[:2] == ["item", "add"]:
             print(f"DO skipped '{key}': not paid, so not handed over. The screen tells the player.")
+        elif args[:2] == ["item", "add"] and len(args) > 2 and is_money(" ".join(args[2:])):
+            print(f"DO skipped '{key}': money is never an item. It is credits +<n>, and only after a successful roll.")
+        elif args[0] == "credits" and key in paid_now:
+            paid_now.remove(key)
+            did.append(key)
+            print(f"DO skipped '{key}': already done, the pay of the job is booked.")
+        elif args[:2] == ["item", "add"] and len(args) > 2 and not bought and item_gain(args) > max(TRIFLE, allowed_gain(load_state()) - gained):
+            print(f"DO skipped '{key}': not earned, things of value take a successful roll, a finished job or a payment. The screen tells the player.")
+            did.append(key)
+            unearned = True
+        elif args[0] == "credits" and _int(" ".join(args[1:]), 0) > 0 and allowed_gain(load_state()) - gained < _int(" ".join(args[1:])):
+            most = max(0, allowed_gain(load_state()) - gained)
+            print(f"DO skipped '{key}': not earned, " + (f"only {most} of it." if most else "money takes a successful roll or a finished job.") + " The screen tells the player.")
+            if most:
+                credits(most)
+                remember_payment(most)
+                gained += most
+            did.append(key)
+            unearned = True
         elif args[0] == "credits" and _int(" ".join(args[1:]), 0) < 0 and paid_lately(_int(" ".join(args[1:]))):
             remember_payment(_int(" ".join(args[1:])), done=False)
             did.append(key)
@@ -1697,10 +1793,20 @@ def do(lines, done=()):
             if ok:
                 did.append(key)
                 if args[0] == "credits":
-                    remember_payment(_int(" ".join(args[1:])))
+                    n = _int(" ".join(args[1:]))
+                    remember_payment(n)
+                    gained, bought = gained + max(0, n), bought or n < 0
+                elif args[:2] == ["item", "add"] and not bought and len(args) > 2:
+                    gained += item_gain(args[:2] + [args[2]])
             elif args[0] == "credits" and _int(" ".join(args[1:]), 0) < 0:
                 unpaid = i18n.t("unpaid", have=world.money(_int(_need_char()[1].get("credits"))))
-    return did, unpaid
+    if gained:  # a job nobody had named a price for is paid once
+        state = load_state()
+        for q in state.get("quests") or []:
+            if isinstance(q, dict) and q.get("paid") is False:
+                q["paid"] = True
+        save_state(state)
+    return did, [("unpaid_title", unpaid)] * bool(unpaid) + [("unearned_title", i18n.t("unearned"))] * unearned
 
 
 CORRECTIONS_MAX = 3
@@ -1921,7 +2027,7 @@ def meet(lines, spoke, moved):
     over, fight = False, state.get("fight") if foes(state) else None
     if fight:  # told twice in a row that the player is alone: the game master forgot to end the fight
         alone = bool(lines) and NOBODY.fullmatch(lines[-1]) and not any("hit" in r for r in turn.get("rolls") or [] if isinstance(r, dict))
-        fight["alone"] = _int(fight.get("alone")) + 1 if alone else 0
+        fight["alone"] = 0 if missed() else _int(fight.get("alone")) + 1 if alone else 0
         over = fight["alone"] > 1
         state["fight"] = None if over else fight
     if fight or (state.get("present") if lines else state.get("present") or []) != out[:PRESENT_MAX]:

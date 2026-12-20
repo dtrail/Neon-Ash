@@ -131,6 +131,21 @@ class FightTests(Base):
         self.run_engine("fight", "end")
         self.assertFalse(engine.foes(self.state()))
 
+    def test_a_failed_escape_is_no_victory(self):
+        self.fight('foe "Schläger" normal 2')
+        flee = {"action": "Fliehen", "at": 1, "did": [], "rolls": [{"on": "Athletics", "ok": False, "dv": 10}, {"foes": [["Schläger 1", 0]]}]}
+        before, here = self.state()["player"], self.state()["location"]
+        for n, do in enumerate(('foe gone "Schläger 1"', 'foe down "Schläger 2"', "fight end", 'foe hurt "Schläger 1" 99')):
+            rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, flee)
+            self.turn(f"[Narrator]: {'Du rennst ' * (n + 2)} und sie verlieren dich, Versuch {n}.\nACTIONS: Weiter\nHERE: nobody\nAT: Datenfluss\nDO: {do}")
+            self.assertEqual(len(engine.foes(self.state())), 2, do)
+        p = self.state()["player"]
+        self.assertEqual((p["credits"], p["xp"], self.state()["location"]), (before["credits"], before["xp"], here))
+        # no roll has failed: they may give up, but who walks away leaves no loot
+        self.turn('[Narrator]: Sirenen. Die beiden sehen sich an und laufen davon.\nACTIONS: Weiter\nDO: foe gone "Schläger 1" | foe gone "Schläger 2"')
+        p = self.state()["player"]
+        self.assertEqual((engine.foes(self.state()), p["credits"], p["xp"]), ([], before["credits"], before["xp"]))
+
     def test_told_again_is_not_more(self):
         for _ in range(3):
             self.fight('foe "Wache" weak 2 | shop "Rosa" weapons')

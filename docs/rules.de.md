@@ -10,7 +10,7 @@ Die Geschichte steht im Mittelpunkt. Regeln sorgen für Spannung und Fairness, n
 - Ein riskanter Knopf zeigt deine Chance: 🟢 gut (ab 70 %), 🟡 offen, 🔴 riskant (unter 35 %).
 - Tippst du eine Aktion, die schiefgehen kann, darf der Spielleiter erst eine Probe verlangen.
 - **Doppel-6:** kritischer Erfolg. **Doppel-1:** Patzer.
-- **Fehlschläge treiben die Geschichte voran:** Es geht schief, oder es gelingt mit einem Preis (Lärm, Zeit, Schaden, Schulden).
+- **Fehlschläge treiben die Geschichte voran:** Es geht schief, oder es gelingt mit einem Preis (Lärm, Zeit, Schaden, Schulden). Im Kampf klappt es dann einfach nicht.
 
 ## 2. Attribute (−1 bis +3, zusammen 4 Punkte)
 Körper · Reflexe · Technik · Verstand · Präsenz. Zu jedem gehören drei Fertigkeiten.
@@ -70,7 +70,8 @@ Das Spiel führt den Kampf, der Spielleiter erzählt ihn. Du siehst, wer noch st
 | Boss | 18 | 12 | +4 | 2W6 | 1 |
 
 - **Deine Trefferpunkte:** 10 + 2 × Körper. Bei einem Drittel oder weniger: −1 auf alle Proben.
-- **Gewonnen:** Beute in Geld und Erfahrung (siehe 8).
+- **Gewonnen:** Beute in Geld und Erfahrung (siehe 8). Gegner, die aufgeben oder weglaufen, lassen nichts zurück.
+- Ein Fehlwurf beendet nie einen Kampf: Niemand entkommt, und niemand scheidet aus.
 - **Bei 0** bist du außer Gefecht. Stunden später kommst du zu dir, schwer verletzt und um ein Viertel deines Geldes ärmer.
 - Heilen: Medizin, oder eine Nacht in Sicherheit (halbe Trefferpunkte, volles Glück).
 
@@ -89,6 +90,9 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
   gibt es +1. Kleidung ohne Rüstung ist nur fürs Aussehen.
 - Werkzeug hilft, wenn du es dabeihast. Implantate (in anderen Welten Runen, Tattoos …) musst du einsetzen, höchstens 3. Es zählt
   immer nur das beste Werkzeug und das beste Implantat für eine Fertigkeit, zusammen höchstens +4.
+- **Geld wird verdient.** Ein Auftrag hat einen festen Lohn (höchstens 1000), den das Spiel beim Abschluss bucht. Mehr gibt es nur mit einer
+  gelungenen Probe. Alles andere, vom Betteln bis zum Diebstahl, braucht eine passende gelungene Probe und bringt höchstens 100 (leicht),
+  300 (normal), 600 (schwer) oder 1200 (sehr schwer). Für Wertvolles gilt dasselbe. Etwas zu behaupten macht es nicht wahr.
 - Geld, das in der Geschichte weggeht oder dazukommt, steht unter der Szene. War es ein Fehler, holst du es mit einem Tipp zurück.
   Denselben Betrag zieht das Spiel innerhalb von sechs Szenen nicht noch einmal ab, außer du tippst auf „Trotzdem bezahlen“.
 - Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.

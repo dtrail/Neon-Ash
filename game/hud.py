@@ -380,15 +380,15 @@ def chance_mark(v, check, label=""):
     return f" · {mark(p)} {t('stat_' + sid) if sid in engine.STATS else engine.skill_label(sid)}"
 
 
-def story_buttons(v, actions, first="filled"):
+def story_buttons(v, actions):
     out = []
-    for i, a in enumerate(actions or []):
+    for a in actions or []:
         label = str(a.get("label") or a.get("event") or "?") if isinstance(a, dict) else str(a)
         try:
             hint = chance_mark(v, a["check"], label) if isinstance(a, dict) and a.get("check") else ""
         except Exception:  # an odd save costs the hint, never the button
             hint = ""
-        out.append(button(label + hint, first if i == 0 else "tonal" if i == 1 else "outlined", cmd=["act", "--pick", label]))
+        out.append(button(label + hint, "tonal", cmd=["act", "--pick", label]))  # all alike: none of them is chosen already
     return out
 
 
@@ -431,7 +431,7 @@ def choice_row(v, actions):
     talk = engine.partner(v["state"]) if not fight else None
     if talk:
         extra.append(button(t("talk_end"), cmd=["act", t("talk_end_action", name=talk["name"])]))
-    return (fight + story_buttons(v, actions, "outlined" if fight else "filled") + ([{"type": "row", "children": extra}] if extra else [])
+    return (fight + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
@@ -718,7 +718,8 @@ CLOSED = {"completed": "✅", "done": "✅", "erledigt": "✅", "failed": "❌"}
 def tab_quests(v):
     title = lambda q: str(q.get("title") or q.get("name") or t("quest"))  # noqa: E731
     mark = lambda q: CLOSED.get(str(q.get("status", "")).lower())  # noqa: E731
-    ch = [alert(q.get("notes") or q.get("desc") or q.get("target") or "", title(q))
+    pay = lambda q: " · " + t("job_pay", v=world.money(q["pay"])) if q.get("pay") else ""  # noqa: E731
+    ch = [alert((q.get("notes") or q.get("desc") or q.get("target") or "") + pay(q), title(q))
           for q in v["quests"] if not mark(q)] or [text(t("no_quests"))]
     for job in v["jobs"]:
         job = job if isinstance(job, dict) else {"title": job}

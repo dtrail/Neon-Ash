@@ -6,7 +6,7 @@
 <title>Neon Ash</title>
 <style>
 /* A field terminal you read a novel on: the device speaks in a typewriter face, the story in a book face. */
-:root { --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
+:root { color-scheme: dark; scrollbar-color: #3b5080 transparent; scrollbar-width: thin; --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
         --said: #1d2a47; --mine: #35182f;
         --mono: 'Courier New', 'Droid Sans Mono', monospace; --book: Georgia, 'Noto Serif', serif; }
 * { box-sizing: border-box; }
@@ -93,7 +93,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #stage-text { max-height: calc(var(--h) * .78 - 100px); overflow-y: auto; overscroll-behavior: contain; font: 1.1rem/1.5 var(--book); white-space: pre-wrap; overflow-wrap: anywhere; }
 #stage-text .alert { font: .9rem/1.4 var(--mono); }
 #stage-foot { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: 4px; }
-#stage-foot button { color: var(--text); }
+#stage-foot button { color: var(--text); text-shadow: none; background: rgba(11, 15, 25, .78); }
+#stage-next { border-color: var(--accent); }
+#stage-foot button[hidden] { display: inline-block !important; visibility: hidden; }  /* its place stays empty, so the other one does not jump */
 #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #view { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
 #view button { background: rgba(11, 15, 25, .78); }
@@ -107,7 +109,6 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .staged #view { left: 0; pointer-events: none; } #view button { pointer-events: auto; flex: none; } #view #fold { flex: 0 1 auto; }
 .folded #status, .folded #tabs, .folded #rest-open span { display: none; }
 .folded #stage { --h: max(300px, min(56dvh + 150px, 760px)); }
-@media (min-width: 900px) { #fold { display: none; } }
 .placed #choices .card, .placed #choices .caption, .placed #now, .placed #voice { background: rgba(11, 15, 25, .72); padding: 8px 12px; }
 .placed #choices button:not(.filled) { background: rgba(11, 15, 25, .78); }
 .placed #choices button:disabled { opacity: 1; color: var(--dim); }
@@ -221,6 +222,17 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 #rest h2 { margin: 0 0 10px; }
 #rest button { width: 100%; min-height: 56px; margin-top: 8px; text-align: center; }
 #zoom img { max-width: 100%; max-height: 100%; width: min(96vw, 720px); object-fit: contain; }
+@media (min-width: 900px) {  /* at a desk the stage takes all the room there is, and grows with a long text: only the page scrolls */
+    #fold { display: none; }
+    .staged #scroll { display: flex; flex-direction: column; }
+    .staged #scroll > * { width: 100%; flex: none; }
+    .staged #scroll > #stage { flex: 1 0 auto; height: auto; min-height: min(420px, 50dvh); padding-top: 48px; }
+    .staged #scroll > #stage.ended { min-height: min(300px, 36dvh); }
+    #stage #stage-box { min-height: 230px; max-height: none; }
+    #stage #stage-text { max-height: none; overflow: visible; }
+    #composer, #people { padding-left: max(12px, calc((100% - 44rem) / 2)); padding-right: max(12px, calc((100% - 44rem) / 2)); }
+    #ask { margin: auto; height: auto; min-height: min(420px, 70dvh); max-height: min(86dvh, 820px); }
+}
 </style>
 </head>
 <body>
@@ -256,7 +268,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="stage" role="button" tabindex="0" aria-live="polite" hidden>
                 <div id="stage-box"><div id="stage-line"><div id="stage-cast" hidden><img id="stage-face" alt=""></div>
                     <div id="stage-words"><div id="stage-who"></div><div id="stage-text"></div></div></div>
-                    <div id="stage-foot"><button class="small" id="stage-back">◂ {{w_back}}</button><span id="stage-count"></span><span id="stage-next">{{w_next}} ▸</span></div></div>
+                    <div id="stage-foot"><button class="small" id="stage-back">◂ {{w_back}}</button><span id="stage-count"></span><button class="small" id="stage-next">{{w_next}} ▸</button></div></div>
             </div>
             <div id="now" class="scene" hidden>
                 <p class="you" id="now-action"></p>
@@ -904,7 +916,7 @@ async function refresh() {
         for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
         if (data.talk !== was_talk) { speakTo = data.talk; was_talk = data.talk; }
         if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
-        document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('news', data.news.includes(x.dataset.tab)));
+        document.querySelectorAll('nav [data-tab]').forEach(x => { const on = data.news.includes(x.dataset.tab); x.classList.toggle('news', on); x.title = on ? T.w_news : ''; });
         $('nav-shop').hidden = !data.tabs.shop.length;
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);

@@ -10,7 +10,7 @@ The story comes first. The rules bring tension and fairness, not bookkeeping: th
 - A button with a risk shows your chance: 🟢 good (70 % or more), 🟡 open, 🔴 risky (below 35 %).
 - If you type an action that could fail, the game master may ask for a roll before the scene goes on.
 - **Double six:** critical success. **Double one:** fumble.
-- **Failure moves the story on:** it goes wrong, or it works at a price (noise, time, damage, debt).
+- **Failure moves the story on:** it goes wrong, or it works at a price (noise, time, damage, debt). In a fight it simply does not work.
 
 ## 2. Attributes (−1 to +3, 4 points in total)
 Body · Reflexes · Tech · Mind · Presence. Each one carries three skills.
@@ -70,7 +70,8 @@ The game runs the fight, the game master tells it. You see who still stands, and
 | boss | 18 | 12 | +4 | 2d6 | 1 |
 
 - **Your hit points:** 10 + 2 × Body. At a third or less: −1 on every check.
-- **Won:** loot in money, and experience (see 8).
+- **Won:** loot in money, and experience (see 8). Opponents who give up or run away leave nothing behind.
+- A failed roll never ends a fight: nobody gets away, and nobody drops out.
 - **At 0** you are out of action. Hours later you come round, badly hurt and poorer by a quarter of your money.
 - Healing: medicine, or a night in safety (half of your hit points, all of your luck).
 
@@ -89,6 +90,9 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
   give +1. Clothes without armor are only for the looks.
 - A tool helps when you carry it. Implants (in other worlds runes, tattoos …) have to be built in, 3 at most. Only the best tool and
   the best implant for a skill count, +4 together at most.
+- **Money is earned.** A job has a fixed pay (up to 1000), which the game books when it is done. Asking for more takes a successful check.
+  Everything else, from begging to theft, takes a fitting check that succeeds and brings at most 100 (easy), 300 (normal), 600 (hard)
+  or 1200 (very hard). The same goes for valuable things. Saying that you own something does not make it so.
 - Money the story takes or gives stands below the scene. If it took it by mistake, one tap brings it back. The same amount is not taken
   a second time within six scenes, unless you tap *Pay it anyway*.
 - The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".

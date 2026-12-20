@@ -229,7 +229,7 @@ def visible(raw):
     head, _, last = answer(raw).rpartition("\n")
     if re.fullmatch(r"[\W_]*[A-Z]{0,12}[\W_]*", last) or last.startswith("[") and "]" not in last:
         last = ""
-    return turn_py.parse(f"{head}\n{last}")[0]
+    return scene_tags.without(turn_py.parse(f"{head}\n{last}")[0], rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player"))
 
 
 def wanted_roll(raw, finished=False):
@@ -286,10 +286,10 @@ def messages(brief, may_roll, first):
         task = ("The player has switched on LUCK for this action, so it is decided by the dice. Answer ONLY with this one line, the script rolls "
                 "and asks you again:\nROLL: <skill> <DV>\n\n")
     elif may_roll:
-        task = ("FIRST decide: do these words lie, threaten, or ask for something the other would rather not give? Then answer ONLY with this one "
+        task = ("FIRST decide: do these words lie, threaten, ask for money or for something the other would rather not give? Then answer ONLY with this one "
                 "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (
                 "FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
-                "someone threatens or hunts the player)? Looking at their own things, remembering, asking or calling somebody never needs a roll. Then answer ONLY with this one line, the script rolls and asks you again:\n"
+                "someone threatens or hunts the player)? Could it bring money or something valuable (ask for money, beg, steal, search, claim to own or find something)? Then it needs a roll against the fitting skill, the DV as high as it is unlikely. Looking at their own things, remembering, asking or calling somebody never needs a roll. Then answer ONLY with this one line, the script rolls and asks you again:\n"
                 "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
@@ -489,7 +489,7 @@ def only(conn, talk, text, key, wish, stopped):
         return ""
 
 
-REFUSED = re.compile(r"^DO (?:failed|skipped) (?!.*(?:already done|not paid)).*$", re.M)
+REFUSED = re.compile(r"^DO (?:failed|skipped) (?!.*(?:already done|not paid|not earned)).*$", re.M)
 
 
 def play(turn, args, sett):

@@ -1404,7 +1404,8 @@ class TurnScriptTests(unittest.TestCase):
         press()  # pay it anyway
         self.assertEqual(self.player()["credits"], 200)
         self.assertEqual(self.payment_rows()[0]["children"][1]["label"], "Stimmt nicht, zurückholen")
-        self.run_turn("[Narrator]: Zahltag, Juna schiebt dir einen Chip zu.\nDO: credits +600")
+        self.run_turn('[Narrator]: Juna hat einen Auftrag für dich.\nDO: quest add "Der Speicher" "Hol ihn" pay 600')
+        self.run_turn('[Narrator]: Zahltag, Juna schiebt dir einen Chip zu.\nDO: quest done "Der Speicher" | credits +600')
         self.assertEqual((self.player()["credits"], len(self.payment_rows()[0]["children"])), (800, 1))
         for wrong in ("1", "x", str(rpgpaths.load_json(rpgpaths.STATE_PATH)["payments"][-1]["at"])):
             subprocess.run([sys.executable, os.path.join(ROOT, "engine.py"), "payment", wrong], capture_output=True, env=dict(os.environ))
@@ -1465,9 +1466,64 @@ class TurnScriptTests(unittest.TestCase):
                                               capture_output=True, env=dict(os.environ))
         engine_py("act", "Zahlen")
         engine_py("credits", "-800")
+        with_roll = rpgpaths.load_json(rpgpaths.OPEN_TURN_PATH) | {"rolls": [{"on": "Persuasion", "ok": True, "dv": 15}]}
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, with_roll)
         for left in (100, 100):  # first earned, then spent; the second call is only a repetition
             self.run_turn("[Narrator]: Zahltag.\nDO: credits +400 | credits -800")
             self.assertEqual(self.player()["credits"], left)
+
+    def rolled(self, ok=True, on="Persuasion", dv=13, **more):
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "Versuch", "at": 1, "did": [], "rolls": [{"on": on, "ok": ok, "dv": dv} | more]})
+
+    def test_money_is_never_made_up(self):
+        for n, line in enumerate(("credits +20000", "credits +5", 'item add "Credstick mit 20.000 Cr"', 'item add "20000 Credits"', 'item add "Bargeld"', 'item add "Rolex" --value 900')):
+            had = self.player()["inventory"]
+            r = self.run_turn(f"[Narrator]: Unter der Diele Nummer {n} liegt {'etwas ' * (n + 1)}Schönes.\nDO: {line}")
+            self.assertIn("DO skipped", r.stdout, line)
+            self.assertEqual((self.player()["credits"], self.player()["inventory"]), (500, had), line)
+        self.run_turn("[Narrator]: Der Chip ist da, sagt die Geschichte.\nDO: credits +20000")
+        self.assertIn("Nicht verdient", texts(page()["chat"][-1]))
+        self.run_turn('[Narrator]: Eine Karte aus Plastik, sonst nichts.\nDO: item add "Keycard"')  # things of the story are free
+        self.assertEqual(self.player()["inventory"][-1]["name"], "Keycard")
+
+    def test_a_roll_brings_money_within_limits(self):
+        for n, (roll, want) in enumerate((({"ok": True}, 300), ({"ok": True, "dv": 10}, 100), ({"ok": True, "dv": 18}, 1200), ({"ok": False}, 0),
+                                          ({"ok": True, "on": "Toughness"}, 0), ({"ok": True, "hit": "Messer"}, 0))):
+            before = self.player()["credits"]
+            self.rolled(**roll)
+            self.run_turn(f"[Narrator]: {'Regen ' * (n + 1)} und jemand zählt Scheine ab, Nummer {n}.\nDO: credits +20000")
+            self.assertEqual(self.player()["credits"] - before, want, roll)
+        before = self.player()["credits"]
+        self.rolled()
+        self.run_turn("[Narrator]: Er gibt dir, was er hat, mehr ist es nicht.\nDO: credits +40")
+        self.assertEqual(self.player()["credits"] - before, 40)
+
+    def test_a_job_pays_what_was_agreed_on(self):
+        self.run_turn('[Narrator]: Juna nennt den Preis und wartet auf ein Wort.\nDO: quest add "Der Speicher" "Hol ihn" pay 99999')
+        self.assertIn("Lohn: 1000 Cr", texts(page()))
+        self.run_turn('[Narrator]: Sie rückt keinen Schein mehr heraus, ganz ohne Grund.\nDO: quest pay "Der Speicher" 400')
+        self.run_turn('[Narrator]: Auf einmal will sie wieder viel mehr zahlen.\nDO: quest pay "Der Speicher" 900')
+        self.assertIn("Lohn: 400 Cr", texts(page()))
+        self.rolled()
+        self.run_turn('[Narrator]: Gut geredet, sie legt seufzend etwas drauf.\nDO: quest pay "Der Speicher" 600')
+        for _ in range(2):
+            self.run_turn('[Narrator]: Der Speicher liegt auf dem Tisch, sie zahlt.\nDO: credits +600 | quest done "Der Speicher"')
+            self.assertEqual(self.player()["credits"], 1100)
+        self.assertNotIn("Nicht verdient", texts(page()["chat"][-1]))
+        self.run_turn('[Narrator]: Noch ein Job, den Preis nannte keiner.\nDO: quest add "Botengang" "Bring es hin"')
+        self.run_turn('[Narrator]: Abgeliefert, er greift in die Tasche.\nDO: quest done "Botengang" | credits +5000')
+        self.run_turn('[Narrator]: Später tut er so, als schuldete er noch etwas.\nDO: credits +200')
+        self.assertEqual(self.player()["credits"], 1400)
+
+    def test_bought_things_are_handed_over(self):
+        self.run_turn('[Narrator]: Der Händler kassiert und packt es ein.\nDO: item add "Messer" --damage 1d6 | credits -60')
+        self.assertEqual((self.player()["credits"], self.player()["inventory"][-1]["name"]), (440, "Messer"))
+
+    def test_nobody_speaks_for_the_player(self):
+        self.run_turn('[Narrator]: Es wird still.\n[V|m|kalt]: "Plan B war immer der klügere."\n[Wache|m|wütend]: "Was hast du gesagt?"')
+        text = rpgpaths.load_json(rpgpaths.LATEST_SCENE_PATH)["text"]
+        self.assertIn("Was hast du gesagt", text)
+        self.assertEqual("Plan B" in text, self.player()["name"].split()[0].lower() != "v" and self.player()["handle"].lower() != "v")
 
     def test_do_lines_as_models_write_them(self):
         import engine
@@ -1476,6 +1532,9 @@ class TurnScriptTests(unittest.TestCase):
                 ("damage 1d6 | credits -50", [["damage", "1d6"], ["credits", "-50"]]),
                 ('quest add "A | B; C" "x"; xp 1', [["quest", "add", "A | B; C", "x"], ["xp", "1"]]),
                 ("quest add „Finde V“ «bald»", [["quest", "add", "Finde V", "bald"]]),
+                ('foe "Rust Angel Enforcer" normal, foe "Rust Angel Scout" weak', [["foe", "Rust Angel Enforcer", "normal"], ["foe", "Rust Angel Scout", "weak"]]),
+                ('credits -50, item add "Seil, foe und Haken", xp 1', [["credits", "-50"], ["item", "add", "Seil, foe und Haken"], ["xp", "1"]]),
+                ("condition add müde, rest nötig", [["condition", "add", "müde,", "rest", "nötig"]]),
                 ("contact \"V\" \"it's bad\"", [["contact", "V", "it's bad"]]),
                 ("item add 'Data chip' | item add Dex's knife", [["item", "add", "Data chip"], ["item", "add", "Dex's", "knife"]]),
                 ("`python3 engine.py damage 2`", [["damage", "2"]]), ("Damage: 2", [["damage", "2"]]),

@@ -97,6 +97,7 @@ def finish(raw):
     """Books the changes, stores the scene. What could not be done is printed (DO failed … / DO skipped …), gm.py reads it."""
     scene, opts = parse(raw)
     before = rpgpaths.load_json(rpgpaths.STATE_PATH)
+    scene = scene_tags.without(scene, (before.get("player") or {}) if isinstance(before, dict) else {})
     if not scene or not rpgpaths.has_character(before):
         print("Nothing saved: " + ("there is no character yet." if scene else "no scene text."))
         return 2
@@ -107,8 +108,9 @@ def finish(raw):
         turn or {"action": "", "at": int(time.time()), "did": last.get("late"), "rolls": last.get("late_rolls")}, rpgpaths.OPEN_TURN_PATH)
     if not repeated and not turn:
         rpgpaths.save_json(path, book)  # what the changes roll belongs to this scene
-    did, unpaid = engine.do(opts["DO"], book.get("did") or [])
-    for place in opts["AT"][-1:]:
+    did, problems = engine.do(opts["DO"], book.get("did") or [])
+    held = engine.foes(before) and engine.missed()  # the dice have said that the player does not get away
+    for place in [] if held else opts["AT"][-1:]:
         if engine.may_go(place, text):
             engine.at(place)
     now = engine.load_state()
@@ -119,9 +121,9 @@ def finish(raw):
     if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state())):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
     engine.settle()
-    if unpaid:  # the scene may tell of a purchase that never happened: player and next turn get the truth
-        opts["ALERT"].append(f"{i18n.t('unpaid_title')}|{unpaid}|warning")
-        opts["LOG"].append(unpaid)
+    for title, what in problems:  # the scene may tell of a purchase or a find that never happened: player and next turn get the truth
+        opts["ALERT"].append(f"{i18n.t(title)}|{what}|warning")
+        opts["LOG"].append(what)
     logged = "\n".join(engine.last_log(5)) if repeated else ""
     for x in opts["LOG"]:
         if x not in logged:
