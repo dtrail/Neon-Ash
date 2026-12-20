@@ -863,6 +863,51 @@ def credits(delta):
     print(f"MONEY {have} {d:+d} = {world.money(p['credits'])}")
 
 
+def payments(state):
+    found = (state or {}).get("payments")
+    return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+
+
+PAID_SCENES = 6  # so long the same price counts as the same payment
+
+
+def paid_lately(n):
+    """Has the game master taken the same amount in one of the last scenes? Models book a price when it is named, again
+    when it is agreed and again when it is paid."""
+    import hud
+    ids = [_int(s.get("id")) for s in hud.history(PAID_SCENES + 1)]
+    past = [x for x in payments(load_state()) if x.get("n") == n and x.get("done")]
+    return any(1 <= sum(i > _int(x.get("at")) for i in ids) <= PAID_SCENES for x in past)
+
+
+def remember_payment(n, done=True):
+    """What the game master took, gave or wanted to take: the scene shows it, and the player can put it right."""
+    state = load_state()
+    old = payments(state)
+    at = max([int(time.time() * 1000)] + [_int(x.get("at")) + 1 for x in old])  # also the name of the entry
+    state["payments"] = [*old, {"at": at, "n": n, "done": done} | ({} if done else {"again": True})][-12:]
+    save_state(state)
+
+
+def payment(at):
+    """The player takes a payment back, or makes one after all."""
+    state, p = _need_char()
+    entry = next((x for x in payments(state) if str(x.get("at")) == str(at)), None)
+    if not entry or _int(entry.get("n")) >= 0:
+        print("NOT DONE: there is no such payment.")
+        return
+    price, have = -_int(entry["n"]), _int(p.get("credits"))
+    if not entry.get("done") and have < price:
+        print(f"NOT ENOUGH MONEY: has {world.money(have)}, needs {price}.")
+        return
+    p["credits"] = have + price if entry.get("done") else have - price
+    note(state, f"got {world.money(price)} back, booked by mistake: not paid so far" if entry.get("done") else f"paid {world.money(price)}")
+    entry["done"] = not entry.get("done")
+    entry.pop("again", None)
+    save_state(state)
+    print(f"MONEY {have} -> {p['credits']}")
+
+
 MELEE_WORDS = re.compile(r"katana|messer|knife|blade|klinge|schwert|sword|machete|dolch|dagger|schläger|baton|"
                          r"schlagstock|hammer|\b(?:axe|axt|bat|club|staff|fist|faust|spear|speer|whip)\b", re.I)
 
@@ -1395,7 +1440,8 @@ DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
 ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
 {here}
-DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.{looks}"""
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
+{PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name>|<m or f>|<tone>]: "<spoken line>"
 AT: <where the player is at the end of this scene>
@@ -1408,7 +1454,11 @@ AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the pla
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
 {fight}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
-Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.{looks}"""
+Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.
+{PAY_RULE}{looks}"""
+
+
+PAY_RULE = "credits -50 belongs to the scene in which the money really changes hands: not when a price is named, offered, haggled over or agreed, and never twice for the same thing."
 
 
 def last_log(n):
@@ -1632,6 +1682,10 @@ def do(lines, done=()):
             print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
         elif unpaid and args[:2] == ["item", "add"]:
             print(f"DO skipped '{key}': not paid, so not handed over. The screen tells the player.")
+        elif args[0] == "credits" and _int(" ".join(args[1:]), 0) < 0 and paid_lately(_int(" ".join(args[1:]))):
+            remember_payment(_int(" ".join(args[1:])), done=False)
+            did.append(key)
+            print(f"DO skipped '{key}': already done, the same amount was paid a moment ago. The player can pay once more on the screen.")
         else:
             out, ok = io.StringIO(), False
             try:
@@ -1642,6 +1696,8 @@ def do(lines, done=()):
                 print(f"DO failed '{key}': {e}")
             if ok:
                 did.append(key)
+                if args[0] == "credits":
+                    remember_payment(_int(" ".join(args[1:])))
             elif args[0] == "credits" and _int(" ".join(args[1:]), 0) < 0:
                 unpaid = i18n.t("unpaid", have=world.money(_int(_need_char()[1].get("credits"))))
     return did, unpaid
@@ -2184,6 +2240,8 @@ def _main(args):
         haggle(*a[:1])
     elif cmd == "world" and a:
         choose_world(a[0])
+    elif cmd == "payment" and a:
+        payment(a[0])
     elif cmd == "credits" and a:
         credits(" ".join(a))
     elif cmd == "item":

@@ -89,6 +89,8 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
   gibt es +1. Kleidung ohne Rüstung ist nur fürs Aussehen.
 - Werkzeug hilft, wenn du es dabeihast. Implantate (in anderen Welten Runen, Tattoos …) musst du einsetzen, höchstens 3. Es zählt
   immer nur das beste Werkzeug und das beste Implantat für eine Fertigkeit, zusammen höchstens +4.
+- Geld, das in der Geschichte weggeht oder dazukommt, steht unter der Szene. War es ein Fehler, holst du es mit einem Tipp zurück.
+  Denselben Betrag zieht das Spiel innerhalb von sechs Szenen nicht noch einmal ab, außer du tippst auf „Trotzdem bezahlen“.
 - Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
 
 ## 8. Erfahrung

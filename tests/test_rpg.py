@@ -1377,6 +1377,47 @@ class TurnScriptTests(unittest.TestCase):
             self.run_turn(f"[Narrator]: Runde {act}. Noch eins, sagt jemand hinter dir und lacht.\nDO: credits -50")
             self.assertEqual(self.player()["credits"], 350 if act else 400)
 
+    def payment_rows(self):
+        return [b for b in page()["buttons"] if b.get("type") == "row" and "💰" in json.dumps(b, ensure_ascii=False)]
+
+    def test_a_price_is_taken_once_however_often_it_is_talked_about(self):
+        talk = ("Nilo will hundertfünfzig im Voraus.", "Er seufzt und tippt weiter auf seinem Deck herum.", "Halbe, halbe, sagt er, dann gilt es.", "Das Geld ist da. Er taucht ab ins Netz.")
+        for i, words in enumerate(talk):  # a real game: 500 Cr, three times 150 gone before the player had paid at all
+            self.run_turn(f"[Narrator]: {words}\nDO: credits -150")
+            self.assertEqual(self.player()["credits"], 350, words)
+            row = self.payment_rows()
+            self.assertEqual((len(row), "Trotzdem bezahlen" in json.dumps(row, ensure_ascii=False)), (1, i > 0))
+            self.assertNotIn("Nicht genug Geld", texts(page()))
+        self.run_turn("[Narrator]: Ein anderer Preis zählt für sich, der Wirt kassiert.\nDO: credits -5")
+        self.assertEqual(self.player()["credits"], 345)
+
+    def test_the_player_puts_a_payment_right(self):
+        import gm
+        press = lambda: gm.press({"cmd": self.payment_rows()[0]["children"][1]["cmd"]}, {})  # noqa: E731
+        self.run_turn("[Narrator]: Nilo nennt seinen Preis und wartet.\nDO: credits -150")
+        press()
+        self.assertEqual(self.player()["credits"], 500)
+        self.assertIn("not paid so far", json.dumps(rpgpaths.load_json(rpgpaths.STATE_PATH)["since"]))
+        self.run_turn("[Narrator]: Jetzt fließt das Geld wirklich, er nickt dir zu.\nDO: credits -150")  # taken back: so this one counts
+        self.assertEqual(self.player()["credits"], 350)
+        self.run_turn("[Narrator]: Noch einmal derselbe Betrag für etwas ganz anderes.\nDO: credits -150")
+        press()  # pay it anyway
+        self.assertEqual(self.player()["credits"], 200)
+        self.assertEqual(self.payment_rows()[0]["children"][1]["label"], "Stimmt nicht, zurückholen")
+        self.run_turn("[Narrator]: Zahltag, Juna schiebt dir einen Chip zu.\nDO: credits +600")
+        self.assertEqual((self.player()["credits"], len(self.payment_rows()[0]["children"])), (800, 1))
+        for wrong in ("1", "x", str(rpgpaths.load_json(rpgpaths.STATE_PATH)["payments"][-1]["at"])):
+            subprocess.run([sys.executable, os.path.join(ROOT, "engine.py"), "payment", wrong], capture_output=True, env=dict(os.environ))
+        self.assertEqual(self.player()["credits"], 800)
+
+    def test_the_same_price_counts_again_after_some_scenes(self):
+        words = "Regen Neon Taxi Hafen Katze Funk Markt Treppe".split()
+        self.run_turn("[Narrator]: Ein Glas Synthbier.\nDO: credits -5")
+        for w in words:
+            self.run_turn(f"[Narrator]: {w} {w[::-1]} {w * 2}.")
+        self.run_turn("[Narrator]: Am nächsten Abend wieder ein Glas an derselben Theke.\nDO: credits -5")
+        self.assertEqual(self.player()["credits"], 490)
+
     def test_a_new_scene_without_act_books_its_own_changes(self):
         self.run_turn("[Narrator]: Der erste Schuss trifft dich an der Schulter.\nDO: damage 3 --ap\nLOG: Kampf.")
         self.run_turn("[Narrator]: Noch im Fallen siehst du das Messer, zu spät.\nDO: damage 3 --ap\nLOG: Kampf.")

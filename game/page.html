@@ -956,7 +956,7 @@ function lock() {
     const off = !!running || !page.ready;
     $('choices').hidden = !!running || staged() && !stageEnd();
     $('send').disabled = off;
-    $('choices').querySelectorAll('button').forEach(b => { b.disabled = off; });
+    $('choices').querySelectorAll('button').forEach(b => { b.disabled = off || !!b.off; });
     document.querySelectorAll('#form button, #tab-quests button, #tab-inventory button, #tab-character button, #tab-shop button').forEach(b => { b.disabled = !!running || !!b.off; });
 }
 function trouble(text, retry) {

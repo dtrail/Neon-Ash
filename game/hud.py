@@ -435,6 +435,23 @@ def choice_row(v, actions):
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
+def money_rows(v, scenes):
+    """What the game master has booked in the newest scene, with a way to put it right."""
+    import engine
+    ids = [engine._int(s.get("id")) for s in scenes[-2:]]
+    since = ids[-2] if len(ids) > 1 else 0
+    rows = []
+    for x in engine.payments(v["state"]):
+        if not engine._int(x.get("n")) or not ids or not since < engine._int(x.get("at")) <= ids[-1]:
+            continue
+        n, price = engine._int(x["n"]), world.money(abs(engine._int(x["n"])))
+        key = "got" if n > 0 else "paid" if x.get("done") else "again" if x.get("again") else "back"
+        rows.append({"type": "row", "children": [text(t("pay_" + key, v=price, have=world.money(_num(v["credits"]))), "caption")] + (
+            [] if n > 0 else [button(t("pay_undo" if x.get("done") else "pay_do"), "text", cmd=["payment", str(x["at"])],
+                                     enabled=bool(x.get("done")) or _num(v["credits"]) >= -n)])})
+    return rows
+
+
 def talent_line(r):
     """'✦ Riposte (Karl: −2 HP)': a talent that has just worked."""
     what = (f"{r['foe']}: −{r['hurt']} HP" + (" " + t("foe_down") if r.get("down") else "") if "hurt" in r else f"+{r['hp']} HP" if "hp" in r else
@@ -863,7 +880,7 @@ def page(st, paint):
                                          "lines": part(lambda v: stage_lines(scenes[-1], urls)) if scenes else []},
             "status": status_card(v), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
             "events": [fmt(e) for e in v["pending_events"][-MAX_EVENTS:]],
-            "chat": chat, "buttons": part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
+            "chat": chat, "buttons": part(lambda v: money_rows(v, scenes)) + part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
             "hint": t("free_action_hint", name=v["name"]), "news": news(v),
             "tabs": {"quests": part(tab_quests), "character": part(tab_character), "inventory": part(tab_inventory), "shop": part(tab_shop), "map": part(tab_map)}}
 

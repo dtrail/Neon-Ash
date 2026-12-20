@@ -89,6 +89,8 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
   give +1. Clothes without armor are only for the looks.
 - A tool helps when you carry it. Implants (in other worlds runes, tattoos …) have to be built in, 3 at most. Only the best tool and
   the best implant for a skill count, +4 together at most.
+- Money the story takes or gives stands below the scene. If it took it by mistake, one tap brings it back. The same amount is not taken
+  a second time within six scenes, unless you tap *Pay it anyway*.
 - The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".
 
 ## 8. Experience
