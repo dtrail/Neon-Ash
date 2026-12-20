@@ -346,13 +346,90 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(len(made), 1)  # asked again while it speaks: nothing is made twice
             line = self.client.get(f"/api/tts_line?name={name}&part=1")
             self.assertEqual((line.status_code, line.content), (200, b'RIFF"Hallo."'))
-            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=2&wait=0").status_code, 202)  # still being made
-            self.server._lines[name].done = True
-            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=2&wait=0").status_code, 404)  # it ended without it
+            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=2&wait=0").status_code, 404)  # the narrator: nobody makes it
+            os.remove(os.path.join(rpgpaths.VOICED_DIR, name + ".lines", "local", "1.wav"))
+            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=1&wait=0").status_code, 202)  # still being made
+            self.server._lines[name]["local"].done = True
+            self.assertEqual(self.client.get(f"/api/tts_line?name={name}&part=1&wait=0").status_code, 404)  # it ended without it
             self.assertEqual(self.client.get("/api/tts_line?name=../x&part=1").status_code, 400)
             self.client.post("/api/settings", json={"voice_lines": False})
             with mock.patch.object(self.server, "synthesize_segments", return_value=(b"RIFF", "audio/wav")):
                 self.assertNotIn("X-Lines", self.client.post("/api/tts_scene", json={"engine": "local"}).headers)  # the whole scene as before
+
+    def narrated(self, voice, people="elevenlabs", narrator="edge", **more):
+        """Voices the scene with a narrator of its own -> (answer, {part: (status, sound, kind)})."""
+        self.addCleanup(rpgpaths.save_json, rpgpaths.SETTINGS_PATH, rpgpaths.load_json(rpgpaths.SETTINGS_PATH))
+        self.client.post("/api/settings", json={"voice_narrator": True, "voice_narrator_engine": narrator, "elevenlabs_api_key": "k", "gemini_api_key": "k"} | more)
+        with mock.patch.object(self.server, "synthesize_segments", voice), mock.patch.object(self.server.providers, "venv_ready", return_value=True):
+            res = self.client.post("/api/tts_scene", json={"engine": people})
+            got = {}
+            for n in res.json()["parts"] if "X-Lines" in res.headers else []:
+                line = self.client.get(f"/api/tts_line?name={res.headers['X-Lines']}&part={n}&wait=5")
+                got[n] = (line.status_code, line.content, line.headers.get("content-type", ""))
+            for maker in self.server._lines.get(res.headers.get("X-Lines"), {}).values():
+                maker.join(5)
+        return res, got
+
+    def test_the_narrator_has_an_engine_of_its_own(self):
+        asked = []
+
+        def voice(segs, engine, *_):
+            asked.append((engine, [s[4] for s in segs]))
+            return (engine + ":" + segs[0][4]).encode(), "audio/mpeg" if engine == "edge" else "audio/wav"
+
+        res, got = self.narrated(voice)
+        self.assertEqual(sorted(got), [0, 1, 2])
+        self.assertEqual([got[n][0] for n in got], [200] * 3)
+        self.assertTrue(got[0][1].startswith(b"edge:") and got[2][1].startswith(b"edge:"), got)
+        self.assertEqual((got[1][1], got[1][2][:9], got[0][2][:10]), (b'elevenlabs:"Hallo."', "audio/wav", "audio/mpeg"))
+        self.assertEqual(sorted(e for e, _t in asked), ["edge", "edge", "elevenlabs"])
+        again, _ = self.narrated(voice)
+        self.assertEqual((again.headers["X-Lines"], len(asked)), (res.headers["X-Lines"], 3))  # voiced once
+        other, _ = self.narrated(voice, narrator="")
+        self.assertNotIn("X-Lines", other.headers)  # the same engine for all: one recording as before
+        self.assertEqual(asked[-1][0], "elevenlabs")
+        self.client.post("/api/settings", json={"voice_narrator": False, "voice_narrator_engine": "edge"})
+        with mock.patch.object(self.server, "synthesize_segments", voice):
+            self.assertNotIn("X-Lines", self.client.post("/api/tts_scene", json={"engine": "elevenlabs"}).headers)  # silent: needs no engine
+
+    def test_one_engine_fails_the_other_goes_on(self):
+        asked, broken = [], [True]
+
+        def voice(segs, engine, *_):
+            asked.append(engine)
+            if engine == "edge" and broken[0]:
+                raise self.server.HTTPException(status_code=502, detail="no network")
+            return b"x", "audio/wav"
+
+        _res, got = self.narrated(voice)
+        self.assertEqual([got[n][0] for n in (0, 1, 2)], [500, 200, 500])
+        self.assertIn(b"no network", got[0][1])
+        broken[0] = False
+        _res, got = self.narrated(voice)
+        self.assertEqual([got[n][0] for n in (0, 1, 2)], [200] * 3)
+        self.assertEqual(asked.count("elevenlabs"), 1)  # what was there is not paid for again
+        with mock.patch.object(self.server.providers, "venv_ready", return_value=False):
+            self.client.post("/api/settings", json={"voice_narrator_engine": "edge", "elevenlabs_api_key": "k"})
+            rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "77", "text": "Regen.\n\n[Mira|f]: \"Hallo.\""})
+            res = self.client.post("/api/tts_scene", json={"engine": "elevenlabs"})
+            self.assertEqual((res.status_code, "Edge voices are not installed" in res.json()["detail"]), (400, True))
+
+    def test_gemini_speaks_for_two_in_one_request(self):
+        rate, asked = 8000, []
+        loud = lambda sec: struct.pack("<h", 8000) * int(rate * sec)
+
+        def voice(segs, engine, *_):
+            asked.append((engine, len(segs)))
+            if engine == "edge":
+                return b"mp3", "audio/mpeg"
+            pcm = loud(1) + bytes(2 * int(rate * 0.4)) + loud(1)
+            return self.server.wav_header(sample_rate=rate, data_size=len(pcm)) + pcm, "audio/wav"
+
+        rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, {"id": "78", "text": "Regen.\n\n[Mira|f]: \"Hallo du da.\"\n\n[Dex|m]: \"Hallo auch du.\""})
+        _res, got = self.narrated(voice, people="gemini")
+        self.assertEqual(sorted(asked), [("edge", 1), ("gemini", 2)])
+        long = [len(self.server.providers.wav_to_pcm(got[n][1])[0]) / 2 / rate for n in (1, 2)]
+        self.assertTrue(all(1.0 < x < 1.4 for x in long) and abs(sum(long) - 2.4) < 0.01, long)  # cut in the pause
 
     def test_cues_move_into_the_pauses(self):
         import math
