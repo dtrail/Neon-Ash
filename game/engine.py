@@ -1429,7 +1429,8 @@ def status(most=None, peek=False):
     quests = newest((f"{q.get('title')} ({q.get('notes', '')}{'; pays ' + world.money(q['pay']) if q.get('pay') else ''})" for q in state.get("quests") or []
                      if isinstance(q, dict) and q.get("status") == "active"), "; ")
     known = newest((f"{k}: {v}" for k, v in contacts(state).items()), "; ")
-    print(f"{p.get('name')} ({p.get('role')}) at {where}, {state.get('world_time') or 'tick ' + str(state.get('world_tick', 0))}. "
+    nick = f', known as "{nickname(p)}"' if nickname(p) else ""
+    print(f"{p.get('name')}{nick} ({p.get('role')}) at {where}, {state.get('world_time') or 'tick ' + str(state.get('world_tick', 0))}. "
           f"HP {p.get('hp')}/{p.get('max_hp')}, armor {armor_value(p)}, {world.money(p.get('credits', 0))}, "
           f"luck {(p.get('luck') or {}).get('cur', 0)}, XP {p.get('xp', 0)}"
           + (f", conditions: {short(', '.join(map(str, p['conditions'])))}" if p.get("conditions") else "") + "."
@@ -1495,6 +1496,9 @@ def scene_format():
                  + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
     here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it.""" + (
         " Opponents who are still there belong to it." if foes(state) else "")
+    nick = nickname(state.get("player"))
+    if nick:
+        here += f"""\nPeople call the player "{nick}", the name they are known by, whatever earlier scenes did. Only somebody very close or official papers know the real name."""
     said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said")
     if isinstance(said, dict) and said.get("to") and not foes(state):
         to = said["to"]
@@ -1585,7 +1589,7 @@ def act(args):
 
 def say_text(state, said):
     """The player's words as an action for the game master."""
-    me = (state.get("player") or {}).get("name") or "The player"
+    me = nickname(state.get("player")) or (state.get("player") or {}).get("name") or "The player"
     to = f" to {said['to']}, " + ("who is right here" if said["how"] == "here" else "over radio or phone") if said["to"] else " aloud"
     return f'{me} says{to}: "{said["words"]}"'
 
@@ -1986,6 +1990,12 @@ def settle():
 PRESENT_MAX = 8
 NOBODY = re.compile(r"\W*(the player|player|you|me|der spieler|spieler|ich|du|nobody|no one|none|niemand|keiner|alone|allein|nothing|nichts|-)?\W*", re.I)
 FAR = re.compile(r"remote|radio|phone|call|comm|screen|message|funk|telefon|anruf|nachricht|fern|bildschirm", re.I)
+
+
+def nickname(p):
+    """What people call the player, "" if it is no other than the name."""
+    nick = str((p or {}).get("handle") or "").strip()
+    return "" if not nick or same(nick, (p or {}).get("name")) else nick
 
 
 def same(a, b):
