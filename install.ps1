@@ -1,12 +1,12 @@
 # Installs or updates Neon Ash on Windows, then starts it. In PowerShell:
 #
-#   irm https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.ps1 | iex
 #
 # Gets Python if it is missing, puts the game into your user folder (neon-ash) and an icon on the desktop.
 # Your save is in neon-ash-save next to it, this script never touches it.
 
 function Install-NeonAsh {
-    $source = 'https://github.com/dtrail/Neon-Ash/archive/refs/heads/main.zip'
+    $source = 'https://github.com/dtrail/Neon-Ash/archive/refs/heads/multiplayer.zip'
     $dir = Join-Path $HOME 'neon-ash'
     $new = "$dir.new"
 

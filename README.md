@@ -55,13 +55,17 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 ## Install
 
+**This is the multiplayer branch, still being built.** Only the host has to install it, everybody else joins in the browser: Settings →
+*Playing together* shows the address and the code. So far guests can join, make their character and watch, not yet act. For the
+finished game use the [main branch](https://github.com/dtrail/Neon-Ash). Your save is kept when you change from one to the other.
+
 The script gets Python if it is missing, downloads the game, creates the command `neon-ash` and, where there is a desktop, an icon for
 it, and opens the page.
 
 **Android:** install [Termux](https://f-droid.org/packages/com.termux/) (the version from F-Droid), open it and paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.sh | sh
 ```
 
 **Linux, macOS, Raspberry Pi:** the same line in a terminal.
@@ -69,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | s
 **Windows:** open PowerShell and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.ps1 | iex
 ```
 
 **Android without a shell:** let an AI app with a Linux sandbox do it, for example [Kai 9000](https://kai9000.com). Open a normal chat and
@@ -77,7 +81,7 @@ paste this prompt:
 
 ```text
 Install the game "Neon Ash" in your Linux sandbox, with your shell tool:
-1. Run: curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | NEON_ASH_NO_START=1 sh
+1. Run: curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.sh | NEON_ASH_NO_START=1 sh
    If curl or tar is missing, install it first.
 2. Run: python3 ~/neon-ash/start.py --background --no-browser
 3. Check that http://127.0.0.1:8001/ answers. If not, show me the error message.
@@ -101,7 +105,7 @@ The game then runs at **http://127.0.0.1:8001/**.
 it can't start the game: type `neon-ash --background` in Termux first. Is the command not found? Open a new terminal, or use the full
 path that the installer shows at the end.
 
-**By hand:** `git clone https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
+**By hand:** `git clone -b multiplayer https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
 (`--background` gives the terminal back, `--stop` ends it, `--port 8010` uses another port).
 
 ---
