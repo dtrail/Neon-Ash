@@ -5,7 +5,7 @@
 Die Geschichte steht im Mittelpunkt. Regeln sorgen für Spannung und Fairness, nicht für Buchhaltung: Das Spiel macht das alles selbst.
 
 ## 1. Proben
-**2W6 + Attribut + Fertigkeit (+ Ausrüstung)** gegen eine Schwierigkeit: 10 leicht, 13 normal, 15 schwer, 18 sehr schwer.
+**2W6 + Attribut + Fertigkeit (+ Ausrüstung)** gegen eine Schwierigkeit: 8 leicht, 10 normal, 12 schwer, 14 sehr schwer. Die meisten Aktionen brauchen gar keine Probe: nur was wirklich ungewiss ist, und alles, was Geld oder Wertvolles bringen könnte.
 - Gewürfelt wird nur, wenn ein Fehlschlag spannend ist. Alltägliches gelingt einfach.
 - Ein riskanter Knopf zeigt deine Chance: 🟢 gut (ab 70 %), 🟡 offen, 🔴 riskant (unter 35 %).
 - Tippst du eine Aktion, die schiefgehen kann, darf der Spielleiter erst eine Probe verlangen.
@@ -83,7 +83,7 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 - Läden auf der Karte öffnen, wenn du dort bist. Händler tauchen auch in der Geschichte auf. Dann erscheint der Tab „Shop“.
 - Was es in dieser Welt zu kaufen gibt, denkt sich das KI-Modell einmal aus. Das Spiel verteilt es zufällig auf die Läden und
   legt Preis und Wirkung fest. Nach etwa einem Tag wechselt ein Teil der Ware.
-- Kaufen und Verkaufen geht sofort. Händler zahlen 40 % vom Wert. Feilschen darfst du einmal je Lieferung (Überreden gegen 13):
+- Kaufen und Verkaufen geht sofort. Händler zahlen 40 % vom Wert. Feilschen darfst du einmal je Lieferung (Überreden gegen 10):
   15 % billiger, oder 10 % teurer.
 - Vier Stufen, von billig bis Spitze: Waffen 1W6 bis 2W6+2 Schaden, Rüstung 1 bis 4, Medizin 1W6 bis 4W6.
 - Du trägst Dinge an sechs Plätzen: Kopf, Oberkörper, Waffe, Hände, Beine, Füße. Von der Rüstung am Körper zählt das beste Teil, ab drei Teilen

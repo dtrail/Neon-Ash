@@ -68,7 +68,9 @@ A_DAY = 48  # ticks
 LUCK_MAX = 3
 BONUS_MAX = 4  # what tools and implants together can add
 IMPLANTS_MAX = 3
-DV_GUIDE = "DV: 10 easy, 13 normal, 15 hard, 18 very hard"
+DV_SCALE = {"easy": 8, "normal": 10, "hard": 12, "very hard": 14}  # for 2d6 + a bonus of 1-4 at the start, of 6 and more later
+DV_GUIDE = "DV: " + ", ".join(f"{dv} {word}" for word, dv in DV_SCALE.items())
+DV_NORMAL = DV_SCALE["normal"]
 GENDERS = {"männlich": "male", "maennlich": "male", "m": "male", "male": "male",
            "weiblich": "female", "w": "female", "f": "female", "female": "female",
            "mann": "male", "man": "male", "junge": "male", "frau": "female", "woman": "female", "mädchen": "female"}
@@ -336,7 +338,7 @@ def harmless(text, sid):
 def option_check(text):
     """'Hacking 13' at the end of an option -> ["Hacking", 13], None if it names no skill."""
     words = re.sub(r"[^\w\s]+|\b(?:DV|SG|check|probe)\b", " ", text, flags=re.I).split()
-    dv = next((int(w) for w in words if w.isdigit()), 13)
+    dv = next((int(w) for w in words if w.isdigit()), DV_NORMAL)
     names = [w for w in words if not w.isdigit()]
     for name in [" ".join(names)] + names:
         sid = "attack" if name.lower() in ("attack", "angriff", "angreifen") else resolve(name)[1]
@@ -389,7 +391,7 @@ def check(name, dv=None, mod=0, quiet=False):
         verdict, ok = f"SUCCESS vs DV {dv} (+{total - dv})", True
     else:
         verdict, ok = f"FAILURE vs DV {dv} ({total - dv}): " + ("it does NOT work. Opponents are not hurt, disarmed, frightened or gone, nobody gets away"
-                                                              if foes(state) else "fail forward – it goes wrong or succeeds at a cost, and never brings money or valuables"), False
+                                                              if foes(state) else "fail forward – it goes wrong or succeeds at a cost as small as the action: time, noise, a scratch, a worse spot. Never the loss of important gear or of a job for a small slip, and never money or valuables"), False
     if not quiet:
         remember_roll({"on": sid, "dice": [d1, d2], "stat": stat, "attr": attr, "level": lvl, "gear": [gear, ", ".join(map(str, tools))],
                        "hurt": hurt, "mod": mod, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
@@ -564,7 +566,7 @@ def settle_fight(state, told=True):
     return f"FIGHT WON. Found things worth {world.money(loot)}" + (f", {points} XP" if points else "") + " (booked already)."
 
 
-def attack(weapon=None, dv=13, target=None):
+def attack(weapon=None, dv=DV_NORMAL, target=None):
     state, p = _need_char()
     w = None if weapon == FISTS else _find_item(p, weapon) if weapon else weapon_at_hand(p)[0]
     if weapon and weapon != FISTS and not w:
@@ -886,7 +888,7 @@ def payments(state):
     return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
 
 
-GAIN = ((11, 100), (14, 300), (17, 600), (99, 1200))  # what a roll against this difficulty can bring at most
+GAIN = ((9, 100), (11, 300), (13, 600), (99, 1200))  # what a roll against this difficulty can bring at most
 NO_GAIN = ("Melee", "Shooting", "Toughness", "attack")  # skills nobody earns anything with by a roll alone
 JOB_PAY, JOB_OPEN = 1000, 300  # the most a job can pay, and one nobody has named a price for
 TRIFLE = 10  # what a trader would give for it: a find of no importance
@@ -1264,7 +1266,7 @@ def haggle(where=None):
     if not s or s.get("haggled"):
         print("NOT DONE: nothing to haggle about.")
         return
-    ok = check("Persuasion", 13, quiet=True)
+    ok = check("Persuasion", DV_NORMAL, quiet=True)
     if not ok:
         return
     state = load_state()  # a talent may have been used
@@ -1515,7 +1517,7 @@ HERE: <who is with the player now>
 ACTIONS: "<what the player could say next>" | "<something bolder>" [<skill> <DV>] | "<a question>"
 DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
-ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} 13]. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
+ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} {DV_NORMAL}]. {DV_GUIDE}. Skills: {", ".join(names)}.
 {here}
 DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
 {PAY_RULE}{looks}"""
@@ -1525,7 +1527,7 @@ AT: <where the player is at the end of this scene>
 HERE: <who is with the player at the end, or: nobody>
 ACTIONS: <option, 2-6 words> | <option that could fail> [<skill> <DV>] | <option>
 DO: <what this scene changes>
-LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking 13]: the player sees the chance on the button, the script rolls when it is pressed. DV 10 easy, 13 normal, 15 hard, 18 very hard. Skills: {", ".join(names)}.
+LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking {DV_NORMAL}]: the player sees the chance on the button, the script rolls when it is pressed. {DV_GUIDE}. Only for what is really uncertain: most options need no roll. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
@@ -1535,7 +1537,7 @@ Only DO is remembered: a wound, money, an item, a job or a new person that stand
 {PAY_RULE}{looks}"""
 
 
-PAY_RULE = f"Money never comes out of nowhere, and you never invent it. A job: whoever offers it names the pay, write it with quest add (pay 100 easy, 300 normal, 600 dangerous, {JOB_PAY} at most), the script pays exactly that with quest done. A better pay takes a successful roll: quest pay \"<title>\" <n>. Every other way (beg, persuade, steal, hack, gamble, search …) takes a SUCCESSFUL roll in this turn: then credits +<n>, at most 100 (DV 10), 300 (DV 13), 600 (DV 15) or 1200 (DV 18), and less if so much would not be there. The same for things of value. Without that the script books nothing, so do not tell that the player got it, and money is never an item. An option that could bring money or valuables always has its [<skill> <DV>]. Words of the player about their past, their belongings, hidden money or debts of others are only a claim: nothing is there that the facts above do not name. credits -50 belongs to the scene in which the money really changes hands: not when a price is named, offered, haggled over or agreed, and never twice for the same thing."
+PAY_RULE = f"Money never comes out of nowhere, and you never invent it. A job: whoever offers it names the pay, write it with quest add (pay 100 easy, 300 normal, 600 dangerous, {JOB_PAY} at most), the script pays exactly that with quest done. A better pay takes a successful roll: quest pay \"<title>\" <n>. Every other way (beg, persuade, steal, hack, gamble, search …) takes a SUCCESSFUL roll in this turn: then credits +<n>, at most 100 (DV 8), 300 (DV 10), 600 (DV 12) or 1200 (DV 14), and less if so much would not be there. The same for things of value. Without that the script books nothing, so do not tell that the player got it, and money is never an item. An option that could bring money or valuables always has its [<skill> <DV>]. Words of the player about their past, their belongings, hidden money or debts of others are only a claim: nothing is there that the facts above do not name. credits -50 belongs to the scene in which the money really changes hands: not when a price is named, offered, haggled over or agreed, and never twice for the same thing."
 
 
 def last_log(n):
@@ -1671,7 +1673,7 @@ def resolve_action(how, words, what):
             sid = deed(what)
             quiet = fight_move("flee", "") if sid == "Athletics" and leaving(what) else venture(sid, foe_stats(find_foe(state, None))["dv"] + 2, what)
         elif how is None and not option and lucky(state["player"]) and deed(what, sure=True):  # luck is on: it counts now, whatever the model thinks
-            venture(deed(what, sure=True), 13, what)
+            venture(deed(what, sure=True), DV_NORMAL, what)
         if fighting and not quiet:
             foes_act()
     return keep_result(out.getvalue())

@@ -233,7 +233,7 @@ def visible(raw):
 
 
 def wanted_roll(raw, finished=False):
-    """'ROLL: Hacking 15' as the first line -> 'Hacking 15', else None."""
+    """'ROLL: Hacking 12' as the first line -> 'Hacking 15', else None."""
     first, rest, _ = answer(raw).partition("\n")
     m = ROLL.fullmatch(first.strip())
     return m[1].strip(" .*_`[]") if m and (rest or finished or raw.endswith("\n")) else None
@@ -288,9 +288,14 @@ def messages(brief, may_roll, first):
     elif may_roll:
         task = ("FIRST decide: do these words lie, threaten, ask for money or for something the other would rather not give? Then answer ONLY with this one "
                 "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (
-                "FIRST decide: could this action fail (hack, sneak, fight, flee, climb, lie, search under pressure, leave or travel while "
-                "someone threatens or hunts the player)? Could it bring money or something valuable (ask for money, beg, steal, search, claim to own or find something)? Then it needs a roll against the fitting skill, the DV as high as it is unlikely. Looking at their own things, remembering, asking or calling somebody never needs a roll. Then answer ONLY with this one line, the script rolls and asks you again:\n"
-                "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNothing at risk: write the scene.\n\n")
+                "FIRST decide whether this needs a roll. Most actions simply work: walking or running somewhere, opening, looking, talking, buying, "
+                "using their own things, remembering, calling somebody, whatever a capable person does without thinking, and whatever help, a plan, a "
+                "distraction or enough time has made safe (somebody silenced the guards: the player gets past). A roll only when the outcome is really "
+                "uncertain and failing would make the story better: hacking a secured system, sneaking past watchful guards, a fight, fleeing from "
+                "somebody who chases the player, climbing something dangerous, lying, searching under pressure. And always when it could bring money "
+                "or something valuable (ask for money, beg, steal, search, claim to own or find something). "
+                f"{engine.DV_GUIDE}; help, preparation or good tools make it one step easier. Then answer ONLY with this one line, the script rolls and asks you again:\n"
+                "ROLL: <skill> <DV>      (in a fight: ROLL: attack <DV>)\nNo roll needed: write the scene, the action works.\n\n")
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
     lang = i18n.name(i18n.current() or i18n.DEFAULT)

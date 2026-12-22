@@ -710,7 +710,7 @@ def tab_shop(v):
         if not s.get("stock"):
             ch.append(text(t("shop_empty")))
         elif not s.get("haggled"):
-            ch.append(button(f"{t('shop_haggle')} · {mark(engine.chance(p | {'luck': {}}, 'Persuasion', 13)[1])}", cmd=["haggle", s["name"]]))
+            ch.append(button(f"{t('shop_haggle')} · {mark(engine.chance(p | {'luck': {}}, 'Persuasion', engine.DV_NORMAL)[1])}", cmd=["haggle", s["name"]]))
         else:
             ch.append(text(t("haggled_" + s["haggled"]), "caption"))
         mine = [it for it in p.get("inventory") or [] if isinstance(it, dict) and engine.sell_price(it, p) and not engine.in_use(p, it)]
