@@ -166,7 +166,17 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #ghost { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; background: var(--mine); border: 2px solid var(--accent2); padding: 6px 10px; max-width: 60vw; }
 
 /* a guest has the story and their own character, the rest belongs to the host */
-.guest #voice, .guest #composer, .guest #people, .guest #rest-open, .guest [data-tab=settings], .guest #step button { display: none; }
+.guest #tab-settings > .card:not(#play-card), .guest #play-card .hosts, .guest #step button, .guest #ask-open { display: none; }
+#guest-sound { display: none; }
+.guest #guest-sound { display: block; }
+#round { padding: 8px 12px; border-top: 1px solid var(--line); }
+#round p { margin: 6px 0 0; overflow-wrap: anywhere; }
+#round .row { gap: 6px; align-items: center; }
+#round .who { border: 1px solid var(--line); padding: 2px 8px; font-size: .82rem; color: var(--dim); }
+#round .who.in, #round .who.done { border-color: var(--accent); }
+#round .who.now { background: var(--accent); color: var(--bg); font-weight: bold; }
+#round .who.down { border-color: var(--accent2); color: var(--accent2); }
+#round-left { color: var(--accent); font-weight: bold; }
 #party-urls { font-size: 1.05rem; color: var(--accent); margin-bottom: 8px; user-select: all; overflow-wrap: anywhere; }
 #party-code { font-size: 1.5rem; letter-spacing: .2em; color: var(--accent); user-select: all; }
 #party-guests > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -295,6 +305,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <div id="vn-time"></div>
             </div>
         </div>
+        <div id="round" role="status" hidden></div>
         <div id="people" hidden></div>
         <form id="composer" hidden>
             <textarea id="say" rows="1" enterkeyhint="send" aria-label="{{w_input}}"></textarea>
@@ -313,16 +324,19 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <div id="models"></div>
             <button class="small" onclick="addModel({}); ">{{w_gm_add}}</button>
         </div>
-        <div class="card">
+        <div class="card" id="play-card">
             <h2>{{w_play_title}}</h2>
             <div class="row ingame" style="margin-bottom:8px"><button class="small" onclick="rest()">⏸ {{w_rest}}</button></div>
             <label><input type="checkbox" id="stage-on" onchange="useStage(this.checked)"> {{w_stage_on}}</label>
+            <label id="guest-sound"><input type="checkbox" id="guest-voice"> {{w_guest_sound}}</label>
+            <div class="hosts">
             <label for="language">{{w_language}}</label>
             <select id="language" onchange="setLanguage(this.value)"></select>
             <label for="pace">{{w_pace}}: <b id="pace-name"></b></label>
             <input type="range" id="pace" min="1" max="5" step="1" value="3" oninput="paceName()" onchange="saveSettings(true)">
             <p class="caption">{{w_pace_hint}}</p>
             <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
+            </div>
         </div>
         <div class="card" id="party">
             <h2>{{w_party}}</h2>
@@ -333,6 +347,9 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <p>{{w_party_code}} <b id="party-code"></b></p>
             </div>
             <div id="party-guests"></div>
+            <label for="round-time">{{w_round_time}}: <b id="round-time-now"></b></label>
+            <input type="range" id="round-time" min="30" max="300" step="10" value="90">
+            <p class="caption">{{w_round_time_hint}}</p>
             <button class="small" id="party-switch"></button>
             <div id="party-status" class="status-line" role="status"></div>
         </div>
@@ -785,11 +802,12 @@ function showStage() {
     $('stage').classList.toggle('ended', stageEnd() && !running);
     $('stage-back').hidden = !stage.pos;
     $('stage-count').textContent = stage.live || !stage.lines.length ? '' : (stage.pos + 1) + '/' + stage.lines.length;
-    $('stage-next').hidden = stage.pos >= stage.lines.length - 1;
+    $('stage-next').hidden = stage.pos >= stage.lines.length - 1 && (!moreToCome() || goOn);
     if (stageEnd() && stage.key) try { localStorage.setItem('seen', String(stage.key)); } catch (e) {}
 }
 function turnStage(step, byVoice) {
     const to = stage.pos + step;
+    if (to >= stage.lines.length && step > 0 && !byVoice && moreToCome()) { nextScene(); return; }
     if (to < 0 || to >= stage.lines.length) return;
     stage.pos = to;
     if (!byVoice) talkMode() ? sayPart(stage.lines[to]) : voiceTo(stage.lines[to]);
@@ -955,13 +973,18 @@ async function refresh() {
         put('choices', data.buttons);
         for (const [k, v] of Object.entries(data.tabs)) put('tab-' + k, v);
         if (data.talk !== was_talk) { speakTo = data.talk; was_talk = data.talk; }
-        if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
+        if (GUEST) $('voice-mode').value = (data.voice || {}).mode || 'talk';
+        if (data.round) round = Object.assign({}, round, data.round);
+        const at = readAt();
+        if (group() && staged() && at >= 0) setStage(page.recent[at].id, page.recent[at].lines, false);
+        else if (!running) setStage(data.chat.length ? data.chat[data.chat.length - 1].id : '', data.stage.lines, false);
+        sayRecent();
         document.querySelectorAll('nav [data-tab]').forEach(x => { const on = data.news.includes(x.dataset.tab); x.classList.toggle('news', on); x.title = on ? T.w_news : ''; });
         $('nav-shop').hidden = !data.tabs.shop.length;
         if (tab === 'shop' && !data.tabs.shop.length) tab = 'game';
         if (was || tab === 'game') switchTab(tab);
     }
-    showStage(); showPeople(); showBar();
+    showStage(); showPeople(); showBar(); showRound();
     if (data.turn && !running) follow(data.turn);  // the page was closed while the game master was writing
     lock();
     clearTimeout(painted.timer);
@@ -1005,11 +1028,12 @@ function spoken(words) {  // the player's own words
 }
 function top_(x) { requestAnimationFrame(() => { $('scroll').scrollTop = x.offsetTop - $('scroll').offsetTop - 6; }); }  // read from the beginning
 function lock() {
-    const off = !!running || !page.ready;
-    $('choices').hidden = !!running || staged() && !stageEnd();
+    const played = !!round.together && (!!round.running || !!round.mine || !!round.down);  // this round is out of the player's hands
+    const off = !!running || !page.ready || played;
+    $('choices').hidden = !!running || played && !round.down || staged() && (!stageEnd() || behind());
     $('send').disabled = off;
     $('choices').querySelectorAll('button').forEach(b => { b.disabled = off || !!b.off; });
-    document.querySelectorAll('#form button, #tab-quests button, #tab-inventory button, #tab-character button, #tab-shop button').forEach(b => { b.disabled = !!running || !!b.off; });
+    document.querySelectorAll('#form button, #tab-quests button, #tab-inventory button, #tab-character button, #tab-shop button').forEach(b => { b.disabled = !!running || !!round.running || !!b.off; });
 }
 function trouble(text, retry) {
     $('trouble').hidden = !text;
@@ -1033,6 +1057,7 @@ async function play(what) {
         follow(data.turn);
         return;
     }
+    if (data.entered) { if (what.text) { $('say').value = ''; grow(); was_talk = undefined; } lastPress = null; goOn = true; }
     if (!data.changed) trouble(String(data.detail || res.status), true);
     await refresh();
 }
@@ -1040,7 +1065,10 @@ async function follow(id) {
     running = id; lock(); trouble('');
     $('now').hidden = false; $('now-ui').replaceChildren(); drawn['now-ui'] = null;
     $('now-action').textContent = ''; $('step-text').textContent = T.w_step_start;
-    if (staged()) { setStage('turn' + id, lastPress && lastPress.text ? [{me: true, text: lastPress.text}] : [], true); $('scroll').scrollTop = 0; } else top_($('now'));
+    const mine = !round.together;
+    liveNow = {id, lines: []};
+    if (staged() && !mine && !(goOn || !round.index && stageEnd() && !behind())) { showStage(); lock(); }  // still reading: it waits
+    else if (staged()) { goOn = false; setStage('turn' + id, lastPress && lastPress.text ? [{me: true, text: lastPress.text}] : [], true); $('scroll').scrollTop = 0; } else top_($('now'));
     let seen = -1, away = 0, now = {};
     while (running === id) {
         try {
@@ -1056,11 +1084,17 @@ async function follow(id) {
         $('now-action').textContent = now.action;
         $('step-text').textContent = (now.note ? now.note + '\n' : '') + (T['w_step_' + now.step] || '');
         put('now-ui', now.ui);
-        if (now.lines) setStage('turn' + id, now.lines, true);
+        liveNow = {id, lines: now.lines || []};
+        if (now.lines && (mine || goOn || stage.key === 'turn' + id)) { goOn = false; setStage('turn' + id, now.lines, true); }
     }
-    running = null; lock();
-    if (now.error) trouble(now.error, !!lastPress);
+    running = null; liveNow = null;
+    const onStage = stage.key === 'turn' + id;
+    if (now.error && mine) trouble(now.error, !!lastPress);
+    if (!mine && onStage && now.scene) stage.key = String(now.scene), stage.live = false;  // the same page, now as a finished scene
+    lock();
     await refresh();
+    if (!mine && now.scene && String(stage.key) === String(now.scene)) autoPlay(now.scene);
+    else if (!mine && goOn && behind()) nextScene();
     $('now').hidden = true;
     const rows = $('chat').children;
     if (!now.error && rows.length && now.step === 'done') {
@@ -1092,13 +1126,82 @@ async function partyApi(what) {
     $('party-guests').replaceChildren(...data.guests.map(g => {
         const row = el('div'), b = el('button', 'small', T.w_party_remove);
         b.onclick = () => { if (confirm(fmt(T.w_party_remove_ask, {name: g.name}))) partyApi({remove: g.seat}); };
-        row.append(el('span', '', g.name + (g.character ? ' · ' + g.character : ' · ' + T.w_party_no_char)), b);
+        row.append(el('span', '', g.name + (g.character ? ' · ' + g.character : ' · ' + T.w_party_no_char) + (data.open && !g.here ? ' · ' + T.w_party_away : '')), b);
         return row;
     }));
+    if (document.activeElement !== $('round-time')) { $('round-time').value = data.seconds; $('round-time-now').textContent = data.seconds + ' s'; }
     $('party-switch').textContent = data.open ? T.w_party_shut : T.w_party_let_in;
     $('party-switch').onclick = () => partyApi({open: !data.open});
 }
 setInterval(() => { if (!GUEST && tab === 'settings' && !document.hidden) partyApi(); }, 4000);
+$('round-time').addEventListener('input', () => { $('round-time-now').textContent = $('round-time').value + ' s'; });
+$('round-time').addEventListener('change', () => { $('round-time').blur(); partyApi({seconds: Number($('round-time').value)}); });
+
+// --- Playing together: the round (rounds.py) ---
+let round = {together: false}, roundEnd = 0;
+const group = () => !!round.together && !!page.recent && page.recent.length > 0;
+function showRound() {
+    const box = $('round');
+    box.hidden = form || !round.together;
+    if (box.hidden) return;
+    const row = el('div', 'row'), now = (round.players || []).find(p => p.what === 'now');
+    for (const p of round.players || []) row.append(el('span', 'who ' + p.what, p.name + (p.me ? ' (' + T.w_round_you + ')' : '') + ' · ' + T['w_round_' + p.what]
+        + (p.initiative !== undefined ? ' · ' + fmt(T.w_round_ini, {n: p.initiative}) : '')));
+    const small = (label, what) => { const b = el('button', 'small', label); b.onclick = () => play({round: what}); return b; };
+    const out = [row];
+    if (round.trouble) {
+        const buttons = el('div', 'row');
+        buttons.append(small(T.w_round_again, 'again'), ...(round.host ? [small(T.w_round_drop, 'drop')] : []));
+        out.push(el('p', '', fmt(T.w_round_trouble, {error: round.trouble})), buttons);
+    } else if (round.running) out.push(el('p', 'caption', now ? fmt(T.w_round_plays, {name: now.name}) : T.w_round_runs));
+    else {
+        const p = el('p'), left = el('span', '', ''); left.id = 'round-left'; left.setAttribute('aria-live', 'off');
+        p.append(left, document.createTextNode(round.mine ? fmt(T.w_round_mine, {text: round.mine}) : round.left === null ? T.w_round_ask : ''));
+        out.push(p);
+        if (round.mine) out.push(small(T.w_round_back, 'back'));
+        else if (!round.down) out.push(small(T.w_round_wait, 'wait'));
+    }
+    box.replaceChildren(...out);
+    tick();
+}
+function tick() {
+    const left = $('round-left');
+    if (left) left.textContent = roundEnd ? fmt(T.w_round_left, {n: Math.max(0, Math.round((roundEnd - Date.now()) / 1000))}) + ' · ' : '';
+}
+setInterval(tick, 1000);
+function takeRound(data) {
+    const was = round;
+    round = data;
+    roundEnd = data.left === null || data.left === undefined ? 0 : Date.now() + data.left * 1000;
+    showRound(); lock();
+    if (data.turn && !running) follow(data.turn);
+    else if (!running && (was.together !== data.together || was.running !== data.running || was.number !== data.number || was.index !== data.index)) refresh();
+}
+async function watchRound() {
+    let seen = '';
+    for (;;) {
+        if (resting) await new Promise(r => setTimeout(r, 1000));
+        else try {
+            const res = await fetch('/api/round?wait=20&seen=' + seen);
+            if (!res.ok) throw new Error(res.status);
+            const data = await res.json();
+            if (data.stamp !== seen) takeRound(data);
+            seen = data.stamp;
+        } catch (e) { seen = ''; await new Promise(r => setTimeout(r, 3000)); }
+    }
+}
+// Everybody reads at their own pace: the stage stays with a scene until its reader has come to the end and goes on.
+let goOn = false, liveNow = null;  // goOn = the reader waits for what comes next; liveNow = the turn that is being written, {id, lines}
+const readAt = () => group() ? page.recent.findIndex(s => String(s.id) === String(stage.key)) : -1;
+const behind = () => { const i = readAt(); return group() && (i >= 0 && i < page.recent.length - 1); };
+const moreToCome = () => group() && staged() && !stage.live && (behind() || !!liveNow || !!round.running && !round.trouble);
+function nextScene() {
+    const i = readAt();
+    if (behind()) { const s = page.recent[i + 1]; goOn = false; setStage(s.id, s.lines, false); autoPlay(s.id); }
+    else if (liveNow) { goOn = false; setStage('turn' + liveNow.id, liveNow.lines || [], true); }
+    else goOn = true;
+    showStage(); lock();
+}
 function setLanguage(code) { play({cmd: ['language', code]}); }
 function newGame() { if (confirm(T.w_newgame_confirm)) { $('form').replaceChildren(); drawn.form = null; play({cmd: ['newgame']}); } }
 
@@ -1260,7 +1363,7 @@ async function checkNewScene(wait) {
         lastSceneId = id;
         renderScene(data.scene);
         if (!running) loadStatus();  // never the settings: the user may be typing there
-        if (document.getElementById('auto-narrate').checked && document.getElementById('audio-toggle').checked) {
+        if (autoVoice() && !group()) {  // in a group the voice goes with what is read: autoPlay
             if (narrating) narratePending = true; else playLatest(false);
         }
         return true;
@@ -1350,6 +1453,7 @@ document.addEventListener('click', () => { if (autoVoice() && (!awake || awake.p
 document.addEventListener('change', keepAwake);
 
 async function saveSettings(skipLoad) {
+    if (GUEST) { try { localStorage.setItem('guestAuto', $('auto-narrate').checked ? 'on' : 'off'); } catch (e) {} return; }
     let settings = {
         audio_enabled: document.getElementById('audio-toggle').checked,
         tts_engine: document.getElementById('tts-engine').value,
@@ -1447,6 +1551,25 @@ async function loadSpeechVoices() {
 }
 
 let currentAudio = null, heldAudio = null;
+// Playing together: the voice belongs to the scene on the stage. Without the stage the scenes are read out one after the other.
+let sayNext = [], lastSaid = null, pendingScene = null;
+function autoPlay(id) { if (group() && staged() && autoVoice()) playLatest(false, id); }
+function sayRecent() {
+    const ids = (page.recent || []).map(s => String(s.id));
+    if (lastSaid === null || staged() || !group()) { lastSaid = ids.length ? ids[ids.length - 1] : lastSaid; sayNext = []; return; }
+    const fresh = ids.slice(ids.indexOf(lastSaid) + 1);
+    if (!fresh.length) return;
+    lastSaid = fresh[fresh.length - 1];
+    if (!autoVoice()) return;
+    sayNext.push(...fresh);
+    if (!narrating && !(currentAudio && !currentAudio.ended)) sayMore();
+}
+function sayMore() { const id = sayNext.shift(); if (id) playLatest(false, id); }
+function heard() {  // a recording is over
+    if (!group()) return;
+    if (!staged()) sayMore();
+    else if (!talkMode() && stageEnd() && behind()) nextScene();
+}
 function holdVoice() {  // same recording again later: nothing is synthesized (and paid) twice
     if (currentAudio && !currentAudio.ended) { heldAudio = currentAudio; currentAudio = null; heldAudio.pause(); }
     else if (heldAudio) { currentAudio = heldAudio; heldAudio = null; currentAudio.play().catch(() => {}); }
@@ -1508,7 +1631,7 @@ async function playLine(k, chain) {  // chain: the next parts follow (the whole 
     audio.onended = () => {
         if (audio !== currentAudio) return;
         if (chain && next !== undefined) { toPart(next); playLine(next, true); }
-        else st.innerText = lines && lines.trouble || T.w_done;
+        else { st.innerText = lines && lines.trouble || T.w_done; if (chain) heard(); }
     };
     if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
     try { await audio.play(); st.innerText = lines && lines.trouble || T.w_playing; } catch (e) { st.innerText = T.w_autoplay; }
@@ -1525,17 +1648,19 @@ function followLine(audio, k) {  // a long part has more lines: they follow its 
     stage.lines.forEach((n, i) => { if (n.part === k && (n.at || 0) <= now) to = i; });
     if (to > stage.pos) turnStage(to - stage.pos, true);  // only forward: whoever reads faster is not pulled back
 }
-async function playLatest(manual) {
-    if (narrating) return;
+async function playLatest(manual, id) {
+    if (narrating) { if (id) pendingScene = id; return; }
+    if (manual && group() && staged() && !String(stage.key).startsWith('turn')) id = stage.key;  // the one that is being read
     stopAudio();
     let st = document.getElementById('tts-status');
     narrating = true;
+    let quiet = false;
     st.innerText = T.w_narrating;
     try {
         let res = await fetch('/api/tts_scene', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({engine: document.getElementById('tts-engine').value})
+            body: JSON.stringify({engine: document.getElementById('tts-engine').value, scene: id})
         });
         if (!res.ok) {
             let err = await res.json().catch(() => ({}));
@@ -1543,7 +1668,7 @@ async function playLatest(manual) {
             if (manual) alert(T.w_tts_error + (err.detail || res.status));
             return;
         }
-        if (res.status === 204) { st.innerText = T.w_nobody_speaks; return; }  // only the narrator, and it is silent
+        if (res.status === 204) { st.innerText = T.w_nobody_speaks; quiet = true; return; }  // only the narrator, and it is silent
         if (res.headers.get('X-Lines')) {  // line by line: the server is making them now
             const info = await res.json();
             lines = {name: info.lines, parts: info.parts, urls: {}};
@@ -1560,7 +1685,7 @@ async function playLatest(manual) {
         cues = (res.headers.get('X-Cues') || '').split(',').filter(x => x).map(Number);
         let url = URL.createObjectURL(await res.blob());
         currentAudio = keepPlaying(new Audio(url));
-        currentAudio.onended = () => { st.innerText = T.w_done; };
+        currentAudio.onended = () => { st.innerText = T.w_done; heard(); };
         const audio = currentAudio;
         audio.ontimeupdate = () => followVoice(audio);
         voiceKey = res.headers.get('X-Scene-Id'); stopAt = null;
@@ -1579,6 +1704,8 @@ async function playLatest(manual) {
         }
     } finally {
         narrating = false;
+        if (pendingScene && !resting) { const next = pendingScene; pendingScene = null; playLatest(false, next); }
+        else if (quiet) heard();
         if (narratePending && !resting) { narratePending = false; playLatest(false); }
     }
 }
@@ -1635,6 +1762,14 @@ async function refreshVoices() {
 
 if (localStorage.getItem('batteryNoteOk')) $('battery-note').hidden = true;
 if (GUEST) {
+    $('guest-voice').checked = $('audio-toggle').checked = localStorage.getItem('guestVoice') !== 'off';
+    $('auto-narrate').checked = localStorage.getItem('guestAuto') !== 'off';
+    $('guest-voice').addEventListener('change', () => {
+        $('audio-toggle').checked = $('guest-voice').checked;
+        try { localStorage.setItem('guestVoice', $('guest-voice').checked ? 'on' : 'off'); } catch (e) {}
+        if (!$('guest-voice').checked) stopAudio();
+        keepAwake();
+    });
     refresh();
     setInterval(() => { if (!running && !document.hidden) refresh(); }, 5000);
 } else {
@@ -1644,6 +1779,7 @@ if (GUEST) {
     loadCharacters();
     partyApi();
 }
+watchRound();
 </script>
 <script>
 async function stopWebui() {

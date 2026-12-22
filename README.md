@@ -56,7 +56,8 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 ## Install
 
 **This is the multiplayer branch, still being built.** Only the host has to install it, everybody else joins in the browser: Settings →
-*Playing together* shows the address and the code. So far guests can join, make their character and watch, not yet act. For the
+*Playing together* shows the address and the code. Everybody makes a character and plays in rounds, up to four players
+([rules](docs/rules.md)). For the
 finished game use the [main branch](https://github.com/dtrail/Neon-Ash). Your save is kept when you change from one to the other.
 
 The script gets Python if it is missing, downloads the game, creates the command `neon-ash` and, where there is a desktop, an icon for
@@ -283,7 +284,6 @@ To move the game to another device, copy that folder.
 
 **Planned next:**
 - **Music:** pick your own MP3s in the settings, separately for fights and for the background. The game switches between them by itself.
-- **Multiplayer:** rounds as in a classic RPG. Everybody types an action, a countdown runs, then the actions are played out in order.
 
 ---
 

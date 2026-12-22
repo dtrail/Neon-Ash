@@ -1,0 +1,246 @@
+"""Playing together in rounds: everybody enters what they do, then it is played out one after the other.
+
+The clock starts with the first entry: as long as nobody does anything, nothing runs and nothing costs anything. When all have entered
+something, or the time is over, each of them gets a normal turn of their own (one request to the model). Outside of a fight whoever was
+first goes first, in a fight the initiative decides. Whoever entered nothing stands still, and in a fight that is no good idea.
+"""
+import hashlib
+import json
+import sys
+import threading
+import time
+
+import gm
+import party
+import rpgpaths
+from i18n import t
+
+SECONDS, LEAST, MOST = 90, 30, 300
+AWAY = 60  # seconds without a word from a device: nobody waits for it
+
+_lock = threading.RLock()
+_moves = {}  # seat -> {"args", "text"}, in the order they came
+_end = None  # when the time is over
+_queue, _order, _done = [], [], []  # of the running round
+_now, _running, _trouble, _initiative, _round = None, False, "", {}, 0
+
+
+def seconds():
+    try:
+        return min(MOST, max(LEAST, int(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("round_seconds") or SECONDS)))
+    except (TypeError, ValueError):
+        return SECONDS
+
+
+def saved():
+    with rpgpaths.sitting(rpgpaths.HOST):
+        return rpgpaths.load_json(rpgpaths.STATE_PATH)
+
+
+def seats(state=None):
+    """Who plays right now: the host, and every guest with a character whose device is there. Alone: []."""
+    state = state if state is not None else saved()
+    if not party.is_open() or not rpgpaths.player_at(state, rpgpaths.HOST):
+        return []
+    here = [s for s in party.guests() if rpgpaths.player_at(state, s) and party.seen(s) < AWAY]
+    return [rpgpaths.HOST, *here] if here else []
+
+
+def together():
+    return _running or bool(_moves) or len(seats()) > 1
+
+
+def busy():
+    return _running
+
+
+def is_down(state, seat):
+    """Out of action while the others fight on."""
+    import engine
+    p = rpgpaths.player_at(state, seat) or {}
+    others = [rpgpaths.player_at(state, s) or {} for s in seats(state) if s != seat]
+    return engine._int(p.get("hp")) <= 0 and bool(engine.foes(state)) and any(engine._int(x.get("hp")) > 0 for x in others)
+
+
+def enter(args):
+    """The seat that asks says what it does in this round."""
+    global _end
+    import engine
+    seat, state = rpgpaths.seat(), saved()
+    if not rpgpaths.player_at(state, seat):
+        raise gm.GMError(t("party_look_on"))
+    if not gm.connections(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH)):
+        raise gm.GMError(t("gm_none"))
+    if is_down(state, seat):
+        raise gm.GMError(t("down_wait"))
+    with _lock:
+        if _running or gm.busy():
+            raise gm.GMError(t("gm_busy"))
+        text = engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in (args[2:] if args[0] == "--say" else args) if a not in ("--pick", "--use"))
+        _moves.pop(seat, None)  # entered anew: at the end of the line
+        _moves[seat] = {"args": args, "text": text}
+        if _end is None:
+            _end = time.monotonic() + seconds()
+            threading.Thread(target=_wait, args=(_round,), daemon=True).start()
+    return {"entered": True, "changed": True}
+
+
+def take_back():
+    global _end
+    with _lock:
+        if not _running:
+            _moves.pop(rpgpaths.seat(), None)
+            _end = _end if _moves else None
+    return {"changed": True}
+
+
+def _missing(state):
+    return [s for s in seats(state) if s not in _moves and not is_down(state, s)]
+
+
+def _wait(number):
+    while True:
+        state = saved()
+        with _lock:
+            if _running or _end is None or number != _round:
+                return
+            if time.monotonic() >= _end or not _missing(state):
+                _begin()
+                break
+        time.sleep(0.2)
+    _play()
+
+
+def _begin():
+    """The point after which nobody can change anything any more. Called with the lock."""
+    global _running, _trouble
+    _running, _trouble = True, ""
+
+
+def _play():
+    """The round itself."""
+    global _queue, _order, _done, _initiative, _now
+    try:
+        there = seats() or [rpgpaths.HOST]
+        there += [s for s in _moves if s not in there]  # entered something and then lost the connection: it still counts
+        rpgpaths.save_json(rpgpaths.ROUND_PATH, {"actions": rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("actions") or []})
+        with rpgpaths.sitting(rpgpaths.HOST), gm.booking():
+            found = json.loads(gm.script("engine.py", "round", json.dumps(there)).strip().splitlines()[-1])
+        _initiative = found.get("initiative") or {}
+        down = found.get("down") or []
+        still = [s for s in there if s not in _moves and s not in down]
+        for s in still:
+            with rpgpaths.sitting(s), gm.booking():
+                gm.script("engine.py", "idle")
+        _order = sorted(_moves, key=lambda s: -_initiative.get(s, 0)) if _initiative else list(_moves)  # equal: whoever was first
+        _queue, _done = list(_order), []
+    except Exception as e:  # whatever it is: nobody may be stuck in a round
+        print(f"rounds.py: {type(e).__name__}: {e}", file=sys.stderr)
+        _stuck(str(e))
+        return
+    _go_on()
+
+
+def _go_on():
+    global _now, _queue, _running
+    while _queue:
+        seat = _queue[0]
+        if not is_down(saved(), seat) and seat in _moves and rpgpaths.player_at(saved(), seat):
+            _now = seat
+            try:
+                with rpgpaths.sitting(seat):
+                    turn = gm.start(_moves[seat]["args"], rpgpaths.load_dict(rpgpaths.SETTINGS_PATH), background=False, goods=False)
+                error = turn.error or (t("round_stopped") if turn.stopped else "")
+            except Exception as e:
+                error = str(e)
+            if error:
+                _stuck(error)
+                return
+            _done.append(seat)
+        _queue = _queue[1:]
+    _finish()
+    gm.stock_up(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH))
+
+
+def _stuck(error):
+    """The model does not answer, or the host has stopped the turn: the rest of the round waits for a decision."""
+    global _trouble, _now
+    with _lock:
+        _trouble, _now = error or "?", None
+
+
+def _finish():
+    global _moves, _end, _queue, _now, _running, _trouble, _round
+    with _lock:
+        _moves, _end, _queue, _now, _running, _trouble = {}, None, [], None, False, ""
+        _round += 1
+    with rpgpaths.sitting(rpgpaths.HOST):
+        try:
+            import os
+            os.remove(rpgpaths.ROUND_PATH)
+        except OSError:
+            pass
+
+
+def again():
+    """Everybody may try once more what has failed: nothing is rolled or booked a second time."""
+    global _trouble
+    with _lock:
+        if not _running or not _trouble:
+            return {"changed": True}
+        _trouble = ""
+    threading.Thread(target=_go_on if _queue else _play, daemon=True).start()
+    return {"changed": True}
+
+
+def drop():
+    """The host ends a round that is stuck."""
+    if _running and _trouble:
+        _finish()
+    return {"changed": True}
+
+
+def reset():
+    """Another game begins: nothing of this one is played out any more."""
+    _finish()
+
+
+def press(what):
+    """The buttons of the round itself."""
+    if what == "back":
+        return take_back()
+    if what == "again":
+        return again()
+    if what == "drop" and rpgpaths.seat() == rpgpaths.HOST:
+        return drop()
+    if what == "drop":
+        raise gm.GMError(t("party_host_only"))
+    if what == "wait":
+        return enter([t("round_wait_action")])
+    raise gm.GMError(t("gm_err_script", err=f"unknown command {what[:20]}"))
+
+
+def view():
+    """What the page of this seat shows of the round."""
+    state, me = saved(), rpgpaths.seat()
+    with _lock:
+        there = seats(state)
+        there += [s for s in _moves if s not in there] if there or _running else []
+        if len(there) < 2 and not _running:
+            return {"together": False, "running": False}
+        rows = []
+        for s in _order + [x for x in there if x not in _order] if _running else there:
+            p = rpgpaths.player_at(state, s)
+            if not p:
+                continue
+            what = ("now" if s == _now else "done" if s in _done else "next" if s in _queue else "still") if _running else "in" if s in _moves else "open"
+            rows.append({"name": p.get("name"), "me": s == me, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else what} | (
+                {"initiative": _initiative[s]} if _running and s in _initiative else {}))
+        return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me),
+                "left": max(0, round(_end - time.monotonic())) if _end is not None and not _running else None, "seconds": seconds(),
+                "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "number": _round}
+
+
+def stamp(seen):
+    """Changes with everything but the seconds: the page counts those by itself."""
+    return hashlib.sha1(json.dumps({k: v for k, v in seen.items() if k != "left"}, sort_keys=True, default=str).encode()).hexdigest()[:12]

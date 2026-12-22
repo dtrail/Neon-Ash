@@ -23,6 +23,7 @@ import mapview  # noqa: E402
 import i18n  # noqa: E402
 import party  # noqa: E402
 import providers  # noqa: E402
+import rounds  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
 import speech  # noqa: E402
@@ -956,7 +957,7 @@ def api_page():
     out = {"ready": bool(gm.connections(sett)), "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}
     if not rpgpaths.has_character(st):
         return out | {"form": hud.creation_form()}
-    return out | hud.page(st, _paint)
+    return out | hud.page(st, _paint) | {"round": rounds.view()}
 
 
 @app.get("/api/languages")
@@ -980,10 +981,22 @@ def api_turn(id: str, seen: int = -1, wait: float = 0):
     while True:
         now = gm.current
         if now is None or now.id != id:
-            return {"id": id, "done": True, "gone": True}
+            return {"id": id, "done": True, "gone": True, "scene": gm.scenes.get(id)}
         if now.rev != seen or time.monotonic() >= end:
             return now.state()
         time.sleep(0.05)
+
+
+@app.get("/api/round")
+def api_round(seen: str = "", wait: float = 0):
+    """Playing together: who has entered something, whose turn it is. seen = the stamp the page knows, as in /api/turn."""
+    end = time.monotonic() + min(max(wait, 0), MAX_WAIT)
+    while True:
+        now = rounds.view()
+        stamp = rounds.stamp(now)
+        if stamp != seen or time.monotonic() >= end:
+            return now | {"stamp": stamp}
+        time.sleep(0.25)
 
 
 @app.post("/api/turn/stop")
@@ -1474,8 +1487,12 @@ def api_tts_scene(data: dict):
     if not os.path.exists(LATEST_SCENE_PATH):
         raise HTTPException(status_code=404, detail="No last scene found")
     scene = rpgpaths.load_dict(LATEST_SCENE_PATH)
+    if data.get("scene") and str(data["scene"]) != str(scene.get("id")):  # playing together: everybody reads at their own pace
+        scene = next((s for s in hud.history(hud.RECENT) if str(s.get("id")) == str(data["scene"])), None)
+        if not scene:
+            raise HTTPException(status_code=404, detail="This scene is too old")
     segs = scene_segments(scene.get("text", ""))
-    own, me = scene_tags.own_words(scene), rpgpaths.load_dict(STATE_PATH).get("player") or {}
+    own, me = scene_tags.own_words(scene), rpgpaths.player_at(rpgpaths.load_dict(STATE_PATH), str(scene.get("by") or rpgpaths.HOST)) or {}  # whose turn it was
     if segs and own:  # the player speaks first; hud.stage_lines counts the parts in the same way
         key, gender, _ = speaker_key_from_name(f"{me.get('name') or 'Player'}|{me.get('gender') or ''}")
         segs.insert(0, (key, str(me.get("name") or "Player"), gender, "", own))
@@ -1517,6 +1534,13 @@ def api_tts_scene(data: dict):
 
 _voicing = threading.Lock()
 VOICED_KEEP = 3  # recordings of the last scenes
+
+
+def _keep():
+    """Playing together everybody listens at their own pace."""
+    return hud.RECENT if party.is_open() else VOICED_KEEP
+
+
 VOICED_AS = 2  # one more when the voices themselves get better: older recordings are not played again
 VOICED_BY = ("gemini_model", "eleven_model", "azure_region", "speech_url", "speech_model", "speech_languages")  # and every "…voice…"
 
@@ -1624,7 +1648,7 @@ def _keep_lines(name):
     """Only the newest VOICED_KEEP scenes keep their lines; a process still speaking one that goes is stopped."""
     found = sorted((f for f in os.listdir(rpgpaths.VOICED_DIR) if f.endswith(".lines")),
                    key=lambda f: os.path.getmtime(os.path.join(rpgpaths.VOICED_DIR, f)), reverse=True)
-    for f in found[VOICED_KEEP:]:
+    for f in found[_keep():]:
         old = f[:-6]
         if old != name:
             for maker in (_lines.pop(old, None) or {}).values():
@@ -1676,7 +1700,7 @@ def _keep_voiced(name, audio, media, at):
         rpgpaths.save_json(os.path.join(rpgpaths.VOICED_DIR, name + ".json"), {"media": media, "cues": at})  # last: it says complete
         kept = sorted((f for f in os.listdir(rpgpaths.VOICED_DIR) if f.endswith(".json")),
                       key=lambda f: os.path.getmtime(os.path.join(rpgpaths.VOICED_DIR, f)), reverse=True)
-        for f in kept[VOICED_KEEP:]:
+        for f in kept[_keep():]:
             for end in (".json", ".audio"):
                 with contextlib.suppress(OSError):
                     os.remove(os.path.join(rpgpaths.VOICED_DIR, f[:-5] + end))
@@ -1760,8 +1784,10 @@ def api_party():
 
 @app.post("/api/party")
 def api_change_party(data: dict):
-    """{"open": true | false} or {"remove": seat}."""
-    if "open" in data:
+    """{"open": true | false}, {"seconds": time for a round} or {"remove": seat}."""
+    if data.get("seconds"):
+        save_json(SETTINGS_PATH, rpgpaths.load_dict(SETTINGS_PATH) | {"round_seconds": min(rounds.MOST, max(rounds.LEAST, int(data["seconds"])))})
+    elif "open" in data:
         (party.let_in if data["open"] else party.shut)()
     elif data.get("remove"):
         try:
@@ -1800,8 +1826,19 @@ def guest_page():
         return out | {"turn": None, "form": {"type": "card", "children": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "body"}]}}
     if not rpgpaths.has_character(st):
         return out | {"turn": None, "form": hud.creation_form()}
-    look_on = [{"type": "text", "value": i18n.t("party_look_on"), "style": "caption"}]
-    return out | hud.page(st, _paint) | {"buttons": look_on, "people": [], "reach": [], "talk": None}
+    sett = _settings_or_empty()
+    voice = {"on": bool(sett.get("audio_enabled")) and sett.get("tts_engine") != "off", "mode": "all" if sett.get("voice_narrator") is True else "talk"}
+    now = {"buttons": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "caption"}]} if not rpgpaths.load_dict(LATEST_SCENE_PATH).get("text") else {}
+    return out | hud.page(st, _paint) | {"round": rounds.view(), "voice": voice} | now
+
+
+@party.door.post("/api/tts_scene")
+def guest_voice(data: dict):
+    """The recording the host hears as well: made once with the host's voices, kept for everybody. A guest chooses nothing but the scene."""
+    sett = _settings_or_empty()
+    if not sett.get("audio_enabled") or sett.get("tts_engine") == "off":
+        raise HTTPException(status_code=403, detail=i18n.t("party_no_voice"))
+    return api_tts_scene({"scene": str(data.get("scene") or "")})
 
 
 @party.door.post("/api/play")
@@ -1814,6 +1851,8 @@ def guest_play(data: dict):
 
 party.door.get("/api/latest_scene")(api_latest_scene)
 party.door.get("/api/turn")(api_turn)
+party.door.get("/api/round")(api_round)
+party.door.get("/api/tts_line")(api_tts_line)
 party.door.get("/img/{name}")(get_image)
 party.door.get("/map.svg")(map_svg)
 

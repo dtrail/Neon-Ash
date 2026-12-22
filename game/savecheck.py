@@ -51,7 +51,8 @@ def backup(state):
                     return
             except ValueError:
                 pass
-    stamp = time.strftime("%Y%m%d-%H%M%S") + "-" + hashlib.sha1(raw.encode()).hexdigest()[:6]
+    now = time.time()  # with the thousandths: two in one second must stay in order
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + f"{int(now * 1000) % 1000:03d}-" + hashlib.sha1(raw.encode()).hexdigest()[:6]
     rpgpaths.save_json(os.path.join(BACKUP_DIR, f"state-{stamp}.json"), state)
     for old in _backups()[:-KEEP]:
         os.remove(old)

@@ -27,6 +27,7 @@ COOKIE = "neon_ash_seat"
 TRIES, TRIES_TIME = 10, 300  # wrong codes of all together, within so many seconds
 
 _lock = threading.RLock()
+_seen = {}  # seat -> when its device asked for something
 _wrong = []
 _code = ""  # "" = closed. Never stored: after a restart the host opens the door again
 
@@ -120,6 +121,8 @@ class Guests(App):
         seat = seat_of(headers)
         if seat is None and (method, urlsplit(target).path) not in self.OPEN:
             return Response('{"detail": "No seat"}', "application/json", 401)
+        if seat:
+            _seen[seat] = time.monotonic()
         with rpgpaths.sitting(seat or NOBODY):
             return super().answer(method, target, headers, body, client)
 
@@ -153,6 +156,11 @@ def addresses():
     mobile = ("rmnet", "ccmni", "pdp", "wwan", "v4-rmnet")  # the phone company's network: nobody gets in from there
     usable = [(name, ip) for name, ip in found if near(ip) and not ip.startswith("127.") and not name.startswith(mobile)]
     return list(dict.fromkeys(ip for name, ip in sorted(usable, key=lambda x: (x[0].startswith(("tun", "tailscale")), not x[1].startswith("192.168.")))))
+
+
+def seen(seat):
+    """Seconds since the device of a seat has asked for something."""
+    return time.monotonic() - _seen[seat] if seat in _seen else float("inf")
 
 
 def port():
@@ -190,9 +198,14 @@ def shut():
             door.httpd = None
 
 
+def _seconds():
+    import rounds
+    return rounds.seconds()
+
+
 def overview():
     """For the host's settings page."""
     state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
-    return {"open": is_open(), "code": _code, "most": GUESTS_MAX + 1,
+    return {"open": is_open(), "code": _code, "most": GUESTS_MAX + 1, "seconds": _seconds(),
             "urls": [f"http://{ip}:{port()}" for ip in addresses()] if is_open() else [],
-            "guests": [{"seat": seat, "name": g["name"], "character": (rpgpaths.player_at(state, seat) or {}).get("name")} for seat, g in guests().items()]}
+            "guests": [{"seat": seat, "name": g["name"], "here": seen(seat) < 60, "character": (rpgpaths.player_at(state, seat) or {}).get("name")} for seat, g in guests().items()]}

@@ -251,6 +251,11 @@ def prompt(text, /, **words):
         return re.sub(r"\{(\w+)\}", lambda m: str(words.get(m[1], m[0])), f.read())
 
 
+ALONE = ("Tell the player's part in the second person (\"You climb the shaft\", in German \"Du\"), never with their name, \"he\" or \"she\".")
+GROUP = ("A GROUP plays, and all of them read and hear every scene: tell each player by their name in the third person (\"Nova climbs the shaft\"), also the one "
+         "whose turn it is, never \"you\". Only that one acts in this scene. The others are there, nobody forgets them: people may look at them, speak to them or "
+         "threaten them, but what they do, decide or say is theirs alone. End the scene so that anybody of them could go on.")
+
 PACE = {  # Settings → pace: how often trouble comes. The dice and the rules stay the same.
     1: "Calm pace: trouble is rare and never comes out of nowhere, mostly when the player looks for it. After a danger the next "
        "scenes stay quiet: safe places stay safe, there is time to rest, heal, talk, trade and plan.",
@@ -299,7 +304,8 @@ def messages(brief, may_roll, first):
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
     lang = i18n.name(i18n.current() or i18n.DEFAULT)
-    return [{"role": "system", "content": prompt("gm", name=here.get("name"), setting=here.get("setting"), language=lang, pace=PACE[pace()],
+    group = rpgpaths.table(rpgpaths.load_dict(rpgpaths.STATE_PATH))
+    return [{"role": "system", "content": prompt("gm", person=GROUP if group else ALONE, name=here.get("name"), setting=here.get("setting"), language=lang, pace=PACE[pace()],
                                                  foes=f"\nTypical opponents: {foes}." if foes else "")},
             {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in {lang}, in these lines:\n{lines}\n\n{meaning}"}]
 
@@ -331,7 +337,7 @@ class Turn:
     def __init__(self, action):
         self.id, self.action = f"{time.time_ns()}", action
         self.rev, self.step, self.raw, self.error, self.note, self.done, self.stopped = 0, "start", "", "", "", False, False
-        self.rolls, self.said, self.seat = [], None, rpgpaths.seat()
+        self.rolls, self.said, self.seat, self.goods = [], None, rpgpaths.seat(), True
 
     def show(self, **now):
         self.__dict__.update(now)
@@ -345,21 +351,38 @@ class Turn:
             story = hud.vn_blocks(visible(self.raw), narrator="") if self.raw and self.step in ("write", "save") else []
         other = hud.author({"by": self.seat}, rpgpaths.load_dict(rpgpaths.STATE_PATH)) if self.seat != rpgpaths.seat() else None  # somebody else is watching
         told = {"said": self.said, "after": self.action, "rolls": self.rolls, "text": visible(self.raw) if self.raw and self.step in ("write", "save") else ""}
-        return {"id": self.id, "rev": self.rev, "action": (f"{other}: " if other else "") + self.action, "said": None if other else self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"], other), "step": self.step, "error": self.error, "note": self.note,
+        return {"id": self.id, "rev": self.rev, "action": (f"{other}: " if other else "") + self.action, "said": None if other else self.said, "lines": hud.stage_lines(told, {}, self.step == "save" or not told["text"], other), "step": self.step, "scene": scenes.get(self.id), "seat": self.seat, "error": self.error, "note": self.note,
                 "done": self.done, "ui": hud.roll_cards(self.rolls) + story}  # the dice have fallen before the story goes on
 
 
 _lock = threading.Lock()
 _book = threading.RLock()  # whoever runs a script on the save: a stopped turn may still be in the middle of it when the next one starts
 current = None
+scenes = {}  # turn -> the scene it became: the page may ask when the next one is running already
 
 
 def busy():
     return current is not None and not current.done
 
 
-def start(args, sett, background=True):
-    """args = words after `engine.py act`. One turn at a time."""
+def booking():
+    """Whoever changes the save from outside of a turn waits for the scripts that are at it."""
+    return _book
+
+
+def act(args, sett):
+    """The player does something: at once, or in a group as their part of the round (rounds.py)."""
+    import rounds
+    if rounds.together():
+        return rounds.enter(args)
+    if not busy() and rpgpaths.table(rpgpaths.load_dict(rpgpaths.STATE_PATH)):  # the others have gone: a game for one again
+        with _book:
+            script("engine.py", "round", json.dumps([rpgpaths.HOST]))
+    return {"turn": start(args, sett).id}
+
+
+def start(args, sett, background=True, goods=True):
+    """args = words after `engine.py act`. One turn at a time. goods = look after the shops afterwards."""
     global current
     with _lock:
         if busy():
@@ -368,7 +391,7 @@ def start(args, sett, background=True):
             raise GMError(t("gm_none"))
         import engine
         current = Turn(engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in args if a not in ("--pick", "--use", "--say")))
-        current.said = engine.speech(rpgpaths.load_dict(rpgpaths.STATE_PATH), args)
+        current.said, current.goods = engine.speech(rpgpaths.load_dict(rpgpaths.STATE_PATH), args), goods
     return _begin(play, args, sett, background)
 
 
@@ -416,6 +439,10 @@ def _run(turn, job, what, sett):
     try:
         with rpgpaths.sitting(turn.seat):
             job(turn, what, sett)
+        if job is play:
+            scenes[turn.id] = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("id") or "")
+            for old in list(scenes)[:-20]:
+                del scenes[old]
         turn.show(step="done", done=True, note="")
     except Stopped:
         pass
@@ -426,7 +453,7 @@ def _run(turn, job, what, sett):
         print(f"gm.py: {type(e).__name__}: {e}", file=sys.stderr)
         if not turn.stopped:
             turn.show(error=t("gm_err_script", err=f"{type(e).__name__}: {e}"), done=True)
-    if job is play and turn.step == "done":
+    if job is play and turn.step == "done" and turn.goods:
         stock_up(sett)
 
 
@@ -434,7 +461,7 @@ def open_turn(args):
     """`engine.py act` -> (what it says, may the model ask for a roll). Tried again after a failed request, the same action gets
     the same facts and above all the same roll."""
     before = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
-    if before.get("asked") == args and before.get("brief"):
+    if before.get("asked") == args and before.get("brief") and before.get("seat", rpgpaths.HOST) == rpgpaths.seat():
         return before["brief"]
     out = script("engine.py", "act", *args)
     now = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
@@ -521,13 +548,15 @@ def play(turn, args, sett):
     else:
         raise GMError("\n".join(errors))
     saving(turn)
-    out = script("turn.py", text=text)
+    with _book:
+        out = script("turn.py", text=text)
     wrong = REFUSED.findall(out)
     if wrong:
         do = only(conn, talk, text, "DO", "The scene is saved. These changes were not possible:\n" + "\n".join(wrong)
                   + "\nAnswer ONLY with one line that corrects them (DO: …), or DO: nothing", lambda: False)
         if do:
-            script("turn.py", text=turn_py.parse(text)[0] + "\n" + do)
+            with _book:
+                script("turn.py", text=turn_py.parse(text)[0] + "\n" + do)
 
 
 # --------------------------------------------------------------------------
@@ -702,7 +731,10 @@ MENU = ("equip", "unequip", "pack", "unpack", "upgrade", "talent", "toggle", "la
 
 def press(data, sett):
     """A button or the text field of the page -> {"turn": id} for a story turn, {"changed": True} for everything else."""
+    import rounds
     fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
+    if data.get("round"):
+        return rounds.press(str(data["round"]))
     if data.get("text") is not None:
         text = str(data["text"]).strip()
         if not text:
@@ -713,8 +745,8 @@ def press(data, sett):
             if len(engine.foes(state)) > 1 and engine.find_foe(state, to) and to.lower() not in text.lower():
                 text = f"{text} ({to})"  # picked: whom it is aimed at
             to = ""
-        return {"turn": start(["--say", to[:60], text[:2000]] if to else [text[:2000]], sett).id}
-    if busy():
+        return act(["--say", to[:60], text[:2000]] if to else [text[:2000]], sett)
+    if busy() or rounds.busy():
         raise GMError(t("gm_busy"))
     if data.get("form") == "language":
         script("engine.py", "language", text=str(fields.get("lang_other") or ""))
@@ -728,9 +760,11 @@ def press(data, sett):
         return {"turn": start_world(fields, sett).id}
     cmd = [str(x) for x in data.get("cmd") or []]
     if cmd[:1] == ["act"] and len(cmd) > 1 and cmd[-1]:
-        return {"turn": start(cmd[1:], sett).id}
+        return act(cmd[1:], sett)
     if not cmd or cmd[0] not in MENU:
         raise GMError(t("gm_err_script", err=f"unknown command {' '.join(cmd[:1])}"))
+    if cmd[0] == "newgame":
+        rounds.reset()
     with _book:
         script("engine.py", *cmd)
     return {"changed": True}
@@ -740,11 +774,17 @@ GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "h
 
 
 def press_guest(data):
-    """What a guest may do besides the story: make their character, and everything that concerns only that one."""
+    """What a guest may do: their part of the round, make their character, and everything that concerns only that one."""
+    import rounds
     fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
     cmd = [str(x) for x in data.get("cmd") or []]
     if not rpgpaths.player_at(rpgpaths.load_json(rpgpaths.STATE_PATH), rpgpaths.HOST):
         raise GMError(t("party_not_yet"))
+    if data.get("round") or data.get("text") is not None or cmd[:1] == ["act"]:
+        if not rpgpaths.has_character(rpgpaths.load_json(rpgpaths.STATE_PATH)) or not rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text"):
+            raise GMError(t("party_look_on"))
+        if data.get("round") or data.get("text") is not None or len(cmd) > 1 and cmd[-1]:
+            return press({k: data[k] for k in ("round", "text", "to", "cmd") if k in data}, rpgpaths.load_dict(rpgpaths.SETTINGS_PATH))
     with _book:
         if data.get("form") == "character":
             script("engine.py", "create", text=json.dumps({k: str(v)[:600] for k, v in fields.items() if k.startswith("cc_")}))
@@ -758,7 +798,8 @@ def press_guest(data):
 def forget(seat):
     """Somebody has left for good: their character goes out of the story."""
     with _book:
-        if busy():
+        import rounds
+        if busy() or rounds.busy():
             raise GMError(t("gm_busy"))
         state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
         if isinstance(state.get("party"), dict) and state["party"].pop(seat, None):

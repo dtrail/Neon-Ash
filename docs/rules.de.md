@@ -115,3 +115,14 @@ Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 - Wer bei dir ist, auch ein Gegner im Kampf, lässt sich antippen und ansprechen.
 - Der Assistent (in Neon Ash: Echo) beantwortet Fragen zu Regeln, Welt und deinem Spiel. Das ist kein Spielzug und kostet keine Spielzeit.
   Hat der Spielleiter einen Fehler gemacht, schlägt er eine Korrektur vor, und du entscheidest, ob sie weitergegeben wird. Zahlen ändert er nie.
+
+## 11. Zusammen spielen
+- Bis zu vier spielen mit, jeder am eigenen Gerät. Die Gruppe bleibt immer zusammen: ein Ort, eine Szene.
+- **Runde:** Jeder gibt ein, was seine Figur tut. Mit der ersten Eingabe läuft die Uhr (90 Sekunden, der Gastgeber stellt 30 bis 300 ein).
+  Haben alle etwas eingegeben, geht es sofort los. Bis dahin lässt sich die Eingabe zurücknehmen. Danach bekommt jeder seinen eigenen Zug.
+- **Reihenfolge:** Wer zuerst etwas eingibt, ist zuerst dran. Im Kampf zählt die Initiative: 2W6 + REF, einmal zu Beginn des Kampfes gewürfelt.
+- Wer nichts eingibt, steht still und kann im Kampf angegriffen werden. Auf Geräte ohne Verbindung wartet niemand.
+- **Kampf:** Jeder Gegner schlägt einmal pro Runde zu, verteilt auf alle, die noch stehen. Wer auf 0 HP fällt, ist außer Gefecht, bis der Kampf vorbei
+  ist, und steht nach einem Sieg mit 1 HP wieder auf. Verloren ist der Kampf erst, wenn alle liegen. Gelingt einem die Flucht, entkommt die ganze Gruppe.
+- Beute und Lohn werden geteilt, Erfahrung bekommt jeder voll. Eine Nacht in Sicherheit heilt alle.
+- Jeder liest in seinem Tempo. Die Stimmen kommen vom Gastgeber, und jeder kann sie auf seinem Gerät mithören.

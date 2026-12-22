@@ -97,7 +97,7 @@ def finish(raw):
     """Books the changes, stores the scene. What could not be done is printed (DO failed … / DO skipped …), gm.py reads it."""
     scene, opts = parse(raw)
     before = rpgpaths.load_json(rpgpaths.STATE_PATH)
-    scene = scene_tags.without(scene, (before.get("player") or {}) if isinstance(before, dict) else {})
+    scene = scene_tags.without(scene, (before.get("player") or {}) if isinstance(before, dict) else {}, *(p for _, p in rpgpaths.others(before if isinstance(before, dict) else {})))
     if not scene or not rpgpaths.has_character(before):
         print("Nothing saved: " + ("there is no character yet." if scene else "no scene text."))
         return 2

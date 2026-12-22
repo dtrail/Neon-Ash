@@ -24,6 +24,7 @@ NARRATOR_TAGS = scene_tags.NARRATOR_ALIASES
 VISUALS_PATH = os.path.join(rpgpaths.SAVE_DIR, "visuals.json")
 MAX_EVENTS = 5
 MAX_ROLLS = 5
+RECENT = 8  # playing together: so many scenes back everybody can read at their own pace
 SLOT_KEYS = {"armor": "slot_armor", "head": "slot_head", "body": "slot_body", "torso": "slot_body", "hands": "slot_hands",
              "hands_weapon": "slot_hands", "weapon": "slot_weapon", "deck": "slot_deck", "cyberdeck": "slot_deck"}
 DEFAULT_SLOTS = ["head", "body", "hands", "deck"]
@@ -41,7 +42,7 @@ PLAYER_KEYS = {
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
     "game_time", "date", "time", "location", "quests", "factions", "pending_events", "log_entries",
-    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather",
+    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather", "party", "seat", "table", "idle", "newcomers",
 }
 
 
@@ -376,7 +377,9 @@ def stage_lines(scene, urls, done=True, other=None):
 
 def fallen(rolls):
     """Below the story: the player is down. The game master may forget to tell it, the player must know."""
-    fell = next((r for r in (rolls if isinstance(rolls, list) else []) if isinstance(r, dict) and "fell" in r), None)
+    fell = next((r for r in (rolls if isinstance(rolls, list) else []) if isinstance(r, dict) and "fell" in r and not r.get("who")), None)
+    if fell and fell.get("helped"):
+        return [alert(t("fell_other"), t("fell_title_other"), "error")]
     return [alert(t("fell_text"), t("fell_fight" if fell["fell"] else "fell_title"), "error")] if fell else []
 
 
@@ -430,6 +433,8 @@ def is_attack(v, a):
 def choice_row(v, actions):
     """What the player can press below the story: the fight, the options of the scene, luck, the shop."""
     import engine
+    if v["lite"] and v["hp"] is not None and _num(v["hp"]) <= 0 and engine.foes(v["state"]) and _others_fight_on():
+        return fight_buttons(v)[:1] + [text(t("down_wait"), "body")]
     if v["lite"] and v["hp"] is not None and _num(v["hp"]) <= 0:  # nothing else is possible
         return [button(t("wake_up"), "filled", cmd=["act", t("wake_up")])]
     fight = fight_buttons(v)
@@ -471,8 +476,23 @@ def talent_line(r):
     return f"✦ {t('talent_' + r['talent'])}" + (f" ({what})" if what else "")
 
 
+def _others_fight_on():
+    """The player is down, but somebody of the group who is still connected stands."""
+    import rounds
+    return rounds.is_down(rounds.saved(), rpgpaths.seat())
+
+
 def roll_cards(rolls):
-    """The dice of this scene as engine.py rolled them: what was tested, how the number came about, what came out."""
+    """The dice of this scene. Playing together: what happened to somebody who stood still has their name on it."""
+    cards, names = [], list(dict.fromkeys(r.get("who") or "" for r in rolls or [] if isinstance(r, dict)))
+    for who in names:
+        found = _roll_cards([r for r in rolls if isinstance(r, dict) and (r.get("who") or "") == who])
+        cards += [c | {"title": f"{who}: {c.get('title') or ''}".rstrip(": ")} for c in found] if who else found
+    return cards[-MAX_ROLLS:]
+
+
+def _roll_cards(rolls):
+    """The dice as engine.py rolled them: what was tested, how the number came about, what came out."""
     from engine import skill_label as skill
     cards = []
     for r in rolls or []:
@@ -494,13 +514,18 @@ def roll_cards(rolls):
                                t("foes_strike"), "error" if hurt else "success"))
             continue
         if "fell" in r:
+            if r.get("who"):
+                cards.append(alert(t("fell_other"), t("fell_title_other"), "error"))
+            continue
+        if "shared" in r:
+            cards.append(alert(t("job_shared", v=world.money(r["shared"])) + f" · +{r['xp']} XP", t("job_done"), "success"))
             continue
         if "woke" in r:
             cards.append(alert(t("woke_text", h=r["woke"], v=world.money(r["lost"])) + (" " + t("woke_late") if r.get("late") else "") + (
                 " " + t("woke_luck", n=r["luck"]) if r.get("luck") else ""), t("woke_title"), "warning"))
             continue
         if "won" in r:
-            cards.append(alert(t("fight_loot", v=world.money(r["won"])) + (f" · +{r['xp']} XP" if r.get("xp") else ""), t("fight_won"), "success"))
+            cards.append(alert(t("fight_loot", v=world.money(r["won"])) + (f" ({t('each')})" if r.get("each") else "") + (f" · +{r['xp']} XP" if r.get("xp") else ""), t("fight_won"), "success"))
             continue
         ok, dv = r.get("ok"), r.get("dv")
         plus = [(t("stat_" + r["stat"]), r["attr"]), (t("roll_skill"), r["level"]), (clip(r["gear"][1], 40), r["gear"][0]),
@@ -510,7 +535,7 @@ def roll_cards(rolls):
         line = " ".join([t("roll_dice", a=r["dice"][0], b=r["dice"][1])] + ([t("roll_luck", n=r["luck"])] if "luck" in r else []) + [f"{signed(n)} {what}" for what, n in plus if n])
         cards.append(alert(f"{line} = {r['total']}" + (" · " + t("roll_dv", dv=dv) if dv is not None else ""),
                            f"🎲 {name}: {result}", "success" if ok else "info" if ok is None else "error"))
-    return cards[-MAX_ROLLS:]
+    return cards
 
 def tab_character(v):
     who = " · ".join(str(x) for x in (v["handle"] if v["handle"] != v["name"] else None, v["role"]) if x)
@@ -903,6 +928,7 @@ def page(st, paint):
                                          "lines": part(lambda v: stage_lines(scenes[-1], urls, other=author(scenes[-1], st))) if scenes else []},
             "status": status_card(v, rpgpaths.others(st)), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
             "events": [fmt(e) for e in v["pending_events"][-MAX_EVENTS:]],
+            "recent": [{"id": s.get("id"), "lines": part(lambda v, s=s: stage_lines(s, urls, other=author(s, st)))} for s in scenes[-RECENT:]] if rpgpaths.others(st) else [],
             "chat": chat, "buttons": part(lambda v: money_rows(v, scenes)) + part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],
             "hint": t("free_action_hint", name=v["name"]), "news": news(v),
             "tabs": {"quests": part(tab_quests), "character": part(tab_character), "inventory": part(tab_inventory), "shop": part(tab_shop), "map": part(tab_map)}}

@@ -103,8 +103,11 @@ def normalize_scene(text):
     return "\n\n".join(f"[{tag}]: {body}" for tag, body in parse_segments(text))
 
 
-def without(text, player):
-    """The scene without lines the game master has put into the player's mouth. What they really say is shown as their own words."""
+def without(text, player, *others):
+    """The scene without lines the game master has put into the player's mouth. What they really say is shown as their own words.
+    others = who plays along: nobody speaks for them either."""
+    for x in others:
+        text = without(text, x)
     names = {re.sub(r"[\W_]+", " ", str(x)).strip().lower() for f in ("name", "handle") if str((player or {}).get(f) or "").strip() for x in (player[f], str(player[f]).split()[0])}
     parts = parse_segments(text)
     left = [(tag, body) for tag, body in parts if re.sub(r"[\W_]+", " ", tag.split("|")[0]).strip().lower() not in names]

@@ -18,6 +18,7 @@ SETTINGS_PATH = os.path.join(SAVE_DIR, "settings.json")
 LATEST_SCENE_PATH = os.path.join(SAVE_DIR, "latest_scene.json")
 HISTORY_PATH = os.path.join(SAVE_DIR, "history.jsonl")  # every scene, one per line: the chat
 OPEN_TURN_PATH = os.path.join(SAVE_DIR, "open_turn.json")  # the player acted, the new scene is still missing
+ROUND_PATH = os.path.join(SAVE_DIR, "round.json")  # playing together: what could be chosen when this round began
 ASSISTANT_PATH = os.path.join(SAVE_DIR, "assistant.json")  # questions outside of the story, and the answers
 CHARACTERS_PATH = os.path.join(SAVE_DIR, "characters.json")
 VOICED_DIR = os.path.join(SAVE_DIR, "voiced")  # the recordings of the last scenes: listening again costs nothing
@@ -79,6 +80,12 @@ def others(state):
     """The characters that play along with this one: [(seat, player)]."""
     here = (state or {}).get("seat") or HOST
     return [(s, p) for s in (HOST, *sorted(x for x in _party(unseated(state or {})) if x != HOST)) if s != here for p in [player_at(state, s)] if p]
+
+
+def table(state):
+    """Those of them who take part in the running round (rounds.py keeps the list). Alone, or while nobody else is there: []."""
+    there = (state or {}).get("table")
+    return [(s, p) for s, p in others(state) if s in there] if isinstance(there, list) else []
 
 
 def _lenient(raw):

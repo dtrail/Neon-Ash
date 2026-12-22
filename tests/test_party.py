@@ -86,7 +86,7 @@ class PartyTests(unittest.TestCase):
         self.assertEqual(party.door.routes and d.ask("GET", "/")[0], 200)
         self.assertNotIn("geheim", d.ask("GET", "/")[1] + d.ask("GET", "/api/page")[1])
         mine = {(m, p.pattern) for m, p, *_ in party.door.routes}
-        self.assertEqual(len(mine), 8)  # whoever adds one has to think about it here
+        self.assertEqual(len(mine), 11)  # whoever adds one has to think about it here
         import server
         for method, pattern, *_ in server.app.routes:
             path = pattern.pattern.replace("\\", "")
@@ -182,7 +182,7 @@ class PartyTests(unittest.TestCase):
         d = self.device("Kira")
         seat = next(iter(party.guests()))
         character("Nova", seat)
-        self.assertEqual(self.host.get("/api/party").json()["guests"], [{"seat": seat, "name": "Kira", "character": "Nova"}])
+        self.assertEqual(self.host.get("/api/party").json()["guests"], [{"seat": seat, "name": "Kira", "here": False, "character": "Nova"}])
         self.assertEqual(self.host.post("/api/party", {"remove": seat}).json()["guests"], [])
         self.assertEqual((d.ask("GET", "/api/page")[0], self.state()["party"]), (401, {}))
 

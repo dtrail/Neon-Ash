@@ -25,6 +25,8 @@
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
     xp <n> | upgrade "<skill>" | talent <id> | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
     pause | unpause | toggle | roll <dice> | newgame
+    give "<item>" "<player>" | heal <dice> "<player>" | damage <dice> "<player>"     playing together: to one of the others
+    round <seats as JSON> | idle       playing together: a round begins; whoever entered nothing stands still
     language <name> | create           read the player's text from stdin (create: the form as JSON)
 
 The DO: line of a scene uses the same commands (turn.py). Output is English, for the game master; text the player sees
@@ -230,6 +232,22 @@ def ready(p, talent):
     return has(p, talent) and talent not in (p.get("used") or {})
 
 
+def mine(state):
+    """What the running fight keeps for this player alone: their aim, their rounds, their talents. The opponents belong to all."""
+    seat = state.get("seat") or rpgpaths.HOST
+    return state["fight"].setdefault("by", {}).setdefault(seat, {}) if seat else state["fight"]
+
+
+def standing(state):
+    """The others of the group who can still fight."""
+    return [(s, p) for s, p in rpgpaths.table(state) if _int(p.get("hp")) > 0]
+
+
+def everybody(state):
+    """All players of the round, this one first."""
+    return [state["player"], *(p for _, p in rpgpaths.table(state))]
+
+
 def spend(state, talent, per="fight"):
     """Use a talent that works once per fight or once a day -> does it work now? The caller saves."""
     p, fight = state["player"], state.get("fight")
@@ -238,7 +256,10 @@ def spend(state, talent, per="fight"):
             return False
         p["used"] = (p.get("used") or {}) | {talent: _int(state.get("world_tick"))}
         return True
-    if not has(p, talent) or not isinstance(fight, dict) or talent in (fight.get("used") or []):
+    if not has(p, talent) or not isinstance(fight, dict):
+        return False
+    fight = mine(state)
+    if talent in (fight.get("used") or []):
         return False
     fight["used"] = [*(fight.get("used") or []), talent]
     return True
@@ -478,7 +499,7 @@ def find_foe(state, name):
 
 def attack_mod(state, p, x):
     """What helps against this opponent: the aim taken in cover, and knowing their kind."""
-    return (AIM if state["fight"].get("aim") else 0) + (2 if has(p, "knowfoe") and x["level"] in ("tough", "boss") else 0)
+    return (AIM if mine(state).get("aim") else 0) + (2 if has(p, "knowfoe") and x["level"] in ("tough", "boss") else 0)
 
 
 def way_out(p):
@@ -570,18 +591,36 @@ def settle_fight(state, told=True):
     levels = [x.get("level") for x in fight["foes"]]
     loot = sum(roll(FOES.get(x, FOES["normal"])["loot"][0])[0] * FOES.get(x, FOES["normal"])["loot"][1] for x in levels)
     points = 2 if "boss" in levels else 1 if set(levels) - {"weak"} or len(levels) > 2 else 0
-    p = state["player"]
+    p, group = state["player"], rpgpaths.table(state)
+    loot //= len(group) + 1
+    for _, x in group:
+        x["credits"], x["xp"] = _int(x.get("credits")) + (loot * 3 // 2 if has(x, "scavenger") else loot), _int(x.get("xp")) + points
     if has(p, "scavenger"):
         loot = loot * 3 // 2
     patched = min(_int(p.get("max_hp")) - _int(p.get("hp")), roll("1d6")[0]) if has(p, "patchup") and _int(p.get("hp")) > 0 else 0
     p["credits"], p["xp"], p["hp"] = _int(p.get("credits")) + loot, _int(p.get("xp")) + points, _int(p.get("hp")) + patched
     state["fight"] = None
+    helped = help_up(state) if group else []
     save_state(state)
     if told:
-        remember_roll({"won": loot, "xp": points})
+        remember_roll({"won": loot, "xp": points} | ({"each": True} if group else {}))
         if patched > 0:
             remember_roll({"talent": "patchup", "hp": patched})
-    return f"FIGHT WON. Found things worth {world.money(loot)}" + (f", {points} XP" if points else "") + " (booked already)."
+    return f"FIGHT WON. Found things worth {world.money(loot)}" + (f", {points} XP" if points else "") + (" for each of the group" if group else "") + " (booked already)." + (
+        f" Back on their feet, badly hurt, with the help of the others: {', '.join(helped)}." if helped else "")
+
+
+def help_up(state):
+    """Whoever went down is helped up by those who still stand, as soon as nobody fights any more -> [names]. Changes `state`."""
+    all_, up = everybody(state), []
+    if foes(state) or not any(_int(x.get("hp")) > 0 for x in all_):
+        return []
+    for x in all_:
+        if _int(x.get("hp")) <= 0:
+            x["hp"] = 1
+            awake({"player": x})
+            up.append(str(x.get("name")))
+    return up
 
 
 def attack(weapon=None, dv=DV_NORMAL, target=None):
@@ -592,7 +631,7 @@ def attack(weapon=None, dv=DV_NORMAL, target=None):
         return
     name, skill = (w or {}).get("name", "bare hands"), (w or {}).get("skill") or "Melee"
     x = find_foe(state, target) or find_foe(state, None)
-    aimed = bool(x and state["fight"].get("aim"))
+    aimed = bool(x and mine(state).get("aim"))
     res = check(skill, foe_stats(x)["dv"] if x else dv, attack_mod(state, p, x) if x else 0)
     if not res:
         return
@@ -615,7 +654,7 @@ def strike(w, name, skill, target, res, aimed):
     state, p = _need_char()  # luck may have been spent
     (ok, _, crit), x = res, find_foe(state, target) if target else None
     if x:
-        state["fight"]["aim"] = False
+        mine(state)["aim"] = False
     if not ok:
         print(f"MISS with {name}" + (f": {x['name']} is not hit." if x else "."))
         if x:
@@ -628,7 +667,7 @@ def strike(w, name, skill, target, res, aimed):
     extra = ["critical"] * ((2 if has(p, "weakspot") else 1) if crit == "crit" else 0)
     if aimed and skill == "Shooting" and has(p, "sniper"):
         used.append("sniper")
-    if x and not _int(state["fight"].get("round")) and spend(state, "ambush"):
+    if x and not _int(mine(state).get("round")) and spend(state, "ambush"):
         used.append("ambush")
     for why in extra + used:
         bonus, btxt = roll("1d6")
@@ -657,9 +696,14 @@ def foes_act(cover=False):
     """Their half of the round: up to three of them attack, everything is booked at once."""
     state, p = _need_char()
     up = foes(state)
+    goals = state["fight"].get("targets") if up and rpgpaths.table(state) else None
+    if isinstance(goals, dict):  # a group: each of them strikes once in a round, at the one they have picked
+        up = [x for x in up if x["name"] in (goals.get(state.get("seat") or rpgpaths.HOST) or [])]
+        if not up:
+            print("NOBODY STRIKES at this player in this round.")
     if not up or _int(p.get("hp")) <= 0:
         return
-    first, strikers, told = not _int(state["fight"].get("round")), min(ATTACKERS_MAX, len(up)), []
+    first, strikers, told = not _int(mine(state).get("round")), min(ATTACKERS_MAX, len(up)), []
     defence = 10 + _int((p.get("stats") or {}).get("REF")) + ((COVER + (2 if has(p, "shadow") else 0)) if cover else 0) \
         + (1 if has(p, "dodge") else 0) + (2 if first and has(p, "sixthsense") else 0)
 
@@ -670,7 +714,7 @@ def foes_act(cover=False):
         print(f"{i18n.t('talent_' + tid)}: {x['name']} takes {n}" + (" and is DOWN." if not x["hp"] else "."))
     if cover and spend(state, "trapper"):
         wound("trapper", random.choice(up), "1d6")
-        up = foes(state)
+        up = [x for x in up if _int(x.get("hp")) > 0]
         strikers = min(strikers, len(up))
     if first and strikers and spend(state, "jam"):
         strikers -= 1
@@ -685,7 +729,7 @@ def foes_act(cover=False):
         missed = next((n for n, taken in blows if not taken), None)
         if missed:
             wound("riposte", next(x for x in up if x["name"] == missed), "1d3")
-    state["fight"]["round"] = _int(state["fight"].get("round")) + 1
+    mine(state)["round"] = _int(mine(state).get("round")) + 1
     save_state(state)
     if blows:
         remember_roll({"foes": blows})
@@ -695,7 +739,9 @@ def foes_act(cover=False):
           if blows else "NOBODY STRIKES BACK in this round.")
     if lost:
         damage(str(lost), True)
-        if _int(load_state()["player"]["hp"]) <= 0:
+        if _int(load_state()["player"]["hp"]) <= 0 and standing(state):
+            print("THE PLAYER GOES DOWN, out of action until the fight is over. The others of the group fight on: the fight is NOT over.")
+        elif _int(load_state()["player"]["hp"]) <= 0:
             state = load_state()
             state["fight"] = None
             save_state(state)
@@ -714,7 +760,7 @@ def fight_move(move, target):
     elif move == "attack":
         attack(target=target)
     elif move == "cover":
-        state["fight"]["aim"] = True
+        mine(state)["aim"] = True
         save_state(state)
         print(f"IN COVER: harder to hit in this round, the next attack is aimed (+{AIM}).")
         foes_act(cover=True)
@@ -807,6 +853,10 @@ def come_round(state, action=""):
     price, hours = _int(p.get("credits")) // 4, 8 * TICK_MINUTES // 60
     p |= {"hp": max(1, _int(p.get("max_hp")) // 3), "credits": _int(p.get("credits")) - price}
     awake(state)
+    for _, x in rpgpaths.table(state):  # nobody was left standing: the hours have passed for all of them
+        if _int(x.get("hp")) <= 0:
+            x |= {"hp": max(1, _int(x.get("max_hp")) // 3), "credits": _int(x.get("credits")) * 3 // 4}
+            awake({"player": x})
     late = bool(action) and action != i18n.t("wake_up")  # typed all the same: it must not vanish without a word
     state["fight"] = None
     advance(state, 8)
@@ -830,8 +880,10 @@ def damage(spec, ap=False):
     down = i18n.t("cond_down")
     msg = f"DAMAGE {txt}" + (f" − armor {armor} = {taken}" if armor else "") + f" → HP {p['hp']}/{p.get('max_hp')}"
     if p["hp"] == 0:
-        remember_roll({"fell": bool(foes(state))})
-        state["fight"] = None  # they have won
+        helped = bool(standing(state))
+        remember_roll({"fell": bool(foes(state))} | ({"helped": True} if helped else {}))
+        if not helped:
+            state["fight"] = None  # they have won
         if down not in conds:
             conds.append(down)
         msg += (". DOWN: out of action. Not dead: someone can save, capture or rob them. Death only if the "
@@ -878,6 +930,9 @@ def rest():
     p["luck"], p["used"] = {"cur": LUCK_MAX, "max": LUCK_MAX}, {}
     p["hp"] = min(_int(p.get("max_hp")), max(0, _int(p.get("hp"))) + (_int(p.get("max_hp")) + 1) // 2)
     p["conditions"] = [c for c in p.get("conditions") or [] if c != i18n.t("cond_down")]
+    for _, x in rpgpaths.table(state):  # the group sleeps at the same place
+        x |= {"luck": {"cur": LUCK_MAX, "max": LUCK_MAX}, "used": {}, "hp": min(_int(x.get("max_hp")), max(0, _int(x.get("hp"))) + (_int(x.get("max_hp")) + 1) // 2)}
+        awake({"player": x})
     advance(state, 16)
     save_state(state)
     print(f"RESTED: HP {p['hp']}/{p.get('max_hp')}, luck {LUCK_MAX}, 8 hours later")
@@ -1351,8 +1406,14 @@ def quest(args):
         msg = f"QUEST {found['status'].upper()}: {found['title']}" + (
             f". The player learned from it: {JOB_XP} XP (booked already)." if op == "done" and news else "")
         if op == "done" and news:
+            group = rpgpaths.table(state)
+            share = _int(found.get("pay")) // (len(group) + 1)
+            for _, x in group:  # they have done it together
+                x["credits"], x["xp"] = _int(x.get("credits")) + share, _int(x.get("xp")) + JOB_XP
+                if isinstance(x.get("luck"), dict):
+                    x["luck"]["cur"] = min(_int(x["luck"].get("max"), LUCK_MAX), _int(x["luck"].get("cur")) + 1)
             if _int(found.get("pay")):
-                p["credits"] = _int(p.get("credits")) + found["pay"]
+                p["credits"] = _int(p.get("credits")) + share
             else:
                 found["paid"] = False  # nobody has named a price: the game master may book a small one
             p["xp"] = _int(p.get("xp")) + JOB_XP
@@ -1372,8 +1433,10 @@ def quest(args):
         return
     save_state(state)
     if op == "done" and news and _int(found.get("pay")):
-        remember_payment(found["pay"])
-        msg += f" PAY: {world.money(found['pay'])} (booked already)."
+        remember_payment(share)
+        msg += f" PAY: {world.money(share)}{' for each of the group' if group else ''} (booked already)."
+        if group:
+            remember_roll({"shared": share, "xp": JOB_XP})
     print(msg)
 
 
@@ -1464,7 +1527,7 @@ def status(most=None, peek=False):
         return (sep.join(map(short, entries[-most:] if most else entries)) or "–") + (
             f" (+{left} older)" if left > 0 else "")
 
-    p = state.get("player") or {}
+    p, group = state.get("player") or {}, rpgpaths.table(state)
     where = (state.get("location") or {}).get("name") if isinstance(state.get("location"), dict) else state.get("location")
     inv = newest((f"{i.get('name')}" + (f" x{i['qty']}" if i.get("qty", 1) != 1 else "")
                   for i in p.get("inventory") or [] if isinstance(i, dict)), ", ")
@@ -1484,6 +1547,11 @@ def status(most=None, peek=False):
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
           + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
+    if group:
+        print(f"THIS IS A GROUP of {len(group) + 1} players, always together at the same place. With {p.get('name')} are: " + "; ".join(comrade(x) for _, x in group)
+              + ". Each has turns of their own: never tell what they do, decide or say now, only how the scene touches them.")
+    if group and state.get("newcomers"):
+        print(f"NEW in the group: {', '.join(map(str, state['newcomers']))}. Let them come into this scene in a natural way, as somebody who belongs to the group.")
     sky = weather.told(state, TICK_MINUTES, most)
     if sky:
         print(sky)
@@ -1506,6 +1574,90 @@ def status(most=None, peek=False):
         save_state(state)
     if state.get("paused"):
         print("Game is PAUSED (a new action of the player ends it).")
+
+
+def comrade(p):
+    """One of the other players in a few words, for the game master."""
+    hand = weapon_at_hand(p)[0]
+    facts = [str(p.get("role") or ""), f'known as "{nickname(p)}"' if nickname(p) else "", "DOWN, out of action" if _int(p.get("hp")) <= 0 else f"HP {p.get('hp')}/{p.get('max_hp')}",
+             f"in the hand: {hand['name']}" if hand else "", f"conditions: {', '.join(map(str, p['conditions']))[:80]}" if p.get("conditions") else "",
+             f"looks: {str(p['look'])[:80]}" if p.get("look") else ""]
+    return f"{p.get('name')} ({', '.join(x for x in facts if x)})"
+
+
+def comrade_seat(state, name):
+    """The seat of one of the others by name or nickname | None."""
+    return next((s for s, p in rpgpaths.table(state) if any(same(name, n) for n in (p.get("name"), p.get("handle"), str(p.get("name")).split(" ")[0]) if n)), None)
+
+
+def give(name, to):
+    """A thing goes to one of the others."""
+    state, p = _need_char()
+    it, seat = _find_item(p, name), comrade_seat(state, to)
+    if not it or seat is None:
+        print(f"NOT DONE: '{name}' is not in the inventory." if seat is not None else f"NOT DONE: '{to}' is nobody of the group.")
+        return
+    other = dict(rpgpaths.table(state))[seat]
+    one = {k: v for k, v in it.items() if k not in ("qty", "packed")}
+    if _int(it.get("qty"), 1) > 1:
+        it["qty"] = _int(it["qty"]) - 1
+    else:
+        p["inventory"].remove(it)
+        take_off(p, it["name"])
+    inv = other.setdefault("inventory", [])
+    there = next((x for x in inv if isinstance(x, dict) and x.get("name") == it["name"]), None)
+    if there:
+        there["qty"] = _int(there.get("qty"), 1) + 1
+    else:
+        inv.append(one | ({"qty": 1} if it.get("type") == "consumable" else {}))
+    save_state(state)
+    print(f"GIVEN: {it['name']} to {other.get('name')}")
+
+
+def begin_round(raw):
+    """Playing together: who takes part now. In a fight everybody has an initiative from its beginning, REF + 2d6, and each opponent picks
+    whom to go for. Prints it as JSON for rounds.py."""
+    state = _need_state()
+    seats = [s for s in json.loads(raw) if rpgpaths.player_at(state, s)]
+    state["table"] = seats
+    who = {s: rpgpaths.player_at(state, s) for s in seats}
+    helped = help_up(state)
+    out = {"helped": helped}
+    if foes(state):
+        fight = state["fight"]
+        first = fight["initiative"] = {s: n for s, n in (fight.get("initiative") or {}).items() if isinstance(n, int)}
+        for s in seats:
+            first.setdefault(s, random.randint(1, 6) + random.randint(1, 6) + _int((who[s].get("stats") or {}).get("REF")))
+        up = [s for s in seats if _int(who[s].get("hp")) > 0]
+        random.shuffle(up)
+        goals = fight["targets"] = {s: [] for s in seats}
+        for n, x in enumerate(random.sample(foes(state), len(foes(state)))):
+            if up:
+                goals[up[n % len(up)]].append(x["name"])
+        out |= {"initiative": {s: first[s] for s in seats}, "down": [s for s in seats if s not in up]}
+    save_state(state)
+    print(json.dumps(out))
+
+
+def idle():
+    """Whoever entered nothing stands still: in a fight they are attacked, and the next turn tells it. No request to the model for it."""
+    state, p = _need_char()
+    before, told, rolls = rpgpaths.load_json(rpgpaths.OPEN_TURN_PATH), f"{p.get('name')} stood still and did nothing in this round.", []
+    if foes(state) and _int(p.get("hp")) > 0:
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "", "did": []})  # the dice go in there
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            foes_act()
+        rolls = [r | {"who": p.get("name")} for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or []]
+        told += f" What happened to {p.get('name')}: " + " ".join(out.getvalue().split())
+        if isinstance(before, dict):
+            rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, before)
+        else:
+            os.remove(rpgpaths.OPEN_TURN_PATH)
+    state = load_state()
+    was = state.get("idle") or {}
+    state["idle"] = {"told": [*(was.get("told") or []), told][-6:], "rolls": [*(was.get("rolls") or []), *rolls][-6:]}
+    save_state(state)
+    print(told)
 
 
 MAX_WAITING = 20
@@ -1533,6 +1685,8 @@ def scene_format():
     fight = ("A fight is going on: the screen has buttons for attack, cover and flight, your ACTIONS are other ideas. Wounds of this round are "
              "booked. DO: foe gone \"<name>\" when one gives up or runs, fight end when the player has got away or both sides stop." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
+    group = """
+In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d6 "<name>" and damage 1d6 "<name>" are for one of them. Everything else in DO is for the player whose turn it is. ACTIONS are for all of them: anybody could take each one next.""" if rpgpaths.table(state) else ""
     looks = ""
     if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
         import hud
@@ -1568,7 +1722,7 @@ AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the pla
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
 DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
-{fight}
+{fight}{group}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.
 {PAY_RULE}{looks}"""
@@ -1611,10 +1765,19 @@ def act(args):
     what = said["words"] if said else " ".join(words).strip()
     text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words)}.get(how, what)
     last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
-    again = last.get("action") == text
+    seat = state.get("seat") or rpgpaths.HOST
+    again = last.get("action") == text and last.get("seat", rpgpaths.HOST) == seat
+    idle = {} if again else state.pop("idle", None) or {}
     if not again:
-        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": text, "at": int(time.time()), "did": []} | ({"said": said} if said else {}))
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": text, "at": int(time.time()), "did": []} | ({"said": said} if said else {}) | ({"seat": seat} if seat else {})
+                           | ({"rolls": idle["rolls"]} if idle.get("rolls") else {}) | ({"new": state["newcomers"]} if state.get("newcomers") else {}))
+        if idle:
+            save_state(state)
     print(f"PLAYER ACTION: {text}")
+    if rpgpaths.table(state):
+        print(f"It is the turn of {state['player'].get('name')}: \"the player\" below is always this one.")
+    for line in idle.get("told") or []:
+        print(line)
     if state.get("paused"):  # whoever acts wants to play
         state["paused"] = False
         save_state(state)
@@ -1728,7 +1891,7 @@ def button(text, loose):
     """The option of the last scene the player took (loose = quotes or dots may differ) or {}."""
     import difflib
     def plain(x): return re.sub(r"\W+", "", str(x)).lower()
-    options = {plain(a.get("label")): a for a in rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("actions") or [] if isinstance(a, dict)}
+    options = {plain(a.get("label")): a for f in (rpgpaths.LATEST_SCENE_PATH, rpgpaths.ROUND_PATH) for a in rpgpaths.load_dict(f).get("actions") or [] if isinstance(a, dict)}
     best = difflib.get_close_matches(plain(text), options, 1, 0.75 if loose else 1.0)
     return options[best[0]] if best and plain(text) else {}
 
@@ -1751,7 +1914,7 @@ def remember_done(args):
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, last | {k: (last.get(k) or []) + [key] for k in ("did", "late")})
 
 
-DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop", "weather")
+DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop", "weather", "give")
 
 
 PLACEHOLDER = re.compile(r"<[^<>]+>")  # "<what this scene changes>": copied from the template
@@ -2035,6 +2198,9 @@ def settle(new=True):
     if not rpgpaths.has_character(state):
         return []
     told = state.pop("since", None)
+    new_ones = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("new")
+    if new_ones and state.get("newcomers"):  # the scene has brought them in
+        state["newcomers"], told = [x for x in state["newcomers"] if x not in new_ones], True
     changed, wet = weather.after_scene(state, new)
     wrong = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("corrected") or []
     if wrong:  # a correction that came in while this scene was written waits for the next one
@@ -2092,7 +2258,7 @@ def meet(lines, spoke, moved):
         found = stay + [{"name": n, "how": "here"} for n in spoke if not any(same(n, x["name"]) for x in stay)]
     out = []
     for x in found:
-        if x["name"] and not any(same(x["name"], n) for n in [p.get("name"), p.get("handle"), "Narrator", *(y["name"] for y in out)]):
+        if x["name"] and not any(same(x["name"], n) for n in [p.get("name"), p.get("handle"), *(n for _, x in rpgpaths.others(state) for n in (x.get("name"), nickname(x)) if n), "Narrator", *(y["name"] for y in out)]):
             out.append(x | {"how": "call"} if said.get("how") == "call" and same(x["name"], said.get("to")) else x)
     over, fight = False, state.get("fight") if foes(state) else None
     if fight:  # told twice in a row that the player is alone: the game master forgot to end the fight
@@ -2283,6 +2449,8 @@ def create_character(raw):
     state["player"] = p
     state["ruleset"] = RULESET
     state["character_created"] = True
+    if state.get("seat"):
+        state["newcomers"] = [*(state.get("newcomers") or []), name]
     state["paused"] = False
     state.setdefault("language", lang)
     save_state(state)
@@ -2395,6 +2563,15 @@ def _main(args):
         nums = [x for x in a if re.fullmatch(r"(?i)(dv|sw)?\d+", x)]
         words = [x for x in a if x not in nums]
         attack(" ".join(words) or None, _int(nums[0]) if nums else 13)
+    elif cmd in ("damage", "heal") and len(a) > 1 and comrade_seat(load_state() or {}, a[-1]) is not None:
+        with rpgpaths.sitting(comrade_seat(load_state(), a[-1])):
+            _main([cmd, *a[:-1]])
+    elif cmd == "give" and len(a) > 1:
+        give(" ".join(a[:-1]), a[-1])
+    elif cmd == "round" and a:
+        begin_round(a[0])
+    elif cmd == "idle":
+        idle()
     elif cmd == "damage" and a:
         damage(" ".join(x for x in a if x != "--ap"), "--ap" in a)
     elif cmd == "heal" and a:
