@@ -1,7 +1,7 @@
 """Playing together: up to three guests join the host's game from the browser of their own device.
 
 Guests come in through a port of their own, which is closed unless the host opens it. It knows only the addresses listed in
-`guest` below: no settings, no keys, no voices. Who a guest is, is told by a cookie they get for the host's code; each has a seat,
+server.py (`party.door`): no settings and no keys. Who a guest is, is told by a cookie they get for the host's code; each has a seat,
 and rpgpaths.py puts the character of that seat where the game looks for the player.
 """
 import contextlib
@@ -17,6 +17,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import urlsplit
 
+import online
 import rpgpaths
 from i18n import t
 from web import App, HTTPException, Response
@@ -24,6 +25,7 @@ from web import App, HTTPException, Response
 GUESTS_PATH = os.path.join(rpgpaths.SAVE_DIR, "guests.json")  # survives a restart and a new game: nobody has to join twice
 GUESTS_MAX = 3  # and the host
 COOKIE = "neon_ash_seat"
+AWAY = 60  # seconds without a word: this device is not there any more
 TRIES, TRIES_TIME = 10, 300  # wrong codes of all together, within so many seconds
 
 _lock = threading.RLock()
@@ -66,9 +68,15 @@ def join(code, name):
         if not name:
             raise HTTPException(400, t("party_need_name"))
         there = guests()
+        key = secrets.token_urlsafe(32)
+        back = next((s for s, g in there.items() if str(g["name"]).lower() == name.lower()), None)
+        if back:  # another address or another browser: the same name gets its seat and its character back
+            if seen(back) < AWAY:
+                raise HTTPException(409, t("party_name_taken", name=name))
+            rpgpaths.save_json(GUESTS_PATH, {"guests": there | {back: there[back] | {"key": _digest(key)}}})
+            return key
         if len(there) >= GUESTS_MAX:
             raise HTTPException(409, t("party_full", n=GUESTS_MAX + 1))
-        key = secrets.token_urlsafe(32)
         seat = "g" + secrets.token_hex(4)
         rpgpaths.save_json(GUESTS_PATH, {"guests": there | {seat: {"name": name, "key": _digest(key)}}})
         return key
@@ -109,6 +117,8 @@ class Guests(App):
 
     def allowed(self, headers):  # by number only: a name could be a foreign website pointing here (DNS rebinding)
         host, origin = headers.get("Host") or "", headers.get("Origin")
+        if online.host() and host == online.host():  # through the tunnel of this very game
+            return not origin or origin == "https://" + host
         try:
             ipaddress.ip_address(urlsplit("//" + host).hostname or "")
         except ValueError:
@@ -187,9 +197,16 @@ def let_in():
         _code = f"{secrets.randbelow(10 ** 6):06d}"
 
 
+def go_online():
+    """Also for guests who are not in the same network."""
+    let_in()
+    online.start(port())
+
+
 def shut():
     """Nobody gets in or stays in. Their seats are kept for the next time."""
     global _code
+    online.stop()
     with _lock:
         _code = ""
         if door.httpd is not None:
@@ -206,6 +223,6 @@ def _seconds():
 def overview():
     """For the host's settings page."""
     state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
-    return {"open": is_open(), "code": _code, "most": GUESTS_MAX + 1, "seconds": _seconds(),
+    return {"open": is_open(), "code": _code, "most": GUESTS_MAX + 1, "seconds": _seconds(), "online": online.view(),
             "urls": [f"http://{ip}:{port()}" for ip in addresses()] if is_open() else [],
-            "guests": [{"seat": seat, "name": g["name"], "here": seen(seat) < 60, "character": (rpgpaths.player_at(state, seat) or {}).get("name")} for seat, g in guests().items()]}
+            "guests": [{"seat": seat, "name": g["name"], "here": seen(seat) < AWAY, "character": (rpgpaths.player_at(state, seat) or {}).get("name")} for seat, g in guests().items()]}

@@ -176,6 +176,20 @@ real advantage here, because the model only has to write a short scene.
 
 ---
 
+## Playing together
+
+Up to four play, each on a device of their own. Only the host installs the game, and only the host needs a model.
+
+1. Settings → *Playing together* → *Let others in*. The others open the address shown there and type in the code.
+2. **Not in the same Wi-Fi?** *Over the internet* gives the game a link of its own, without an account and without changing your router.
+   *Share the link with the code* sends it. The first time it downloads [cloudflared](https://github.com/cloudflare/cloudflared).
+3. Everybody makes a character. Then you play in rounds, see the [rules](docs/rules.md).
+
+- The link is another one each time. Whoever comes back with the same name gets their character back.
+- What goes over the internet runs through Cloudflare, encrypted on the way. Only the page for guests can be reached.
+
+---
+
 ## Your own world
 
 *Neon Ash* is only the world that comes with the game. The **world generator** makes new ones:
@@ -273,7 +287,7 @@ To move the game to another device, copy that folder.
   provider it belongs to and to nobody else.
 - A new game archives the old one in `archive/`, nothing is deleted.
 - The save is checked after every turn and repaired from a backup if it is damaged.
-- The server answers only to the device it runs on. Other devices in your network can't reach it.
+- The server answers only to the device it runs on. Other devices can't reach it. Playing together opens a second door for guests, which knows neither settings nor keys.
 
 ---
 

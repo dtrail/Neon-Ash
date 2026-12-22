@@ -25,17 +25,19 @@ button { background: #00ffcc; border: 0; color: #0b0f19; font-weight: bold; marg
     <input id="name" maxlength="24" autocomplete="nickname" required>
     <label for="code">{{party_code}}</label>
     <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" required>
+    <p style="color:#93a5c4;font-size:.85rem">{{party_same_name}}</p>
     <p id="wrong" role="alert"></p>
     <button>{{party_join}}</button>
 </form>
 <script>
+if (/^#\d{6}$/.test(location.hash)) document.getElementById('code').value = location.hash.slice(1);  // the link brings the code along
 document.getElementById('join').addEventListener('submit', async e => {
     e.preventDefault();
     const wrong = document.getElementById('wrong'), value = id => document.getElementById(id).value;
     wrong.textContent = '';
     try {
         const res = await fetch('/api/join', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: value('name'), code: value('code')})});
-        if (res.ok) { location.reload(); return; }
+        if (res.ok) { history.replaceState(null, '', '/'); location.reload(); return; }
         wrong.textContent = (await res.json()).detail;
     } catch (err) { wrong.textContent = '{{w_no_server}}'; }
 });

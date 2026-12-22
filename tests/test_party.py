@@ -115,6 +115,57 @@ class PartyTests(unittest.TestCase):
             self.device(f"Gast {n}")
         self.assertEqual(self.device().ask("POST", "/api/join", {"code": "123456", "name": "zu viel"})[0], 409)
 
+    def test_who_comes_back_gets_the_seat_back(self):
+        """The address over the internet is another one each time, so the browser does not know its cookie any more."""
+        old = self.device("Kira")
+        seat = next(iter(party.guests()))
+        new = Device(self.httpd.server_port)
+        self.assertEqual(old.ask("GET", "/api/page")[0], 200)
+        self.assertEqual(new.ask("POST", "/api/join", {"code": "123456", "name": "kira"})[0], 409)  # she is there
+        party._seen.clear()
+        self.assertEqual(new.ask("POST", "/api/join", {"code": "111111", "name": "kira"})[0], 403)
+        self.assertEqual(new.ask("POST", "/api/join", {"code": "123456", "name": "kira"})[0], 200)
+        self.assertEqual(list(party.guests()), [seat])
+        self.assertEqual((new.ask("GET", "/api/page")[0], old.ask("GET", "/api/page")[0]), (200, 401))
+
+    def test_the_internet_reaches_only_the_door_of_this_game(self):
+        lines = ["INF |  https://api.trycloudflare.com |\n", "INF |  https://some-nice-words.trycloudflare.com  |\n", "INF Registered tunnel connection connIndex=0\n"]
+        ended, asked = threading.Event(), []
+
+        class Program:
+            def __init__(self, cmd, **kw):
+                asked.append(cmd)
+                self.stderr = self.out()
+
+            def out(self):
+                yield from lines
+                ended.wait(10)
+
+            def poll(self):
+                return 0 if ended.is_set() else None
+
+            def terminate(self):
+                ended.set()
+
+            def wait(self):
+                pass
+        online = party.online
+        with mock.patch.object(online, "program", lambda: "cloudflared"), mock.patch.object(online.subprocess, "Popen", Program), mock.patch.object(party, "let_in", lambda: None):
+            self.host.post("/api/party", {"online": True})
+            for _ in range(100):
+                there = self.host.get("/api/party").json()["online"]
+                if there["state"] == "on":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(there["url"], "https://some-nice-words.trycloudflare.com")
+        self.assertEqual(asked[0][-1], f"http://127.0.0.1:{party.port()}")  # the door of the guests, not the game of the host
+        name = "some-nice-words.trycloudflare.com"
+        ask = lambda host, origin=None: party.door.answer("GET", "/", {"Host": host} | ({"Origin": origin} if origin else {}), client="127.0.0.1").status_code
+        self.assertEqual([ask(name), ask(name, "https://" + name), ask(name, "https://evil.example"), ask("other.trycloudflare.com")], [200, 200, 403, 403])
+        self.assertEqual(self.host.post("/api/party", {"online": False}).json()["online"]["state"], "off")
+        self.assertTrue(ended.is_set())
+        self.assertEqual(ask(name), 403)
+
     def test_everybody_has_a_character_of_their_own(self):
         d = self.device("Kira")
         wait = json.loads(d.ask("GET", "/api/page")[1])

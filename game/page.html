@@ -345,6 +345,13 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <p>{{w_party_go_to}}</p>
                 <div id="party-urls"></div>
                 <p>{{w_party_code}} <b id="party-code"></b></p>
+                <div id="party-online">
+                    <b>{{w_online}}</b>
+                    <p class="caption">{{w_online_intro}}</p>
+                    <div id="online-url"></div>
+                    <div class="row"><button class="small" id="online-switch"></button><button class="small" id="online-share" hidden>{{w_online_share}}</button></div>
+                    <div id="online-status" class="status-line" role="status"></div>
+                </div>
             </div>
             <div id="party-guests"></div>
             <label for="round-time">{{w_round_time}}: <b id="round-time-now"></b></label>
@@ -1112,6 +1119,21 @@ $('composer').addEventListener('submit', e => {
     if (text && page.ready) play(speakTo ? {text, to: speakTo} : {text});
 });
 // --- Playing together: the host's side ---
+function showOnline(data) {
+    const on = data.online, going = on.state === 'install' || on.state === 'start';
+    $('online-url').textContent = on.url;
+    $('online-switch').textContent = going || on.state === 'on' ? T.w_online_off : on.installed ? T.w_online_on : T.w_online_install;
+    $('online-switch').onclick = () => partyApi({online: !(going || on.state === 'on')});
+    $('online-status').textContent = on.state === 'install' ? T.w_online_installing : on.state === 'start' ? T.w_online_starting : on.error;
+    $('online-share').hidden = !on.url;
+    $('online-share').onclick = async () => {
+        const url = on.url + '/#' + data.code;
+        try {
+            if (navigator.share) await navigator.share({title: 'Neon Ash', url});
+            else { await navigator.clipboard.writeText(url); $('online-status').textContent = T.w_online_copied; }
+        } catch (e) { if (e.name !== 'AbortError') prompt(T.w_online_share, url); }
+    };
+}
 async function partyApi(what) {
     let data;
     try {
@@ -1123,6 +1145,7 @@ async function partyApi(what) {
     $('party-open').hidden = !data.open;
     $('party-code').textContent = data.code;
     $('party-urls').replaceChildren(...(data.urls.length ? data.urls : [T.w_party_no_net]).map(u => el('div', '', u)));
+    showOnline(data);
     $('party-guests').replaceChildren(...data.guests.map(g => {
         const row = el('div'), b = el('button', 'small', T.w_party_remove);
         b.onclick = () => { if (confirm(fmt(T.w_party_remove_ask, {name: g.name}))) partyApi({remove: g.seat}); };

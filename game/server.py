@@ -1444,6 +1444,7 @@ def api_restart():
     """New code after an update."""
     global again
     again = True
+    party.shut()  # the tunnel would outlive this program
     app.close()
     return {"success": True}
 
@@ -1784,9 +1785,11 @@ def api_party():
 
 @app.post("/api/party")
 def api_change_party(data: dict):
-    """{"open": true | false}, {"seconds": time for a round} or {"remove": seat}."""
+    """{"open": true | false}, {"online": true | false}, {"seconds": time for a round} or {"remove": seat}."""
     if data.get("seconds"):
         save_json(SETTINGS_PATH, rpgpaths.load_dict(SETTINGS_PATH) | {"round_seconds": min(rounds.MOST, max(rounds.LEAST, int(data["seconds"])))})
+    elif "online" in data:
+        (party.go_online if data["online"] else party.online.stop)()
     elif "open" in data:
         (party.let_in if data["open"] else party.shut)()
     elif data.get("remove"):
@@ -1815,7 +1818,7 @@ def join_page():
 def guest_join(data: dict):
     key = party.join(data.get("code"), data.get("name"))
     return Response('{"success": true}', "application/json",
-                    headers={"Set-Cookie": f"{party.COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"})
+                    headers={"Set-Cookie": f"{party.COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"})
 
 
 @party.door.get("/api/page")

@@ -16,7 +16,6 @@ import rpgpaths
 from i18n import t
 
 SECONDS, LEAST, MOST = 90, 30, 300
-AWAY = 60  # seconds without a word from a device: nobody waits for it
 
 _lock = threading.RLock()
 _moves = {}  # seat -> {"args", "text"}, in the order they came
@@ -42,7 +41,7 @@ def seats(state=None):
     state = state if state is not None else saved()
     if not party.is_open() or not rpgpaths.player_at(state, rpgpaths.HOST):
         return []
-    here = [s for s in party.guests() if rpgpaths.player_at(state, s) and party.seen(s) < AWAY]
+    here = [s for s in party.guests() if rpgpaths.player_at(state, s) and party.seen(s) < party.AWAY]
     return [rpgpaths.HOST, *here] if here else []
 
 
