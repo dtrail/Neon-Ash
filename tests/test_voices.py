@@ -46,6 +46,19 @@ class VoiceSetupTests(unittest.TestCase):
         self.assertEqual(self.download(None)[1], 0)  # already there: nothing is downloaded
         self.assertEqual([x for x in os.listdir(local_tts.MODELS_DIR) if x.startswith(".new")], [])
 
+    def test_the_library_of_the_package_is_loaded_first(self):
+        """In Termux sherpa_onnx does not find the libonnxruntime.so it brings along."""
+        place, steps = os.path.join(client.SAVE, "package", "sherpa_onnx"), []
+        os.makedirs(os.path.join(place, "lib"))
+        own = os.path.join(place, "lib", "libonnxruntime.so")
+        for f in (own, os.path.join(place, "__init__.py")):
+            open(f, "w").close()
+        with mock.patch.object(sys, "path", [os.path.dirname(place), *sys.path]), \
+                mock.patch("ctypes.CDLL", lambda path, mode=0: steps.append((path, "sherpa_onnx" in sys.modules))):
+            self.assertEqual(local_tts.library().__name__, "sherpa_onnx")
+        del sys.modules["sherpa_onnx"]
+        self.assertEqual(steps, [(own, False)])
+
     def test_an_archive_cannot_write_elsewhere(self):
         for bad in ("../evil", "/tmp/evil", "a/../../evil"):
             self.assertIn("unsafe path", self.download(packed(bad))[0], bad)

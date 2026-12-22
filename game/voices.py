@@ -7,7 +7,7 @@ online) and sherpa-onnx with two offline voices. The page starts this (Settings 
     python3 game/voices.py kokoro               Kokoro, 11 English voices (98 MB): nicer, but slow on weaker phones
     python3 game/voices.py kokoro_hd            the larger, newer Kokoro, 27 English voices (333 MB): cleaner sound
 
-Each part is optional: where one cannot be installed (Termux has no sherpa-onnx), the other one still works.
+Each part is optional: where one cannot be installed (no sherpa-onnx for this system, say), the other one still works.
 """
 import os
 import shutil
