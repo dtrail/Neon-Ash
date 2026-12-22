@@ -695,7 +695,7 @@ def pass_on(entry_id):
 
 
 # commands of the page that are no story turn
-MENU = ("equip", "unequip", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment")
+MENU = ("equip", "unequip", "pack", "unpack", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment")
 
 
 def press(data, sett):

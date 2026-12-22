@@ -120,7 +120,7 @@ def finish(raw):
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state())):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
-    engine.settle()
+    opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     for title, what in problems:  # the scene may tell of a purchase or a find that never happened: player and next turn get the truth
         opts["ALERT"].append(f"{i18n.t(title)}|{what}|warning")
         opts["LOG"].append(what)

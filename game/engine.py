@@ -17,8 +17,10 @@
     buy|sell "<item>" ["<shop>"] | haggle ["<shop>"]     the buttons of the shop page
     item add "<name>" [qty] [--type weapon|armor|consumable|tool|gear] [--damage 2d6 [--skill Melee]] [--armor 1]
                             [--heal 1d6] [--bonus Skill:1] [--effect "…"] [--value n]
-                            [--slot head|body|hands|legs|feet]
+                            [--slot head|body|hands|legs|feet] [--fragile water]
     item use|remove "<name>" [qty] | equip|unequip "<name>"
+    item pack|unpack "<name>"          into a waterproof bag and out again; a roll with it takes it out as well
+    weather rain|storm|snow|fog|clear  two scenes out in the wet: electronics get wet, 1 less until dried indoors
     quest add "<title>" ["notes"] [pay <n>] | pay "<title>" <n> | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
     xp <n> | upgrade "<skill>" | talent <id> | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
@@ -44,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import mapview  # noqa: E402
 import rpgpaths  # noqa: E402
+import weather  # noqa: E402
 import world  # noqa: E402
 
 STATE_PATH = rpgpaths.STATE_PATH
@@ -275,12 +278,20 @@ def gear_bonus(p, sid):
     """The best tool you carry and the best implant help automatically -> (bonus, [names])."""
     total, names = 0, []
     for things in (p.get("inventory"), p.get("cyberware")):
-        best = max(((_int((it.get("bonus") or {}).get(sid)), str(it.get("name", "?"))) for it in things or []
+        best = max(((_int((it.get("bonus") or {}).get(sid)) - bool(it.get("wet")), str(it.get("name", "?"))) for it in things or []
                     if isinstance(it, dict) and it.get("type") != "implant"), default=(0, ""))  # an implant in the bag helps nobody
         if best[0] > 0:
             total += best[0]
             names.append(best[1])
     return min(BONUS_MAX, total), names
+
+
+def take_out(p, names):
+    """Whoever works with a thing has it out of the bag -> [names of what was packed]."""
+    out = [it for it in p.get("inventory") or [] if isinstance(it, dict) and it.get("packed") and it.get("name") in names]
+    for it in out:
+        del it["packed"]
+    return [it["name"] for it in out]
 
 
 def _hurt(p):
@@ -371,7 +382,8 @@ def check(name, dv=None, mod=0, quiet=False):
         dice, d1, d2 = throw()
     if count == 3:
         p["luck"] |= {"cur": _int(p["luck"]["cur"]) - 1, "on": False}
-    if count == 3 or again:
+    out = take_out(p, tools)
+    if count == 3 or again or out:
         save_state(state)
     total = d1 + d2 + plus
     parts = [f"{stat} {attr:+d}"] + ([f"skill {lvl}"] if kind == "skill" else []) \
@@ -400,7 +412,8 @@ def check(name, dv=None, mod=0, quiet=False):
             p["credits"] = _int(p.get("credits")) + n
             save_state(state)
             remember_roll({"talent": "datathief", "money": n})
-        print(f"{head} → {verdict}\nThe screen shows the player this roll by itself: tell only what happens, no numbers in the scene.")
+        print(f"{head} → {verdict}\nThe screen shows the player this roll by itself: tell only what happens, no numbers in the scene."
+              + (f"\nUnpacked for it: {', '.join(out)}." if out else ""))
     return ok, total, crit
 
 
@@ -991,7 +1004,7 @@ def _opts(args):
 def item(args):
     state, p = _need_char()
     if not args:
-        print("item add|use|remove \"<name>\" [qty] …")
+        print("item add|use|remove|pack|unpack \"<name>\" [qty] …")
         return
     op, rest = args[0], args[1:]
     pos, kw = _opts(rest)
@@ -1013,13 +1026,14 @@ def item(args):
             if k in kw:
                 parse_dice(kw[k])  # refuse now, not in the middle of a fight
         known = world.known(name)
+        fragile = {"fragile": "water"} if str(kw.pop("fragile", "")).lower() in ("water", "wasser") else {}
         if known and not kw:  # the story hands out something the shops have too: the same thing, the same values
-            new = world.make_item(known["kind"], known["tier"], known["name"], known.get("about", ""), known.get("skill"), known.get("slot"))
+            new = world.make_item(known["kind"], known["tier"], known["name"], known.get("about", ""), known.get("skill"), known.get("slot")) | fragile
             inv.append(new | ({"qty": qty} if qty > 1 else {}))
             save_state(state)
             print(f"ITEM ADDED: {known['name']} ({new['type']})")
             return
-        new = {"name": name, "type": kw.get("type", "consumable" if "heal" in kw else "gear")}
+        new = {"name": name, "type": kw.get("type", "consumable" if "heal" in kw else "gear")} | fragile
         for k in ("damage", "heal", "effect"):
             if k in kw:
                 new[k] = kw[k]
@@ -1054,8 +1068,21 @@ def item(args):
     if op in ("use", "remove") and qty > have and not (op == "use" and it.get("type") != "consumable"):
         print(f"NOT ENOUGH: only {have}x {it['name']}, not {qty}. Nothing changed.")
         return
+    if op in ("pack", "unpack"):
+        if bool(it.get("packed")) == (op == "pack"):
+            print(f"'{it['name']}' is {'packed away' if op == 'pack' else 'not packed'} already. Nothing changed.")
+        elif op == "pack" and it.get("name") in (p.get("equipped") or {}).values():
+            print(f"'{it['name']}' is worn or in the hand: unequip it first. Nothing changed.")
+        else:
+            it.pop("packed", None)
+            it |= {"packed": True} if op == "pack" else {}
+            save_state(state)
+            print(f"PACKED AWAY: {it['name']}, safe from water" if op == "pack" else f"UNPACKED: {it['name']}")
+        return
     if op == "use":
         if it.get("type") != "consumable":
+            if take_out(p, [it["name"]]):
+                save_state(state)
             print(f"'{it['name']}' is not used up ({it.get('type')}). Just narrate using it.")
             return
         if it.get("heal"):
@@ -1131,10 +1158,11 @@ def equip(name):
             print(f"NO ROOM: the body takes {IMPLANTS_MAX} of these, no more. Nothing changed.")
             return
         p["inventory"].remove(it)
-        p["cyberware"] = built_in + [{k: v for k, v in it.items() if k != "type"}]
+        p["cyberware"] = built_in + [{k: v for k, v in it.items() if k not in ("type", "packed", "damp", "wet")}]
     else:
         print(f"'{it['name']}' can't be equipped (only weapons, armor, clothes and implants).")
         return
+    it.pop("packed", None)
     save_state(state)
     print(f"EQUIPPED: {it['name']}" + (f" (armor {p['armor']})" if it.get("armor") else ""))
 
@@ -1449,6 +1477,9 @@ def status(most=None, peek=False):
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
           + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
+    sky = weather.told(state, TICK_MINUTES, most)
+    if sky:
+        print(sky)
     if isinstance(state.get("present"), list) and not foes(state):
         near, far = ([x["name"] for x in people(state) if x["how"] == how] for how in ("here", "call"))
         print((f"With the player right now: {', '.join(near)} (face to face)." if near else "Nobody is with the player.")
@@ -1529,6 +1560,7 @@ LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, 
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
+DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
 {fight}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.
@@ -1712,13 +1744,13 @@ def remember_done(args):
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, last | {k: (last.get(k) or []) + [key] for k in ("did", "late")})
 
 
-DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop")
+DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop", "weather")
 
 
 PLACEHOLDER = re.compile(r"<[^<>]+>")  # "<what this scene changes>": copied from the template
 
 
-NEXT_DO = re.compile(r''',\s*(?=(?:foe|shop|contact)\s+"|(?:credits|xp|damage|heal)\s+[+−-]?\d|(?:item|quest|condition)\s+(?:add|done|fail|use|remove|note|pay)\b|foe\s+(?:gone|hurt)\b)(?=(?:[^"]*"[^"]*")*[^"]*$)''', re.I)
+NEXT_DO = re.compile(r''',\s*(?=(?:foe|shop|contact)\s+"|(?:credits|xp|damage|heal)\s+[+−-]?\d|(?:item|quest|condition)\s+(?:add|done|fail|use|remove|note|pay|pack|unpack)\b|weather\s+\w|foe\s+(?:gone|hurt)\b)(?=(?:[^"]*"[^"]*")*[^"]*$)''', re.I)
 
 
 def parse_do(line):
@@ -1797,7 +1829,7 @@ def do(lines, done=()):
             out, ok = io.StringIO(), False
             try:
                 with contextlib.redirect_stdout(out):
-                    ok = booked(args) or args[0] in ("condition", "foe", "shop")  # unchanged = it was like that already
+                    ok = booked(args) or args[0] in ("condition", "foe", "shop", "weather")  # unchanged = it was like that already
                 print(out.getvalue().strip()[:200])
             except (Exception, SystemExit) as e:
                 print(f"DO failed '{key}': {e}")
@@ -1854,6 +1886,18 @@ def log(text):
     when = state.get("world_time") or f"tick {state.get('world_tick', 0)}"
     with open(rpgpaths.LOG_PATH, "a", encoding="utf-8") as f:
         f.write(f"- [{when}] {text.strip()}\n")
+
+
+def set_weather(words):
+    state, k = _need_state(), weather.kind(words)
+    if not k:
+        print(f"Unknown weather '{words}'. Possible: {', '.join(weather.KINDS)}.")
+    elif weather.now(state)[0] == k:
+        print(f"WEATHER: still {k}")
+    else:
+        state["weather"] = {"kind": k, "since": _int(state.get("world_tick"))}
+        save_state(state)
+        print(f"WEATHER: {k}")
 
 
 def set_pause(mode):
@@ -1978,17 +2022,19 @@ def may_go(place, scene):
     return not stay
 
 
-def settle():
-    """After the changes of a scene, when it is clear where the player is."""
+def settle(new=True):
+    """After the changes of a scene, when it is clear where the player is. new = it is not the last one once more -> [what got wet]."""
     state = load_state()
     if not rpgpaths.has_character(state):
-        return
+        return []
     told = state.pop("since", None)
+    changed, wet = weather.after_scene(state, new)
     wrong = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("corrected") or []
     if wrong:  # a correction that came in while this scene was written waits for the next one
         state["corrections"], told = [x for x in state.get("corrections") or [] if x not in wrong], True
-    if open_shops(state) or told:
+    if open_shops(state) or told or changed:
         save_state(state)
+    return wet
 
 
 # --------------------------------------------------------------------------
@@ -2369,6 +2415,10 @@ def _main(args):
         credits(" ".join(a))
     elif cmd == "item":
         item(a)
+    elif cmd in ("pack", "unpack") and a:  # the button in the bag: nothing else of `item` is open to the page
+        item([cmd, " ".join(a)])
+    elif cmd == "weather" and a:
+        set_weather(" ".join(a))
     elif cmd == "equip" and a:
         equip(" ".join(a))
     elif cmd == "unequip" and a:

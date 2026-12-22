@@ -177,7 +177,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 .error { color: #ff6b94; }
 .badge { font-weight: bold; }
 .badge.secondary { color: var(--dim); }
-.badge.error { color: var(--accent2); }
+.badge.error, .wet { color: var(--accent2); }
 .alert { border-left: 4px solid var(--line); background: var(--panel); padding: 8px 12px; margin-bottom: 10px; font-size: .9rem; overflow-wrap: anywhere; }
 .alert b { display: block; }
 .alert.success { border-color: var(--accent); } .alert.warning { border-color: var(--warn); } .alert.error { border-color: var(--accent2); color: inherit; }
@@ -662,7 +662,14 @@ NODES.gear = n => {
         words.append(el('b', '', (x.qty > 1 ? x.qty + '× ' : '') + x.name));
         if (x.note) words.append(el('p', 'caption', x.note));
         row.append(grip, words);
+        if (x.wet) words.append(el('p', 'caption wet', x.wet));
+        if (x.packed) words.append(el('p', 'caption', x.packed));
         if (x.on) row.append(el('span', 'badge primary', '✓'));
+        if (x.pack) {
+            const b = el('button', 'small', x.pack.short);
+            b.setAttribute('aria-label', x.pack.label); b.onclick = () => press(x.pack);
+            row.append(b);
+        }
         if (x.do) {
             const b = el('button', 'small', x.do.short || x.do.label);
             b.disabled = b.off = x.do.enabled === false; b.title = x.do.hint || ''; b.setAttribute('aria-label', x.do.hint || x.do.label);

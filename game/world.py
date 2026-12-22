@@ -199,13 +199,13 @@ def known(name):
 
 def fill(it):
     """A thing the story handed out by its name only ("Stimpack", type gear): the values of the same thing in the shops. -> new or None."""
-    if not isinstance(it, dict) or it.get("type") != "gear" or set(it) - {"name", "type", "qty"}:
+    if not isinstance(it, dict) or it.get("type") != "gear" or set(it) - {"name", "type", "qty", "packed", "fragile", "damp", "wet"}:
         return None
     g = known(it.get("name"))
     if not g:
         return None
     new = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
-    return new | ({"qty": it["qty"]} if "qty" in it else {})
+    return new | {k: it[k] for k in ("qty", "packed", "fragile", "damp", "wet") if k in it}
 
 
 def save_goods(goods):

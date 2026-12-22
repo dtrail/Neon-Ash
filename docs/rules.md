@@ -104,6 +104,9 @@ Raising a skill to level N costs N XP (tab "Character").
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).
 - Going somewhere is told in the scene. You are never moved without your own decision.
+- **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
+  something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
+  it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.
 
 ## 10. Contacts and assistant
 - In Neon Ash you know two people from the start: Juna, the broker, and somebody from your role. Whoever you meet is added.

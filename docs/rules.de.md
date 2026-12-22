@@ -104,6 +104,10 @@ Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 ## 9. Zeit und Reisen
 - Jede Strecke kostet 2 Ticks zu Fuß, 1 mit Fahrzeug (1 Tick = 30 Minuten).
 - Der Weg gehört zur Szene. Du wirst nie ohne deine Entscheidung bewegt.
+- **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
+  Nassen bist und etwas Empfindliches offen trägst: Elektronik wie ein Cyberdeck, nicht aber Dietriche oder ein Werkzeugkoffer. *Einpacken* im Inventar hält es
+  trocken. Wer damit würfelt, holt es wieder heraus. Nach zwei Szenen offen im Nassen ist es nass 💧: Sein Bonus ist um 1
+  kleiner, bis du drinnen warst. Kaputt geht nie etwas.
 
 ## 10. Kontakte und Assistent
 - In Neon Ash kennst du von Anfang an zwei Leute: Juna, die Vermittlerin, und jemanden aus deiner Rolle. Wen du triffst, kommt dazu.
