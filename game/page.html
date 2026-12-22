@@ -1189,10 +1189,10 @@ $('round-time').addEventListener('change', () => { $('round-time').blur(); party
 // --- Music (music.py): the server says what fits, this plays it. A voice makes it quieter. ---
 const remembered = (key, other) => { try { return localStorage.getItem(key) || other; } catch (e) { return other; } };
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
-const song = {key: '', url: '', audio: null, going: [], spots: {}, held: false, bad: new Set()};
+const song = {key: '', url: '', audio: null, going: [], spots: {}, held: false, bad: new Map(), again: 0};  // bad: song -> until when it is left out
 const musicOn = () => $('music-on').checked && !resting && serverAway < GONE && !song.held && !(document.hidden && !autoVoice());
 function pickSong(m) {
-    const good = m.tracks.filter(u => !song.bad.has(u)), others = good.filter(u => u !== song.url);
+    const good = m.tracks.filter(u => !(song.bad.get(u) > Date.now())), others = good.filter(u => u !== song.url);
     const from = others.length ? others : good;
     return from[Math.floor(Math.random() * from.length)];
 }
@@ -1202,18 +1202,23 @@ function startSong(m, url, at) {
     if (!url) return;
     const a = song.audio = new Audio(url);
     a.loop = m.tracks.length === 1;
-    a.volume = 0;
+    loudness(a, 0);
     if (at) a.addEventListener('loadedmetadata', () => { if (at < a.duration - 5) a.currentTime = at; }, {once: true});
     a.onended = () => { if (a === song.audio) { song.audio = null; startSong(page.music, pickSong(page.music)); } };
-    a.onerror = () => { if (a === song.audio) { song.bad.add(url); song.audio = null; startSong(page.music, pickSong(page.music)); } };
+    // a broken file, or no connection for a moment: another one in a few seconds, and this one gets a new chance later
+    a.onerror = () => { if (a === song.audio) { song.bad.set(url, Date.now() + 60000); song.again = Date.now() + 5000; song.audio = null; song.url = ''; } };
     // paused from outside (a call, the notification bar): only a tap on the page starts it again
     a.onpause = () => { if (a === song.audio && !a.ended && !a.mine) song.held = true; a.mine = false; };
+}
+function loudness(a, level) {  // kept by itself: iPhones do not let a page change the volume, and say 1 whatever it was set to
+    a.level = Math.max(0, Math.min(1, level));
+    a.volume = a.level;
 }
 function musicTick() {
     const m = page.music;
     for (const a of [...song.going]) {
-        a.volume = Math.max(0, a.volume - 0.05);
-        if (a.volume <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
+        loudness(a, a.level - 0.05);
+        if (a.level <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
     }
     if (!m) return;
     if (m.key !== song.key || song.url && !m.tracks.includes(song.url)) {
@@ -1222,14 +1227,19 @@ function musicTick() {
         if (was && m.tracks.includes(was.url)) startSong(m, was.url, was.at); else startSong(m, pickSong(m));
         showSong();
     }
+    if (!song.audio && m.tracks.length && Date.now() > song.again && musicOn()) {
+        song.again = Date.now() + 5000;
+        startSong(m, pickSong(m));
+        showSong();
+    }
     const a = song.audio;
     if (!a) return;
     a.loop = m.tracks.length === 1;
     const on = musicOn(), speaks = currentAudio && !currentAudio.paused && !currentAudio.ended;
     const loud = on ? (Number($('music-volume').value) / 100) ** 2 * (speaks ? 0.3 : 1) : 0;
-    a.volume = Math.max(0, Math.min(1, a.volume + Math.max(-0.05, Math.min(0.03, loud - a.volume))));
+    loudness(a, a.level + Math.max(-0.05, Math.min(0.03, loud - a.level)));
     if (on && a.paused && !a.asked) { a.asked = true; a.play().catch(() => {}).then(() => { a.asked = false; }); }
-    else if (!on && !a.paused && (a.volume <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
+    else if (!on && !a.paused && (a.level <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
 }
 function showSong() {
     $('music-now').textContent = song.url ? '♪ ' + decodeURIComponent(song.url.split('?')[0].split('/').pop()).replace(/\.\w+$/, '') : T.w_music_none;

@@ -574,6 +574,7 @@ def foe(args):
         up.append(x)
     if up:
         state["fight"] = fight
+        share_out(state)
     if ran:
         note(state, f"frightened off: {', '.join(ran)}, gone without a fight")
     save_state(state)
@@ -1633,12 +1634,34 @@ def give(name, to):
     print(f"GIVEN: {it['name']} to {other.get('name')}")
 
 
+def share_out(state):
+    """A fight breaks out, or somebody joins it, while a round of the group is running: those who have not had their turn yet are gone for,
+    each opponent once. Changes `state`."""
+    if not rpgpaths.table(state):
+        return
+    fight = state["fight"]
+    goals = fight["targets"] if isinstance(fight.get("targets"), dict) else {}
+    fight["targets"] = goals
+    busy = {name for names in goals.values() for name in names}
+    left = [s for s in state["table"] if s not in (state.get("acted") or []) and _int((rpgpaths.player_at(state, s) or {}).get("hp")) > 0]
+    for x in foes(state):
+        if left and x["name"] not in busy:
+            goals.setdefault(min(left, key=lambda s: (len(goals.get(s) or []), random.random())), []).append(x["name"])
+
+
+def acted(state):
+    """This player has had their turn in the running round. Changes `state`."""
+    seat = state.get("seat") or rpgpaths.HOST
+    if rpgpaths.table(state) and seat not in (state.get("acted") or []):
+        state["acted"] = [*(state.get("acted") or []), seat]
+
+
 def begin_round(raw):
     """Playing together: who takes part now. In a fight everybody has an initiative from its beginning, REF + 2d6, and each opponent picks
     whom to go for. Prints it as JSON for rounds.py."""
     state = _need_state()
     seats = [s for s in json.loads(raw) if rpgpaths.player_at(state, s)]
-    state["table"] = seats
+    state["table"], state["acted"] = seats, []
     who = {s: rpgpaths.player_at(state, s) for s in seats}
     helped = help_up(state)
     out = {"helped": helped}
@@ -1674,6 +1697,7 @@ def idle():
             os.remove(rpgpaths.OPEN_TURN_PATH)
     state = load_state()
     was = state.get("idle") or {}
+    acted(state)
     state["idle"] = {"told": [*(was.get("told") or []), told][-6:], "rolls": [*(was.get("rolls") or []), *rolls][-6:]}
     save_state(state)
     print(told)
@@ -1790,7 +1814,8 @@ def act(args):
     if not again:
         rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": text, "at": int(time.time()), "did": []} | ({"said": said} if said else {}) | ({"seat": seat} if seat else {})
                            | ({"rolls": idle["rolls"]} if idle.get("rolls") else {}) | ({"new": state["newcomers"]} if state.get("newcomers") else {}))
-        if idle:
+        acted(state)
+        if idle or state.get("acted"):
             save_state(state)
     print(f"PLAYER ACTION: {text}")
     if rpgpaths.table(state):
@@ -1982,7 +2007,7 @@ def do(lines, done=()):
         elif key in covered:
             covered.remove(key)
             print(f"DO skipped '{key}': already done in this turn.")
-        elif args[0] == "damage" and any("foes" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)):
+        elif args[0] == "damage" and not (len(args) > 2 and comrade_seat(start, args[-1]) is not None) and any("foes" in r and not r.get("who") for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)):
             print(f"DO skipped '{key}': already done, the hits of this round are booked.")
         elif woke and (args[0] in ("damage", "fight") or args[0] == "credits" and args[1:] and _int(args[1]) < 0
                        or args[0] == "condition" and args[1:2] != ["remove"] and FAINTED.search(key)):

@@ -67,6 +67,8 @@ class MusicTests(unittest.TestCase):
         self.assertEqual(set(os.listdir(os.path.join(music.OWN, "piraten"))), set(music.KINDS))
         with mock.patch.object(world, "current", lambda: made):
             self.assertEqual(self.playing(), "neon_ash/ambient")  # as long as it has none
+            server.app.answer("POST", "/api/music/add?kind=boss&name=a.mp3", {"Host": "127.0.0.1"}, b"x")  # the first one goes to this world, not to Neon Ash
+            self.assertEqual((os.listdir(os.path.join(music.OWN, "piraten", "boss")), self.playing(foes="boss"), self.playing()), (["a.mp3"], "piraten/boss", "neon_ash/ambient"))
             self.assertEqual(self.host.post("/api/music", {"base": "bar"}).json()["base"], "bar")
             self.assertEqual(self.playing(), "neon_ash/bar")
             shutil.copytree(os.path.join(self.shipped, "neon_ash", "ambient"), os.path.join(music.OWN, "piraten", "ambient"), dirs_exist_ok=True)

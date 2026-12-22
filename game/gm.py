@@ -775,7 +775,7 @@ def press(data, sett):
     return {"changed": True}
 
 
-GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment")
+GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment", "pack", "unpack")
 
 
 def press_guest(data):

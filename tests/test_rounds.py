@@ -244,6 +244,36 @@ class RoundTests(unittest.TestCase):
             engine.main(["damage", "99"])
         self.assertIsNone(self.state()["fight"])
 
+    def test_a_fight_that_breaks_out_in_a_round(self):
+        """Everybody after that is gone for, but each opponent strikes only once."""
+        self.change(hp=50, max_hp=50)
+        self.change(self.seat, hp=50, max_hp=50)
+        self.answers = ['[Narrator]: Drei Wachen springen aus dem Schatten und ziehen ihre Waffen, der Markt leert sich.\nHERE: Wache\nACTIONS: A | B\nDO: foe "Wache" tough 3']
+        self.guest(text="Ich pfeife laut")
+        self.host.post("/api/play", {"text": "Ich lehne mich an die Wand"})
+        self.played()
+        self.assertEqual(self.state()["fight"]["targets"], {"": ["Wache 1", "Wache 2", "Wache 3"]})  # only the host still had a turn
+        engine.main(["round", json.dumps(["", self.seat])])
+        with rpgpaths.sitting(self.seat):
+            engine.main(["idle"])
+        engine.main(["foe", "Scharfschütze", "normal"])  # comes in while one has acted already
+        goals = self.state()["fight"]["targets"]
+        self.assertEqual(sorted(x for names in goals.values() for x in names), ["Scharfschütze", "Wache 1", "Wache 2", "Wache 3"])
+        self.assertIn("Scharfschütze", goals[""])
+
+    def test_a_wound_of_somebody_else_is_booked(self):
+        engine.main(["round", json.dumps(["", self.seat])])
+        self.change(self.seat, hp=9, armor=0, equipped={}, inventory=[])
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "x", "did": [], "rolls": [{"foes": [["Wache", 1]]}]})
+        engine.do(['damage 2 "Nova" | damage 5'])
+        self.assertEqual(self.state()["party"][self.seat]["player"]["hp"], 7)
+        self.assertEqual(self.state()["player"]["hp"], self.state()["player"]["max_hp"])  # those hits are booked already
+
+    def test_guests_pack_their_things(self):
+        self.change(self.seat, inventory=[{"name": "Cyberdeck", "type": "tool"}])
+        self.assertEqual(self.guest(cmd=["pack", "Cyberdeck"])[0], 200)
+        self.assertTrue(self.state()["party"][self.seat]["player"]["inventory"][0].get("packed"))
+
     def test_a_job_pays_everybody(self):
         engine.main(["round", json.dumps(["", self.seat])])
         a, b = self.state()["player"], self.state()["party"][self.seat]["player"]

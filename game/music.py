@@ -67,12 +67,12 @@ def here():
 
 
 def choice(world_id=None):
-    """What the host has chosen for a world -> (collection, background kind). At first its own music, or that of Neon Ash."""
+    """What the host has chosen for a world -> (collection, background kind). At first its own folders."""
     world_id = world_id or here()
     kept = rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("music")
     mine = kept.get(world_id) if isinstance(kept, dict) and isinstance(kept.get(world_id), dict) else {}
-    own = world_id if any(tracks(world_id, k)[1] for k in KINDS) else world.BUILTIN
-    return mine["set"] if mine.get("set") in collections() else own, mine["base"] if mine.get("base") in KINDS else "ambient"
+    there = collections()
+    return mine["set"] if mine.get("set") in there else world_id if world_id in there else world.BUILTIN, mine["base"] if mine.get("base") in KINDS else "ambient"
 
 
 def choose(world_id, where=None, base=None):
@@ -103,10 +103,11 @@ def situation(state, base="ambient"):
 
 
 def now(state):
-    """For the page: {"key", "tracks": [addresses]}. The same key = the music goes on."""
+    """For the page: {"key", "tracks": [addresses]}. The same key = the music goes on. What a world has no music for comes from Neon Ash."""
     where, base = choice()
     want = situation(state or {}, base)
-    for kind in dict.fromkeys((want, *INSTEAD.get(want, ()), base, "ambient")):
+    kinds = dict.fromkeys((want, *INSTEAD.get(want, ()), base, "ambient"))
+    for where, kind in [(w, k) for w in dict.fromkeys((where, world.BUILTIN)) for k in kinds]:
         folder, found = tracks(where, kind)
         if found:
             return {"key": f"{where}/{kind}", "tracks": [f"/music/{quote(where)}/{kind}/{quote(f)}?v={int(os.stat(os.path.join(folder, f)).st_mtime)}" for f in found]}

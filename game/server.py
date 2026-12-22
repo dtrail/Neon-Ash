@@ -1749,6 +1749,9 @@ def _settings_or_empty():
 
 providers._settings_loader = _settings_or_empty
 
+with contextlib.suppress(OSError):  # the game ended in the middle of a round: its options must not count any more
+    os.remove(rpgpaths.ROUND_PATH)
+
 
 @app.get("/img/{name}")
 def get_image(name: str):

@@ -42,7 +42,7 @@ PLAYER_KEYS = {
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
     "game_time", "date", "time", "location", "quests", "factions", "pending_events", "log_entries",
-    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather", "party", "seat", "table", "idle", "newcomers",
+    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather", "party", "seat", "table", "acted", "idle", "newcomers",
 }
 
 
