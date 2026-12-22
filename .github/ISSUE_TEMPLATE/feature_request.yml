@@ -1,0 +1,13 @@
+name: Feature Request
+description: Suggest an idea or enhancement for Neon-Ash
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: pitch
+    attributes:
+      label: Feature Description
+      description: What would you like to see?
+      placeholder: Describe the feature...
+    validations:
+      required: true
