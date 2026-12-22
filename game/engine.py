@@ -321,11 +321,16 @@ def chance(p, name, dv, mod=0):
 
 CALLING = re.compile(r"\b(?:kontakt\w*|adressbuch|telefonbuch|anruf\w*|ruf\w*\b.*\ban\b|bekannte\w*|contacts?\b|phone ?book|address book|call\b|calling\b)", re.I)
 RISKY = re.compile(r"hack|knack|fremd|abhör|abfang|verfolg|kontaktmin|versteck|stehl|stiehl|crack|steal|tap into|trace|intercept", re.I)
+MESSAGES = re.compile(r"\b(?:nachricht(?:en)?|mails?|e-?mails?|posteingang|postfach|mailbox|voicemails?|benachrichtigung\w*|messages?|inbox|notifications?|news ?feed)\b", re.I)
+NOT_MINE = re.compile(r"\b(?:his|her|their|sein\w*|ihr\w*|dessen|deren)\b|(?<!what)(?<!let)(?<!it)['’]s\b|\b(?:nachricht(?:en)?|mails?|messages?|postfach|inbox)\s+(?:der|des|of)\b|"
+                      r"verschlüssel|entschlüssel|crypt|gesperrt|gesichert|locked|secured|gelöscht|deleted|wiederherstell|recover|gefälscht|fake|terminal|server|netzwerk|network|system", re.I)
 
 
 def harmless(text, sid):
-    """Looking up or calling the people one knows needs no skill with machines. What is said to them may need a roll."""
-    return sid in ("Hacking", "Tech", "Security") and bool(CALLING.search(text)) and not RISKY.search(text)
+    """Looking up or calling the people one knows, reading and writing one's own messages: everyday use of a device, no skill with
+    machines. What is said to them may need a roll, and so do the messages of others."""
+    return sid in ("Hacking", "Tech", "Security") and not RISKY.search(text) and bool(
+        CALLING.search(text) or MESSAGES.search(text) and not NOT_MINE.search(text))
 
 
 def option_check(text):
@@ -1520,7 +1525,7 @@ AT: <where the player is at the end of this scene>
 HERE: <who is with the player at the end, or: nobody>
 ACTIONS: <option, 2-6 words> | <option that could fail> [<skill> <DV>] | <option>
 DO: <what this scene changes>
-LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking {DV_NORMAL}]: the player sees the chance on the button, the script rolls when it is pressed. {DV_GUIDE}. Only for what is really uncertain: most options need no roll. Skills: {", ".join(names)}.
+LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking {DV_NORMAL}]: the player sees the chance on the button, the script rolls when it is pressed. {DV_GUIDE}. Only for what is really uncertain: most options need no roll. Everyday use of the player's own devices never does (read messages, call, look something up): Hacking is for breaking into what belongs to others. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)

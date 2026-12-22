@@ -6,7 +6,7 @@ The story comes first. The rules bring tension and fairness, not bookkeeping: th
 
 ## 1. Checks
 **2d6 + attribute + skill (+ gear)** against a difficulty: 8 easy, 10 normal, 12 hard, 14 very hard. Most actions need no roll at all: only what is really uncertain, and everything that could bring money or valuables.
-- Dice are only rolled when a failure would be interesting. Everyday things simply work.
+- Dice are only rolled when a failure would be interesting. Everyday things simply work, such as reading the messages on your own deck. Hacking is for what belongs to others.
 - A button with a risk shows your chance: 🟢 good (70 % or more), 🟡 open, 🔴 risky (below 35 %).
 - If you type an action that could fail, the game master may ask for a roll before the scene goes on.
 - **Double six:** critical success. **Double one:** fumble.

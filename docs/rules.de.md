@@ -6,7 +6,7 @@ Die Geschichte steht im Mittelpunkt. Regeln sorgen für Spannung und Fairness, n
 
 ## 1. Proben
 **2W6 + Attribut + Fertigkeit (+ Ausrüstung)** gegen eine Schwierigkeit: 8 leicht, 10 normal, 12 schwer, 14 sehr schwer. Die meisten Aktionen brauchen gar keine Probe: nur was wirklich ungewiss ist, und alles, was Geld oder Wertvolles bringen könnte.
-- Gewürfelt wird nur, wenn ein Fehlschlag spannend ist. Alltägliches gelingt einfach.
+- Gewürfelt wird nur, wenn ein Fehlschlag spannend ist. Alltägliches gelingt einfach, etwa Nachrichten auf dem eigenen Deck lesen. Hacken musst du nur, was anderen gehört.
 - Ein riskanter Knopf zeigt deine Chance: 🟢 gut (ab 70 %), 🟡 offen, 🔴 riskant (unter 35 %).
 - Tippst du eine Aktion, die schiefgehen kann, darf der Spielleiter erst eine Probe verlangen.
 - **Doppel-6:** kritischer Erfolg. **Doppel-1:** Patzer.
