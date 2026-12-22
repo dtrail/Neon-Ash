@@ -20,3 +20,8 @@ Everything in here is published with the game, so only add what may be passed on
 
 | File | Title | Artist | Licence | Source |
 |---|---|---|---|---|
+| `title/Onycs - In Memoriam.opus` | In Memoriam | Onycs | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), music powered by BreakingCopyright | [YouTube](https://www.youtube.com/watch?v=6OdwGfJAR1U) |
+| `ambient/Karl Casey - City of Drones.opus` | City of Drones | Music by Karl Casey @ White Bat Audio | free in any creative project with credit, not to be sold or passed on as a product of its own | [YouTube](https://www.youtube.com/watch?v=qYTHZCBpycg) |
+| `combat/Karl Casey - The Kill Crew.opus` | The Kill Crew | Music by Karl Casey @ White Bat Audio | the same | [YouTube](https://www.youtube.com/watch?v=HlfQ56S2lck) |
+
+Changed for the game: cover pictures taken out, evened out in loudness (-16 LUFS), some of them compressed anew. The licences above are those of the artists, not that of the game.
