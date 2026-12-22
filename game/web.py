@@ -12,6 +12,7 @@ the same on a phone, a PC or a Raspberry Pi.
 It has no login, so only this device's own pages may talk to it: a foreign Host (DNS rebinding) or a foreign Origin (any
 website the browser has open) is refused.
 """
+import contextlib
 import inspect
 import json
 import os
@@ -45,6 +46,7 @@ def as_json(data, status=200):
 class App:
     def __init__(self, hosts):
         self.hosts, self.routes, self.httpd = set(hosts), [], None
+        self.trace = getattr(self, "trace", None)  # (client, what) for every step of a connection, if wanted
 
     def _route(self, method, path):
         def add(call):
@@ -104,12 +106,26 @@ class App:
             def log_message(self, *a):
                 pass
 
+            def note(self, what):
+                if app.trace:
+                    app.trace(self.client_address[0], what)
+
+            def setup(self):
+                super().setup()
+                self.note("connected")
+
+            def finish(self):
+                with contextlib.suppress(OSError):
+                    super().finish()
+                self.note("closed")
+
             def _do(self):
                 size = int(self.headers.get("Content-Length") or 0)
                 if size > MAX_BODY:
                     self.close_connection = True
                     r = as_json({"detail": "Too large"}, 413)
                 else:
+                    self.note(f"asks {self.command} {self.path.split('?')[0]}")
                     r = app.answer(self.command, self.path, self.headers, self.rfile.read(size) if size else b"", self.client_address[0])
                 try:
                     self.send_response(r.status_code)
@@ -118,8 +134,11 @@ class App:
                         self.send_header(k, str(v))
                     self.end_headers()
                     self.wfile.write(r.body)
-                except OSError:  # the page is gone: what it asked for is done all the same
+                    self.wfile.flush()
+                    self.note(f"answered {r.status_code}, {len(r.body)} bytes")
+                except OSError as e:  # the page is gone: what it asked for is done all the same
                     self.close_connection = True
+                    self.note(f"could not answer: {e}")
 
             do_GET = do_POST = _do
 

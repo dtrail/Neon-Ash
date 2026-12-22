@@ -4,6 +4,7 @@ Guests come in through a port of their own, which is closed unless the host open
 `guest` below: no settings, no keys, no voices. Who a guest is, is told by a cookie they get for the host's code; each has a seat,
 and rpgpaths.py puts the character of that seat where the game looks for the player.
 """
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -93,6 +94,16 @@ def near(address):
 
 class Guests(App):
     """Like the server of the game, but for other devices: every request needs a seat, except those for getting one."""
+    LOG = os.path.join(rpgpaths.SAVE_DIR, "guests.log")  # what other devices did: when joining fails, it tells where
+
+    def trace(self, client, what):
+        try:
+            if os.path.getsize(self.LOG) > 200_000:
+                os.replace(self.LOG, self.LOG + ".old")
+        except OSError:
+            pass
+        with contextlib.suppress(OSError), open(self.LOG, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {client} {what}\n")
     OPEN = {("GET", "/"), ("POST", "/api/join")}
 
     def allowed(self, headers):  # by number only: a name could be a foreign website pointing here (DNS rebinding)
