@@ -1378,12 +1378,31 @@ def contact(name, note):
     print(f"CONTACT: {name} – {note}")
 
 
+LITTLE = {"a", "an", "the", "is", "are", "your", "his", "her", "of", "in", "on", "at", "ist", "der", "die", "das", "ein", "eine", "dein", "deine", "am", "im"}
+
+
+def alike(a, b):
+    """The same trouble in slightly other words: "pistol grip loose", "Loose pistol grip.", "pistol grip is loose"."""
+    a, b = ({w for w in re.sub(r"[\W_]+", " ", str(x)).lower().split() if w not in LITTLE} for x in (a, b))
+    return bool(a) and a == b
+
+
+def tidy_conditions(p):
+    """Every trouble once."""
+    kept = []
+    for c in p.get("conditions") or []:
+        if not any(alike(c, k) for k in kept):
+            kept.append(c)
+    return kept
+
+
 def condition(args):
     """Wounds and trouble that last ('broken arm', 'marked by Kurogane'). The status line always shows them."""
     state, p = _need_char()
     op, what = (args[0], " ".join(args[1:])) if args[0] in ("add", "remove") else ("add", " ".join(args))
     conds = p.setdefault("conditions", [])
-    hits = [c for c in conds if what.lower() == str(c).lower()] or [c for c in conds if what and what.lower() in str(c).lower()]
+    what = what.strip(" .,;!\"'")
+    hits = [c for c in conds if what.lower() == str(c).lower()] or [c for c in conds if what and (what.lower() in str(c).lower() or alike(what, c))]
     if op == "add" and what and not hits:
         conds.append(what)
     elif op == "remove" and hits:
@@ -1532,7 +1551,7 @@ def scene_format():
         faceless = hud.without_look(state, [x["name"] for x in present(state)])
         looks = ("\nFor the portraits, one line for everybody who speaks for the first time: LOOK: <Name>=<age, face, hair, clothes, in English>."
                  + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
-    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it.""" + (
+    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it. Only somebody who can be spoken to: no drones overhead, no cameras, no crowds.""" + (
         " Opponents who are still there belong to it." if foes(state) else "")
     nick = nickname(state.get("player"))
     if nick:
@@ -1551,7 +1570,7 @@ ACTIONS = three things the player could say, each in quotes, 3-12 words, in the 
 DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
 {PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
-[<Name>|<m or f>|<tone>]: "<spoken line>"
+[<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
 AT: <where the player is at the end of this scene>
 HERE: <who is with the player at the end, or: nobody>
 ACTIONS: <option, 2-6 words> | <option that could fail> [<skill> <DV>] | <option>
@@ -2029,6 +2048,9 @@ def settle(new=True):
         return []
     told = state.pop("since", None)
     changed, wet = weather.after_scene(state, new)
+    kept = tidy_conditions(state["player"])
+    if kept != (state["player"].get("conditions") or []):  # saves from before may have one twice
+        state["player"]["conditions"], told = kept, True
     wrong = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("corrected") or []
     if wrong:  # a correction that came in while this scene was written waits for the next one
         state["corrections"], told = [x for x in state.get("corrections") or [] if x not in wrong], True
@@ -2068,6 +2090,17 @@ def people(state):
     return rivals + [x for x in present(state) if not kin(x["name"])]
 
 
+THING = re.compile(r"(?:\w*(?:drones?|drohnen?|cameras?|kameras?|turrets?|geschütze?|sirens?|sirenen?|helicopters?|hubschrauber|vehicles?|fahrzeuge?|crowd|menschenmenge|traffic|verkehr|terminals?|"
+                   r"sensors?|sensoren|footsteps|schritte|noises?|geräusche?))", re.I)
+WHERE = re.compile(r"\s+(?:(?:overhead|above|nearby|outside|below|around|everywhere|draußen|oben|überall)\b.*|(?:in|at|on|by|behind|over|near|across|from|an|am|im|auf|über|hinter|vor|neben|bei|aus)\s.*)$", re.I)
+
+
+def somebody(name):
+    """Can this be spoken to? "Drone overhead" or "cameras on the wall" cannot, "guard at the door" can."""
+    words = WHERE.sub("", name).split()
+    return bool(words) and not THING.fullmatch(words[-1])
+
+
 def meet(lines, spoke, moved):
     """After a scene: the HERE line says who is with the player. Without it: whoever spoke has come, after a change of place the
     others are left behind. -> True if a fight has ended because nobody is there any more."""
@@ -2079,7 +2112,10 @@ def meet(lines, spoke, moved):
         for part in re.split(r"[,;|]|\s(?:und|and|&)\s", lines[-1]):
             m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)
             if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
-                found.append({"name": m[1].strip(' "*_[]')[:40], "how": "call" if FAR.search(m[2] or "") else "here"})
+                name = m[1].strip(' "*_[]')[:40]
+                if not somebody(name) and not any(same(name, n) for n in [*spoke, *(state.get("contacts") or {})]):  # unless it has a voice
+                    continue
+                found.append({"name": name, "how": "call" if FAR.search(m[2] or "") else "here"})
     else:
         stay = [] if moved else present(state)
         found = stay + [{"name": n, "how": "here"} for n in spoke if not any(same(n, x["name"]) for x in stay)]
