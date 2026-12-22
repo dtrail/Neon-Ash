@@ -166,7 +166,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #ghost { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; background: var(--mine); border: 2px solid var(--accent2); padding: 6px 10px; max-width: 60vw; }
 
 /* a guest has the story and their own character, the rest belongs to the host */
-.guest #tab-settings > .card:not(#play-card), .guest #play-card .hosts, .guest #step button, .guest #ask-open { display: none; }
+#music-kinds .file { display: flex; gap: 8px; align-items: center; font-size: .82rem; color: var(--dim); }
+#music-kinds .file span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#music-kinds h3 { font-size: .95rem; margin: 12px 0 2px; }
+.guest #tab-settings > .card:not(#play-card):not(#music-card), .guest .hosts, .guest #step button, .guest #ask-open { display: none; }
 #guest-sound { display: none; }
 .guest #guest-sound { display: block; }
 #round { padding: 8px 12px; border-top: 1px solid var(--line); }
@@ -336,6 +339,23 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <input type="range" id="pace" min="1" max="5" step="1" value="3" oninput="paceName()" onchange="saveSettings(true)">
             <p class="caption">{{w_pace_hint}}</p>
             <div class="ingame" style="margin-top:12px"><button class="small" onclick="newGame()">{{w_newgame}}</button></div>
+            </div>
+        </div>
+        <div class="card" id="music-card">
+            <h2>{{w_music}}</h2>
+            <label><input type="checkbox" id="music-on"> {{w_music_on}}</label>
+            <label for="music-volume">{{w_music_volume}}</label>
+            <input type="range" id="music-volume" min="5" max="100" step="5" value="40">
+            <p class="caption" id="music-now"></p>
+            <div class="hosts">
+                <label for="music-set" id="music-set-label">{{w_music_set}}</label>
+                <select id="music-set"></select>
+                <label for="music-base">{{w_music_base}}</label>
+                <select id="music-base"></select>
+                <div id="music-kinds"></div>
+                <p class="caption">{{w_music_hint}}</p>
+                <p class="caption" id="music-folder" style="overflow-wrap:anywhere"></p>
+                <div id="music-status" class="status-line" role="status"></div>
             </div>
         </div>
         <div class="card" id="party">
@@ -1160,6 +1180,105 @@ setInterval(() => { if (!GUEST && tab === 'settings' && !document.hidden) partyA
 $('round-time').addEventListener('input', () => { $('round-time-now').textContent = $('round-time').value + ' s'; });
 $('round-time').addEventListener('change', () => { $('round-time').blur(); partyApi({seconds: Number($('round-time').value)}); });
 
+// --- Music (music.py): the server says what fits, this plays it. A voice makes it quieter. ---
+const remembered = (key, other) => { try { return localStorage.getItem(key) || other; } catch (e) { return other; } };
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
+const song = {key: '', url: '', audio: null, going: [], spots: {}, held: false, bad: new Set()};
+const musicOn = () => $('music-on').checked && !resting && serverAway < GONE && !song.held && !(document.hidden && !autoVoice());
+function pickSong(m) {
+    const good = m.tracks.filter(u => !song.bad.has(u)), others = good.filter(u => u !== song.url);
+    const from = others.length ? others : good;
+    return from[Math.floor(Math.random() * from.length)];
+}
+function startSong(m, url, at) {
+    if (song.audio) song.going.push(song.audio);
+    song.audio = null; song.key = m.key; song.url = url || '';
+    if (!url) return;
+    const a = song.audio = new Audio(url);
+    a.loop = m.tracks.length === 1;
+    a.volume = 0;
+    if (at) a.addEventListener('loadedmetadata', () => { if (at < a.duration - 5) a.currentTime = at; }, {once: true});
+    a.onended = () => { if (a === song.audio) { song.audio = null; startSong(page.music, pickSong(page.music)); } };
+    a.onerror = () => { if (a === song.audio) { song.bad.add(url); song.audio = null; startSong(page.music, pickSong(page.music)); } };
+    // paused from outside (a call, the notification bar): only a tap on the page starts it again
+    a.onpause = () => { if (a === song.audio && !a.ended && !a.mine) song.held = true; a.mine = false; };
+}
+function musicTick() {
+    const m = page.music;
+    for (const a of [...song.going]) {
+        a.volume = Math.max(0, a.volume - 0.05);
+        if (a.volume <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
+    }
+    if (!m) return;
+    if (m.key !== song.key || song.url && !m.tracks.includes(song.url)) {
+        if (song.audio) song.spots[song.key] = {url: song.url, at: song.audio.currentTime};
+        const was = song.spots[m.key];
+        if (was && m.tracks.includes(was.url)) startSong(m, was.url, was.at); else startSong(m, pickSong(m));
+        showSong();
+    }
+    const a = song.audio;
+    if (!a) return;
+    a.loop = m.tracks.length === 1;
+    const on = musicOn(), speaks = currentAudio && !currentAudio.paused && !currentAudio.ended;
+    const loud = on ? (Number($('music-volume').value) / 100) ** 2 * (speaks ? 0.3 : 1) : 0;
+    a.volume = Math.max(0, Math.min(1, a.volume + Math.max(-0.05, Math.min(0.03, loud - a.volume))));
+    if (on && a.paused && !a.asked) { a.asked = true; a.play().catch(() => {}).then(() => { a.asked = false; }); }
+    else if (!on && !a.paused && (a.volume <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
+}
+function showSong() {
+    $('music-now').textContent = song.url ? '♪ ' + decodeURIComponent(song.url.split('?')[0].split('/').pop()).replace(/\.\w+$/, '') : T.w_music_none;
+}
+$('music-on').checked = remembered('music', 'on') === 'on';
+$('music-volume').value = remembered('musicVolume', '40');
+$('music-on').addEventListener('change', () => { remember('music', $('music-on').checked ? 'on' : 'off'); song.held = false; });
+$('music-volume').addEventListener('input', () => remember('musicVolume', $('music-volume').value));
+document.addEventListener('click', () => { song.held = false; });
+setInterval(musicTick, 100);
+async function musicApi(what) {
+    try {
+        const res = await fetch('/api/music', what ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)} : {});
+        if (!res.ok) throw new Error((await res.json()).detail);
+        showMusic(await res.json());
+        if (what) refresh();
+    } catch (e) { $('music-status').textContent = String(e.message || e); }
+}
+function showMusic(data) {
+    const fill = (id, all, now) => { $(id).replaceChildren(...all.map(([v, name]) => { const o = el('option', '', name); o.value = v; return o; })); $(id).value = now; };
+    $('music-set-label').textContent = fmt(T.w_music_set, {world: data.world});
+    fill('music-set', Object.entries(data.sets), data.set);
+    fill('music-base', data.kinds.map(k => [k.kind, T['w_music_' + k.kind]]), data.base);
+    $('music-folder').textContent = data.folder;
+    $('music-kinds').replaceChildren(...data.kinds.map(k => {
+        const box = el('div'), add = el('button', 'small', T.w_music_add), file = el('input');
+        file.type = 'file'; file.multiple = true; file.accept = 'audio/*'; file.hidden = true;
+        add.onclick = () => file.click();
+        file.onchange = () => addMusic(k.kind, [...file.files]);
+        box.append(el('h3', '', T['w_music_' + k.kind]), ...k.files.map(name => {
+            const row = el('div', 'file');
+            row.append(el('span', '', name));
+            if (k.own) { const b = el('button', 'small', '✕'); b.setAttribute('aria-label', T.w_party_remove + ' ' + name); b.onclick = () => { if (confirm(fmt(T.w_music_remove_ask, {name}))) musicApi({remove: [k.kind, name]}); }; row.append(b); }
+            return row;
+        }), add, file);
+        return box;
+    }));
+}
+async function addMusic(kind, files) {
+    const st = $('music-status');
+    for (const f of files) {
+        st.textContent = fmt(T.w_music_adding, {name: f.name});
+        try {
+            const res = await fetch('/api/music/add?kind=' + kind + '&name=' + encodeURIComponent(f.name), {method: 'POST', body: f});
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { st.textContent = f.name + ': ' + (data.detail || res.status); return; }
+            showMusic(data);
+        } catch (e) { st.textContent = f.name + ': ' + T.w_no_server; return; }
+    }
+    st.textContent = '';
+    refresh();
+}
+$('music-set').addEventListener('change', () => musicApi({set: $('music-set').value}));
+$('music-base').addEventListener('change', () => musicApi({base: $('music-base').value}));
+
 // --- Playing together: the round (rounds.py) ---
 let round = {together: false}, roundEnd = 0;
 const group = () => !!round.together && !!page.recent && page.recent.length > 0;
@@ -1801,6 +1920,7 @@ if (GUEST) {
     loadModelsOfGM();
     loadCharacters();
     partyApi();
+    musicApi();
 }
 watchRound();
 </script>

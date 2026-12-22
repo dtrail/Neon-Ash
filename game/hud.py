@@ -960,6 +960,7 @@ IDEAS = ("fantasy", "western", "space", "noir", "wasteland", "pirates")
 
 def world_picker():
     """Which world: the built-in one, one made before, or a new one from the player's idea."""
+    import music
     built_in = world.builtin()
     cards = [{"type": "card", "children": [text(name, bold=True), text(about, "caption"), button(t("world_play"), style, cmd=["world", i])]}
              for i, name, about, style in [(world.BUILTIN, built_in["name"], built_in["about"], "filled")] + [(*w, "tonal") for w in world.own_worlds()]]
@@ -967,7 +968,8 @@ def world_picker():
     return {"type": "column", "children": [text(t("world_title"), "headline"), *cards, {"type": "card", "children": [
         text(t("world_own"), "title"), text(t("world_own_hint"), "caption"),
         {"type": "row", "children": [button(t("idea_" + i), fill={"wg_idea": t("idea_" + i + "_text")}) for i in IDEAS]},
-        *fields, button(t("world_make"), "filled", form="world", fields=list(WORLD_FIELDS))]}]}
+        *fields, {"type": "select", "id": "wg_music", "label": t("wg_music"), "options": [t("wg_music_own"), *music.collections().values()], "selected": t("wg_music_own")},
+        text(t("wg_music_hint"), "caption"), button(t("world_make"), "filled", form="world", fields=[*WORLD_FIELDS, "wg_music"])]}]}
 
 
 def creation_form():

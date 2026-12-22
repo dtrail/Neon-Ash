@@ -27,6 +27,18 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 MAX_BODY = 2_000_000
 
 
+def ranged(r, headers):
+    """Browsers ask for sound in pieces, and Safari plays nothing without that."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (headers.get("Range") or "").strip())
+    if r.status_code != 200 or r.headers.get("Accept-Ranges") != "bytes" or not m or not (m[1] or m[2]):
+        return r
+    size = len(r.body)
+    first, last = (int(m[1]), min(int(m[2] or size), size - 1)) if m[1] else (max(0, size - int(m[2])), size - 1)
+    if first > last:
+        return Response(b"", r.media_type, 416, {"Content-Range": f"bytes */{size}"})
+    return Response(r.body[first:last + 1], r.media_type, 206, r.headers | {"Content-Range": f"bytes {first}-{last}/{size}"})
+
+
 class HTTPException(Exception):
     def __init__(self, status_code, detail=""):
         super().__init__(detail)
@@ -46,6 +58,7 @@ def as_json(data, status=200):
 class App:
     def __init__(self, hosts):
         self.hosts, self.routes, self.httpd = set(hosts), [], None
+        self.large = {}  # address -> how much may be sent there, if it is more than usual
         self.trace = getattr(self, "trace", None)  # (client, what) for every step of a connection, if wanted
 
     def _route(self, method, path):
@@ -78,7 +91,9 @@ class App:
             given = dict(parse_qsl(url.query)) | {k: unquote(v) for k, v in m.groupdict().items()}
             args = {}
             for name, p in wants.items():
-                if name == "data":
+                if name == "raw":  # a file as it is
+                    args[name] = body
+                elif name == "data":
                     args[name] = json.loads(body or b"{}")
                     if not isinstance(args[name], dict):
                         raise ValueError("JSON object expected")
@@ -87,7 +102,7 @@ class App:
                 elif p.default is p.empty:
                     raise ValueError(f"{name} is missing")
             out = call(**args)
-            return out if isinstance(out, Response) else as_json(out)
+            return ranged(out, headers) if isinstance(out, Response) else as_json(out)
         except HTTPException as e:
             return as_json({"detail": e.detail}, e.status_code)
         except ValueError as e:
@@ -121,7 +136,7 @@ class App:
 
             def _do(self):
                 size = int(self.headers.get("Content-Length") or 0)
-                if size > MAX_BODY:
+                if size > app.large.get(self.path.split("?")[0], MAX_BODY):
                     self.close_connection = True
                     r = as_json({"detail": "Too large"}, 413)
                 else:

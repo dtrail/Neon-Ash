@@ -265,6 +265,18 @@ them, it only talks to them: any server with the OpenAI interface (`/v1/audio/sp
 - **German or another language:** Chatterbox *Turbo* speaks only English, choose Chatterbox *Multilingual* in its settings.
 - The model field can usually stay as it is. If the server wants another name, its error message says so.
 
+## Music (optional)
+
+The game plays what fits the moment: the background, a fight, a boss, a dangerous place, a bar, the start. Several files take turns at random, a
+single one loops, and a voice makes the music quieter.
+
+- **Your own files:** Settings → *Music* → *Add files*, or put them into `neon-ash-save/music/neon_ash/` yourself, in the folders `ambient`, `combat`,
+  `boss`, `danger`, `bar` and `title`. An empty folder is no problem, something that fits plays instead.
+- **Every world has folders of its own.** Until you fill them, the music of Neon Ash plays. The settings choose for each world which collection
+  and which background it uses.
+- MP3 is fine. With `ffmpeg` installed (Termux: `pkg install ffmpeg`), files you add are made smaller by themselves if that is worth it.
+- On and off and the volume belong to the device, also for guests.
+
 ## Pictures (optional)
 
 Settings → *Enable pictures*. A place is painted when you reach it for the first time, everyone who speaks gets a portrait.
@@ -297,7 +309,7 @@ To move the game to another device, copy that folder.
 - World events while you are away.
 
 **Planned next:**
-- **Music:** pick your own MP3s in the settings, separately for fights and for the background. The game switches between them by itself.
+- **Background sounds:** voices in a bar, rain, traffic, next to the music.
 
 ---
 

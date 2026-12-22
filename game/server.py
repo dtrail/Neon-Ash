@@ -22,6 +22,7 @@ import hud  # noqa: E402
 import mapview  # noqa: E402
 import i18n  # noqa: E402
 import party  # noqa: E402
+import music  # noqa: E402
 import providers  # noqa: E402
 import rounds  # noqa: E402
 import rpgpaths  # noqa: E402
@@ -956,8 +957,8 @@ def api_page():
     sett = _settings_or_empty()
     out = {"ready": bool(gm.connections(sett)), "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}
     if not rpgpaths.has_character(st):
-        return out | {"form": hud.creation_form()}
-    return out | hud.page(st, _paint) | {"round": rounds.view()}
+        return out | {"form": hud.creation_form(), "music": music.now(st)}
+    return out | hud.page(st, _paint) | {"round": rounds.view(), "music": music.now(st)}
 
 
 @app.get("/api/languages")
@@ -1776,6 +1777,45 @@ def map_svg():
 
 
 # ---------------------------------------------------------------------------
+# Music (music.py)
+# ---------------------------------------------------------------------------
+@app.get("/music/{where}/{kind}/{name}")
+def get_music(where: str, kind: str, name: str):
+    found = music.read(where, kind, name)
+    if not found:
+        raise HTTPException(status_code=404, detail="Unknown music")
+    return Response(found[0], found[1], headers={"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.get("/api/music")
+def api_music():
+    music.folders()
+    return music.overview()
+
+
+@app.post("/api/music")
+def api_change_music(data: dict):
+    """{"set": collection}, {"base": background kind} or {"remove": [kind, file]}."""
+    if data.get("remove"):
+        music.remove(*[str(x) for x in data["remove"]][:2])
+    else:
+        music.choose(music.here(), data.get("set"), data.get("base"))
+    return music.overview()
+
+
+@app.post("/api/music/add")
+def api_add_music(raw: bytes, kind: str, name: str):
+    try:
+        music.add(kind, name, raw)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=i18n.t("music_wrong_file", types=e))
+    return music.overview()
+
+
+app.large["/api/music/add"] = music.MOST
+
+
+# ---------------------------------------------------------------------------
 # Playing together (party.py)
 # ---------------------------------------------------------------------------
 @app.get("/api/party")
@@ -1826,13 +1866,13 @@ def guest_page():
     st = rpgpaths.load_json(STATE_PATH)
     out = {"ready": True, "turn": gm.current.id if gm.busy() else None, "language": i18n.current() or i18n.DEFAULT}
     if not rpgpaths.player_at(st, rpgpaths.HOST):
-        return out | {"turn": None, "form": {"type": "card", "children": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "body"}]}}
+        return out | {"turn": None, "form": {"type": "card", "children": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "body"}]}, "music": music.now(st)}
     if not rpgpaths.has_character(st):
-        return out | {"turn": None, "form": hud.creation_form()}
+        return out | {"turn": None, "form": hud.creation_form(), "music": music.now(st)}
     sett = _settings_or_empty()
     voice = {"on": bool(sett.get("audio_enabled")) and sett.get("tts_engine") != "off", "mode": "all" if sett.get("voice_narrator") is True else "talk"}
     now = {"buttons": [{"type": "text", "value": i18n.t("party_not_yet"), "style": "caption"}]} if not rpgpaths.load_dict(LATEST_SCENE_PATH).get("text") else {}
-    return out | hud.page(st, _paint) | {"round": rounds.view(), "voice": voice} | now
+    return out | hud.page(st, _paint) | {"round": rounds.view(), "voice": voice, "music": music.now(st)} | now
 
 
 @party.door.post("/api/tts_scene")
@@ -1858,6 +1898,7 @@ party.door.get("/api/round")(api_round)
 party.door.get("/api/tts_line")(api_tts_line)
 party.door.get("/img/{name}")(get_image)
 party.door.get("/map.svg")(map_svg)
+party.door.get("/music/{where}/{kind}/{name}")(get_music)
 
 
 @app.get("/api/health")
