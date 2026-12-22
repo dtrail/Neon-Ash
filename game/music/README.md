@@ -43,5 +43,6 @@ Everything in here is published with the game, so only add what may be passed on
 | `combat/Fortress.opus` | Fortress | not known yet | licence-free according to the maintainer | to be added |
 | `combat/License to Kill.opus` | License to Kill | not known yet | licence-free according to the maintainer | to be added |
 | `combat/Pulse.opus` | Pulse | not known yet | licence-free according to the maintainer | to be added |
+| `danger/VOID CITY AUDIO - Closing In.opus` | Closing In | [VOID CITY AUDIO](https://www.youtube.com/@VOIDCITYAUDIO) | “free to use for your creative projects”, with credit | [YouTube](https://www.youtube.com/watch?v=eHn5HLXyDDg) |
 
 Changed for the game: cover pictures taken out, evened out in loudness (-16 LUFS), some of them compressed anew. The licences above are those of the artists, not that of the game.
