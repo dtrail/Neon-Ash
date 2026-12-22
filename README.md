@@ -196,8 +196,18 @@ Settings → *Enable voice narration*. New scenes are read as soon as they are t
 The narration is mostly the biggest part of a scene, so this spares a lot of the free quotas. Settings → *Voices* → *Read the whole
 scene* brings the narrator back. A scene is voiced once and kept: hearing it again costs nothing.
 
-**A narrator with an engine of its own:** with *Read the whole scene*, choose one under *The narrator speaks with*. Edge for the
-narrator and offline voices for the characters costs nothing and starts quickly, because both work at the same time.
+**A narrator with an engine of its own:** with *Read the whole scene*, choose one under *The narrator speaks with*. Both engines
+work at the same time.
+
+**Our tip for English games: free, quick and good-sounding.**
+1. Settings → *Set up the free voices* and *Set up Kokoro large*.
+2. *Voices* → *Read the whole scene*.
+3. *The narrator speaks with* → *Edge voices*.
+4. *TTS engine* → *Offline on the device*, and under *Offline voices* → *Kokoro large*.
+
+Edge has the narration ready within about 3 seconds, and meanwhile Kokoro voices the characters, ready by the time you reach their
+lines. Kokoro large runs fine on most devices; on a weaker one, take Kokoro small or switch on *Voice line by line*. In German
+games the characters speak with Piper, as Kokoro speaks only English.
 
 | Engine | Cost | Needs |
 |---|---|---|
