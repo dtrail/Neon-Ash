@@ -3,7 +3,7 @@
     [Narrator]: Rain drums on the window. The datapad blinks.
     [Mira|f|calm, mocking]: "You're late, runner."
     [Narrator]: She slides a chip across the table.
-    ACTIONS: Take the chip | Haggle for more [Persuasion 13] | Leave
+    ACTIONS: Take the chip | Haggle for more [Persuasion 10] | Leave
     DO: contact "Mira" "offers a job in the Dataflow bar" | item add "Data chip"
     LOG: Met Mira in the Dataflow bar, she offers a job.
     AT: Dataflow bar
@@ -72,7 +72,7 @@ TAG_RE = re.compile(r"\s*\[([^\[\]]*\d[^\[\]]*)\]")  # a tag with a number, anyw
 
 
 def option(label):
-    """'Hack the drone [Hacking 13]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 13]}."""
+    """'Hack the drone [Hacking 10]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 10]}."""
     label = KEYS_LEFT.sub("", label).strip()
     for where in (CHECK_RE, CHECK_FIRST):  # some models put it in front
         m = where.search(label) if where is CHECK_RE else where.match(label)

@@ -1561,7 +1561,7 @@ class TurnScriptTests(unittest.TestCase):
             said = engine.say_text(st, {"to": "Nilo", "how": "call", "words": "Hi"})
             self.assertTrue(said.startswith(("Godis" if there else st["player"]["name"]) + " says to Nilo"), said)
 
-    def rolled(self, ok=True, on="Persuasion", dv=13, **more):
+    def rolled(self, ok=True, on="Persuasion", dv=10, **more):
         rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "Versuch", "at": 1, "did": [], "rolls": [{"on": on, "ok": ok, "dv": dv} | more]})
 
     def test_money_is_never_made_up(self):
@@ -1576,7 +1576,7 @@ class TurnScriptTests(unittest.TestCase):
         self.assertEqual(self.player()["inventory"][-1]["name"], "Keycard")
 
     def test_a_roll_brings_money_within_limits(self):
-        for n, (roll, want) in enumerate((({"ok": True}, 300), ({"ok": True, "dv": 10}, 100), ({"ok": True, "dv": 18}, 1200), ({"ok": False}, 0),
+        for n, (roll, want) in enumerate((({"ok": True}, 300), ({"ok": True, "dv": 8}, 100), ({"ok": True, "dv": 14}, 1200), ({"ok": False}, 0),
                                           ({"ok": True, "on": "Toughness"}, 0), ({"ok": True, "hit": "Messer"}, 0))):
             before = self.player()["credits"]
             self.rolled(**roll)
@@ -1586,6 +1586,20 @@ class TurnScriptTests(unittest.TestCase):
         self.rolled()
         self.run_turn("[Narrator]: Er gibt dir, was er hat, mehr ist es nicht.\nDO: credits +40")
         self.assertEqual(self.player()["credits"] - before, 40)
+
+    def test_rolls_fit_the_dice(self):
+        import engine, gm
+        p = {"stats": {"BODY": 1, "TECH": 1}, "skills": {"Athletics": 0, "Hacking": 3}, "inventory": []}
+        self.assertEqual(engine.DV_GUIDE, "DV: 8 easy, 10 normal, 12 hard, 14 very hard")
+        self.assertGreater(engine.chance(p, "Athletics", engine.DV_NORMAL)[1], 0.25)  # untrained, normal: possible
+        self.assertGreater(engine.chance(p, "Hacking", engine.DV_NORMAL)[1], 0.7)  # their best skill, normal: likely
+        self.assertLess(engine.chance(p, "Hacking", engine.DV_SCALE["very hard"])[1], 0.2)
+        self.assertEqual(engine.option_check("Hack the drone [Hacking]"), ["Hacking", 10])
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "Ich renne zur Luke"})
+        task = gm.messages("PLAYER ACTION: Ich renne zur Luke", True, False)[1]["content"]
+        for want in ("Most actions simply work", "whatever help", "one step easier", engine.DV_GUIDE):
+            self.assertIn(want, task)
+        self.assertIn("Keep things in proportion", gm.messages("x", True, False)[0]["content"])
 
     def test_a_job_pays_what_was_agreed_on(self):
         self.run_turn('[Narrator]: Juna nennt den Preis und wartet auf ein Wort.\nDO: quest add "Der Speicher" "Hol ihn" pay 99999')
@@ -2111,7 +2125,7 @@ class StoryTurnTests(unittest.TestCase):
             self.assertIn("HIT with Pistole", self.run_engine("act", "auf sie schießen"))  # typed, the same words
         self.assertIn("7 Schaden", texts(self.turn("[Narrator]: Sie stürzt ab.\nACTIONS: Weiter [<skill> <DV>] | Hacken [Hacking]")))
         self.assertNotIn("ROLLED", self.run_engine("act", "--pick", "Weiter"))  # no check named: the GM decides as before
-        self.assertEqual([a.get("check") for a in load(rpgpaths.LATEST_SCENE_PATH)["actions"]], [None, ["Hacking", 13]])
+        self.assertEqual([a.get("check") for a in load(rpgpaths.LATEST_SCENE_PATH)["actions"]], [None, ["Hacking", 10]])
         self.turn('[Narrator]: Sie wartet.\nACTIONS: Gehen | "Dafür bezahle ich dich, Juna." [Liebe 10] DO LOG')  # no such skill, and the next lines ran in
         self.assertEqual([(a["label"], a.get("check")) for a in load(rpgpaths.LATEST_SCENE_PATH)["actions"]],
                          [("Gehen", None), ('"Dafür bezahle ich dich, Juna."', None)])

@@ -5,7 +5,7 @@
 The story comes first. The rules bring tension and fairness, not bookkeeping: the game does all of this by itself.
 
 ## 1. Checks
-**2d6 + attribute + skill (+ gear)** against a difficulty: 10 easy, 13 normal, 15 hard, 18 very hard.
+**2d6 + attribute + skill (+ gear)** against a difficulty: 8 easy, 10 normal, 12 hard, 14 very hard. Most actions need no roll at all: only what is really uncertain, and everything that could bring money or valuables.
 - Dice are only rolled when a failure would be interesting. Everyday things simply work.
 - A button with a risk shows your chance: 🟢 good (70 % or more), 🟡 open, 🔴 risky (below 35 %).
 - If you type an action that could fail, the game master may ask for a roll before the scene goes on.
@@ -83,7 +83,7 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 - Shops on the map open when you are there. Traders turn up in the story as well. Then you see the tab "Shop".
 - The AI model thinks up once what this world has for sale. The game deals it out to the shops at random and sets price and effect.
   After about a day part of the goods has changed.
-- Buying and selling works at once. Traders pay 40 % of the value. You can haggle once per delivery (Persuasion against 13):
+- Buying and selling works at once. Traders pay 40 % of the value. You can haggle once per delivery (Persuasion against 10):
   15 % off, or 10 % on top.
 - Four levels, from cheap to top: weapons 1d6 to 2d6+2 damage, armor 1 to 4, medicine 1d6 to 4d6.
 - You wear things on six places: head, upper body, weapon, hands, legs, feet. Of the armor you wear the best piece counts, three pieces or more
