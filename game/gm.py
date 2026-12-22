@@ -619,6 +619,7 @@ def make_world(turn, fields, sett):
     made = world.keep(made)
     import music
     music.folders()
+    music.move_in(made["id"])
     music.choose(made["id"], next((i for i, name in music.collections().items() if name == fields.get("wg_music") and i != made["id"]), None))
     script("engine.py", "world", made["id"])
 

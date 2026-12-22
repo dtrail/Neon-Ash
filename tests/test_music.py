@@ -27,15 +27,15 @@ class MusicTests(unittest.TestCase):
         world.start_save("de", world.builtin("de"), overwrite=True)
         self.host = client.Client()
 
-    def put(self, *paths, root=None):
+    def put(self, *paths, root=None, what="music"):
         for x in paths:
-            path = os.path.join(root or self.shipped, "neon_ash", x)
+            path = os.path.join(root or self.shipped, what, "neon_ash", x)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(b"0123456789")
 
     def state(self, foes=None, kind="shop", danger=1):
-        return {"character_created": True, "player": {"name": "A"}, "location": {"name": "X", "node": "x", "danger_level": danger}, "map": {"nodes": [{"id": "x", "type": kind}]}} | (
+        return {"character_created": True, "player": {"name": "A"}, "location": {"name": "X", "node": "x", "danger_level": danger}, "map": {"nodes": [{"id": "x", "name": "X", "type": kind}]}} | (
             {"fight": {"foes": [{"name": "F", "hp": 3, "max_hp": 3, "level": foes}]}} if foes else {})
 
     def playing(self, **what):
@@ -64,28 +64,56 @@ class MusicTests(unittest.TestCase):
         self.put("ambient/game.mp3", "bar/game.mp3")
         made = world.keep(world.builtin("de") | {"name": "Piraten"})
         music.folders()
-        self.assertEqual(set(os.listdir(os.path.join(music.OWN, "piraten"))), set(music.KINDS))
+        self.assertEqual(set(os.listdir(os.path.join(music.OWN, "music", "piraten"))), set(music.KINDS))
         with mock.patch.object(world, "current", lambda: made):
             self.assertEqual(self.playing(), "neon_ash/ambient")  # as long as it has none
             server.app.answer("POST", "/api/music/add?kind=boss&name=a.mp3", {"Host": "127.0.0.1"}, b"x")  # the first one goes to this world, not to Neon Ash
-            self.assertEqual((os.listdir(os.path.join(music.OWN, "piraten", "boss")), self.playing(foes="boss"), self.playing()), (["a.mp3"], "piraten/boss", "neon_ash/ambient"))
+            self.assertEqual((os.listdir(os.path.join(music.OWN, "music", "piraten", "boss")), self.playing(foes="boss"), self.playing()), (["a.mp3"], "piraten/boss", "neon_ash/ambient"))
             self.assertEqual(self.host.post("/api/music", {"base": "bar"}).json()["base"], "bar")
             self.assertEqual(self.playing(), "neon_ash/bar")
-            shutil.copytree(os.path.join(self.shipped, "neon_ash", "ambient"), os.path.join(music.OWN, "piraten", "ambient"), dirs_exist_ok=True)
+            shutil.copytree(os.path.join(self.shipped, "music", "neon_ash", "ambient"), os.path.join(music.OWN, "music", "piraten", "ambient"), dirs_exist_ok=True)
             self.assertEqual(self.playing(foes="weak"), "piraten/ambient")
             self.host.post("/api/music", {"set": "neon_ash"})
             self.assertEqual(self.playing(), "neon_ash/bar")
         self.assertEqual(self.playing(), "neon_ash/ambient")  # the other world is not touched
 
+    def test_what_is_heard_around(self):
+        heard = lambda sky=None, **what: [x["key"] for x in music.around(self.state(**what) | ({"weather": {"kind": sky, "since": 0}} if sky else {}))]
+        self.assertEqual(heard("rain", kind="market"), ["", ""])  # nothing there: silent
+        self.put("street/a.opus", "bar/a.opus", "rain/a.opus", what="sounds")
+        self.assertEqual([heard("rain", kind="gang"), heard("storm", kind="market"), heard("rain", kind="bar"), heard("clear", kind="gang"), heard(kind="power")],
+                         [["neon_ash/street", "neon_ash/rain"], ["neon_ash/street", "neon_ash/rain"], ["neon_ash/bar", ""], ["neon_ash/street", ""], ["", ""]])
+        self.assertEqual([x["key"] for x in music.around({})], ["", ""])  # no character yet
+        st = self.state(kind="bar")
+        st["map"]["nodes"][0]["name"] = "Bar"  # the player is at X, a spot of the story
+        self.assertEqual((music.around(st)[0]["key"], music.situation(st)), ("", "ambient"))
+        r = server.app.answer("GET", music.around(self.state(kind="bar"))[0]["tracks"][0], {"Host": "127.0.0.1"})
+        self.assertEqual((r.status_code, r.media_type), (200, "audio/ogg"))
+        made = world.keep(world.builtin("de") | {"name": "Piraten"})
+        with mock.patch.object(world, "current", lambda: made):
+            self.assertEqual(heard("rain", kind="gang"), ["", "neon_ash/rain"])  # no neon street among pirates, but rain is rain
+
+    def test_files_for_a_world_that_is_not_made_yet(self):
+        add = lambda q: server.app.answer("POST", "/api/music/add?new=1&" + q, {"Host": "127.0.0.1"}, b"x").status_code
+        self.assertEqual([add("what=music&kind=combat&name=a.mp3"), add("what=sounds&kind=street&name=b.opus"), add("what=sounds&kind=street&name=c.opus"), add("what=..&kind=street&name=b.opus")], [200, 200, 200, 400])
+        self.host.post("/api/music", {"remove": ["street", "c.opus", "sounds"], "new": True})
+        there = self.host.get("/api/music?new=1").json()["kinds"]
+        self.assertEqual([(k["what"], k["kind"], k["files"]) for k in there if k["files"]], [("music", "combat", ["a.mp3"]), ("sounds", "street", ["b.opus"])])
+        self.assertNotIn(music.NEW, music.collections())
+        made = world.keep(world.builtin("de") | {"name": "Piraten"})
+        music.move_in(made["id"])
+        self.assertEqual((music.tracks("piraten", "combat")[1], music.tracks("piraten", "street", "sounds")[1]), (["a.mp3"], ["b.opus"]))
+        self.assertFalse(any(k["files"] for k in self.host.get("/api/music?new=1").json()["kinds"]))
+
     def test_adding_and_removing(self):
         with mock.patch.object(music.shutil, "which", lambda name: None):
             ask = lambda name, kind="combat", data=b"x" * 3_000_000: server.app.answer("POST", f"/api/music/add?kind={kind}&name={name}", {"Host": "127.0.0.1"}, data)
             self.assertEqual(ask("..%2F..%2FMein%20Lied.mp3").status_code, 200)
-            self.assertEqual(os.listdir(os.path.join(music.OWN, "neon_ash", "combat")), ["Mein Lied.mp3"])
+            self.assertEqual(os.listdir(os.path.join(music.OWN, "music", "neon_ash", "combat")), ["Mein Lied.mp3"])
             self.assertEqual([ask("a.exe").status_code, ask("a.mp3", "..").status_code, ask("a.mp3", data=b"").status_code], [400, 400, 400])
         self.put("ambient/game.mp3")
         self.host.post("/api/music", {"remove": ["ambient", "game.mp3"]})
-        self.assertTrue(os.path.exists(os.path.join(self.shipped, "neon_ash", "ambient", "game.mp3")))  # belongs to the game
+        self.assertTrue(os.path.exists(os.path.join(self.shipped, "music", "neon_ash", "ambient", "game.mp3")))  # belongs to the game
         self.host.post("/api/music", {"remove": ["combat", "Mein Lied.mp3"]})
         self.assertEqual(music.tracks("neon_ash", "combat")[1], [])
 

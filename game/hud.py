@@ -969,7 +969,7 @@ def world_picker():
         text(t("world_own"), "title"), text(t("world_own_hint"), "caption"),
         {"type": "row", "children": [button(t("idea_" + i), fill={"wg_idea": t("idea_" + i + "_text")}) for i in IDEAS]},
         *fields, {"type": "select", "id": "wg_music", "label": t("wg_music"), "options": [t("wg_music_own"), *music.collections().values()], "selected": t("wg_music_own")},
-        text(t("wg_music_hint"), "caption"), button(t("world_make"), "filled", form="world", fields=[*WORLD_FIELDS, "wg_music"])]}]}
+        text(t("wg_music_hint"), "caption"), {"type": "files", "label": t("wg_files")}, button(t("world_make"), "filled", form="world", fields=[*WORLD_FIELDS, "wg_music"])]}]}
 
 
 def creation_form():

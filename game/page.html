@@ -171,9 +171,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / mi
 #ghost { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; background: var(--mine); border: 2px solid var(--accent2); padding: 6px 10px; max-width: 60vw; }
 
 /* a guest has the story and their own character, the rest belongs to the host */
-#music-kinds .file { display: flex; gap: 8px; align-items: center; font-size: .82rem; color: var(--dim); }
-#music-kinds .file span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#music-kinds h3 { font-size: .95rem; margin: 12px 0 2px; }
+details .file { display: flex; gap: 8px; align-items: center; font-size: .82rem; color: var(--dim); }
+details .file span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+details h3 { font-size: .95rem; margin: 12px 0 2px; }
+summary { cursor: pointer; padding: 8px 0; color: var(--accent); }
 .guest #tab-settings > .card:not(#play-card):not(#music-card), .guest .hosts, .guest #step button, .guest #ask-open { display: none; }
 #guest-sound { display: none; }
 .guest #guest-sound { display: block; }
@@ -353,6 +354,9 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <label for="music-volume">{{w_music_volume}}</label>
             <input type="range" id="music-volume" min="5" max="100" step="5" value="40">
             <p class="caption" id="music-now"></p>
+            <label><input type="checkbox" id="sounds-on"> {{w_sounds_on}}</label>
+            <label for="sounds-volume">{{w_sounds_volume}}</label>
+            <input type="range" id="sounds-volume" min="5" max="100" step="5" value="40">
             <div class="hosts">
                 <label for="music-set" id="music-set-label">{{w_music_set}}</label>
                 <select id="music-set"></select>
@@ -360,7 +364,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
                 <select id="music-base"></select>
                 <div id="music-kinds"></div>
                 <p class="caption">{{w_music_hint}}</p>
-                <p class="caption" id="music-folder" style="overflow-wrap:anywhere"></p>
+                <p class="caption" id="music-folder" style="overflow-wrap:anywhere;white-space:pre-line"></p>
                 <div id="music-status" class="status-line" role="status"></div>
             </div>
         </div>
@@ -1189,67 +1193,79 @@ $('round-time').addEventListener('change', () => { $('round-time').blur(); party
 // --- Music (music.py): the server says what fits, this plays it. A voice makes it quieter. ---
 const remembered = (key, other) => { try { return localStorage.getItem(key) || other; } catch (e) { return other; } };
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
-const song = {key: '', url: '', audio: null, going: [], spots: {}, held: false, bad: new Map(), again: 0};  // bad: song -> until when it is left out
-const musicOn = () => $('music-on').checked && !resting && serverAway < GONE && !song.held && !(document.hidden && !autoVoice());
-function pickSong(m) {
-    const good = m.tracks.filter(u => !(song.bad.get(u) > Date.now())), others = good.filter(u => u !== song.url);
-    const from = others.length ? others : good;
-    return from[Math.floor(Math.random() * from.length)];
-}
-function startSong(m, url, at) {
-    if (song.audio) song.going.push(song.audio);
-    song.audio = null; song.key = m.key; song.url = url || '';
-    if (!url) return;
-    const a = song.audio = new Audio(url);
-    a.loop = m.tracks.length === 1;
-    loudness(a, 0);
-    if (at) a.addEventListener('loadedmetadata', () => { if (at < a.duration - 5) a.currentTime = at; }, {once: true});
-    a.onended = () => { if (a === song.audio) { song.audio = null; startSong(page.music, pickSong(page.music)); } };
-    // a broken file, or no connection for a moment: another one in a few seconds, and this one gets a new chance later
-    a.onerror = () => { if (a === song.audio) { song.bad.set(url, Date.now() + 60000); song.again = Date.now() + 5000; song.audio = null; song.url = ''; } };
-    // paused from outside (a call, the notification bar): only a tap on the page starts it again
-    a.onpause = () => { if (a === song.audio && !a.ended && !a.mine) song.held = true; a.mine = false; };
-}
+const held = {on: false};  // paused from outside (a call, the notification bar): only a tap on the page starts it again
+const musicOn = box => $(box).checked && !resting && serverAway < GONE && !held.on && !(document.hidden && !autoVoice());
 function loudness(a, level) {  // kept by itself: iPhones do not let a page change the volume, and say 1 whatever it was set to
     a.level = Math.max(0, Math.min(1, level));
     a.volume = a.level;
 }
-function musicTick() {
-    const m = page.music;
-    for (const a of [...song.going]) {
-        loudness(a, a.level - 0.05);
-        if (a.level <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
+// One layer of sound: the music, the place, the weather. source() = {key, tracks} of now; softer = how much of it is left while a voice speaks
+function layer(source, on, volume, softer, seamless) {
+    const song = {key: '', url: '', audio: null, going: [], spots: {}, bad: new Map(), again: 0};  // bad: song -> until when it is left out
+    function pick(m) {
+        const good = m.tracks.filter(u => !(song.bad.get(u) > Date.now())), others = good.filter(u => u !== song.url);
+        const from = others.length ? others : good;
+        return from[Math.floor(Math.random() * from.length)];
     }
-    if (!m) return;
-    if (m.key !== song.key || song.url && !m.tracks.includes(song.url)) {
-        if (song.audio) song.spots[song.key] = {url: song.url, at: song.audio.currentTime};
-        const was = song.spots[m.key];
-        if (was && m.tracks.includes(was.url)) startSong(m, was.url, was.at); else startSong(m, pickSong(m));
-        showSong();
+    function start(m, url, at) {
+        if (song.audio) song.going.push(song.audio);
+        song.audio = null; song.key = m.key; song.url = url || '';
+        if (!url) return;
+        const a = song.audio = new Audio(url);
+        a.loop = m.tracks.length === 1;
+        loudness(a, 0);
+        if (at) a.addEventListener('loadedmetadata', () => { if (at < a.duration - 5) a.currentTime = at; }, {once: true});
+        a.onended = () => { if (a === song.audio) { song.audio = null; start(source(), pick(source())); } };
+        // a broken file, or no connection for a moment: another one in a few seconds, and this one gets a new chance later
+        a.onerror = () => { if (a === song.audio) { song.bad.set(url, Date.now() + 60000); song.again = Date.now() + 5000; song.audio = null; song.url = ''; } };
+        a.onpause = () => { if (a === song.audio && !a.ended && !a.mine) held.on = true; a.mine = false; };
     }
-    if (!song.audio && m.tracks.length && Date.now() > song.again && musicOn()) {
-        song.again = Date.now() + 5000;
-        startSong(m, pickSong(m));
-        showSong();
-    }
-    const a = song.audio;
-    if (!a) return;
-    a.loop = m.tracks.length === 1;
-    const on = musicOn(), speaks = currentAudio && !currentAudio.paused && !currentAudio.ended;
-    const loud = on ? (Number($('music-volume').value) / 100) ** 2 * (speaks ? 0.3 : 1) : 0;
-    loudness(a, a.level + Math.max(-0.05, Math.min(0.03, loud - a.level)));
-    if (on && a.paused && !a.asked) { a.asked = true; a.play().catch(() => {}).then(() => { a.asked = false; }); }
-    else if (!on && !a.paused && (a.level <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
+    song.tick = () => {
+        const m = source();
+        for (const a of [...song.going]) {
+            loudness(a, a.level - 0.05);
+            if (a.level <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
+        }
+        if (!m) return;
+        if (m.key !== song.key || song.url && !m.tracks.includes(song.url)) {
+            if (song.audio) song.spots[song.key] = {url: song.url, at: song.audio.currentTime};
+            const was = song.spots[m.key];
+            if (was && m.tracks.includes(was.url)) start(m, was.url, was.at); else start(m, pick(m));
+            showSong();
+        }
+        const go = musicOn(on);
+        if (!song.audio && m.tracks.length && Date.now() > song.again && go) {
+            song.again = Date.now() + 5000;
+            start(m, pick(m));
+            showSong();
+        }
+        if (seamless && song.audio && song.audio.duration > 10 && song.audio.currentTime > song.audio.duration - 2) start(m, pick(m));  // fades into the next round: no gap
+        const a = song.audio;
+        if (!a) return;
+        a.loop = m.tracks.length === 1;
+        const speaks = currentAudio && !currentAudio.paused && !currentAudio.ended;
+        const loud = go ? (Number($(volume).value) / 100) ** 2 * (speaks ? softer : 1) : 0;
+        loudness(a, a.level + Math.max(-0.05, Math.min(0.03, loud - a.level)));
+        if (go && a.paused && !a.asked) { a.asked = true; a.play().catch(() => {}).then(() => { a.asked = false; }); }
+        else if (!go && !a.paused && (a.level <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
+    };
+    return song;
 }
+const song = layer(() => page.music, 'music-on', 'music-volume', 0.3, false);
+const layers = [song, ...[0, 1].map(i => layer(() => (page.sounds || [])[i], 'sounds-on', 'sounds-volume', 0.5, true))];
 function showSong() {
     $('music-now').textContent = song.url ? '♪ ' + decodeURIComponent(song.url.split('?')[0].split('/').pop()).replace(/\.\w+$/, '') : T.w_music_none;
 }
 $('music-on').checked = remembered('music', 'on') === 'on';
 $('music-volume').value = remembered('musicVolume', '40');
-$('music-on').addEventListener('change', () => { remember('music', $('music-on').checked ? 'on' : 'off'); song.held = false; });
-$('music-volume').addEventListener('input', () => remember('musicVolume', $('music-volume').value));
-document.addEventListener('click', () => { song.held = false; });
-setInterval(musicTick, 100);
+$('sounds-on').checked = remembered('sounds', 'on') === 'on';
+$('sounds-volume').value = remembered('soundsVolume', '40');
+for (const x of ['music', 'sounds']) {
+    $(x + '-on').addEventListener('change', () => { remember(x, $(x + '-on').checked ? 'on' : 'off'); held.on = false; });
+    $(x + '-volume').addEventListener('input', () => remember(x + 'Volume', $(x + '-volume').value));
+}
+document.addEventListener('click', () => { held.on = false; });
+setInterval(() => layers.forEach(x => x.tick()), 100);
 async function musicApi(what) {
     try {
         const res = await fetch('/api/music', what ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)} : {});
@@ -1262,36 +1278,60 @@ function showMusic(data) {
     const fill = (id, all, now) => { $(id).replaceChildren(...all.map(([v, name]) => { const o = el('option', '', name); o.value = v; return o; })); $(id).value = now; };
     $('music-set-label').textContent = fmt(T.w_music_set, {world: data.world});
     fill('music-set', Object.entries(data.sets), data.set);
-    fill('music-base', data.kinds.map(k => [k.kind, T['w_music_' + k.kind]]), data.base);
-    $('music-folder').textContent = data.folder;
-    $('music-kinds').replaceChildren(...data.kinds.map(k => {
-        const box = el('div'), add = el('button', 'small', T.w_music_add), file = el('input');
-        file.type = 'file'; file.multiple = true; file.accept = 'audio/*'; file.hidden = true;
-        add.onclick = () => file.click();
-        file.onchange = () => addMusic(k.kind, [...file.files]);
-        box.append(el('h3', '', T['w_music_' + k.kind]), ...k.files.map(name => {
-            const row = el('div', 'file');
-            row.append(el('span', '', name));
-            if (k.own) { const b = el('button', 'small', '✕'); b.setAttribute('aria-label', T.w_party_remove + ' ' + name); b.onclick = () => { if (confirm(fmt(T.w_music_remove_ask, {name}))) musicApi({remove: [k.kind, name]}); }; row.append(b); }
-            return row;
-        }), add, file);
-        return box;
-    }));
+    fill('music-base', data.kinds.filter(k => k.what === 'music').map(k => [k.kind, T['w_music_' + k.kind]]), data.base);
+    $('music-folder').textContent = data.folders.join('\n');
+    $('music-kinds').replaceChildren(...fileLists(data, false, $('music-status'), showMusic));
 }
-async function addMusic(kind, files) {
-    const st = $('music-status');
+// The folders with their files. fresh = for a world that is still to be made (the form of the world generator)
+function fileLists(data, fresh, st, show) {
+    return ['music', 'sounds'].map(what => {
+        const part = el('details'), mine = data.kinds.filter(k => k.what === what), n = mine.reduce((sum, k) => sum + k.files.length, 0);
+        part.open = !!fileLists[what + fresh]; part.ontoggle = () => { fileLists[what + fresh] = part.open; };
+        part.append(el('summary', '', T['w_files_' + what] + ' (' + n + ')'), ...mine.map(k => {
+            const box = el('div'), add = el('button', 'small', T.w_music_add), file = el('input'), name_ = T['w_' + what + '_' + k.kind];
+            file.type = 'file'; file.multiple = true; file.accept = 'audio/*,.opus,.ogg'; file.hidden = true;
+            add.type = 'button'; add.setAttribute('aria-label', T.w_music_add + ': ' + name_);
+            add.onclick = () => file.click();
+            file.onchange = () => addMusic(what, k.kind, [...file.files], fresh, st, show);
+            box.append(el('h3', '', name_), ...k.files.map(name => {
+                const row = el('div', 'file');
+                row.append(el('span', '', name));
+                if (k.own) {
+                    const b = el('button', 'small', '✕'); b.type = 'button'; b.setAttribute('aria-label', T.w_party_remove + ' ' + name);
+                    b.onclick = async () => {
+                        if (!confirm(fmt(T.w_music_remove_ask, {name}))) return;
+                        const res = await fetch('/api/music', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({remove: [k.kind, name, what], new: fresh})});
+                        if (res.ok) show(await res.json());
+                        if (!fresh) refresh();
+                    };
+                    row.append(b);
+                }
+                return row;
+            }), add, file);
+            return box;
+        }));
+        return part;
+    });
+}
+async function addMusic(what, kind, files, fresh, st, show) {
     for (const f of files) {
         st.textContent = fmt(T.w_music_adding, {name: f.name});
         try {
-            const res = await fetch('/api/music/add?kind=' + kind + '&name=' + encodeURIComponent(f.name), {method: 'POST', body: f});
+            const res = await fetch('/api/music/add?what=' + what + '&kind=' + kind + '&new=' + (fresh ? 1 : 0) + '&name=' + encodeURIComponent(f.name), {method: 'POST', body: f});
             const data = await res.json().catch(() => ({}));
             if (!res.ok) { st.textContent = f.name + ': ' + (data.detail || res.status); return; }
-            showMusic(data);
+            show(data);
         } catch (e) { st.textContent = f.name + ': ' + T.w_no_server; return; }
     }
     st.textContent = '';
-    refresh();
+    if (!fresh) refresh();
 }
+NODES.files = n => {  // in the form of a new world: files wait in a folder of their own until the world is there
+    const box = el('div', 'files'), list = el('div'), st = el('div', 'status-line'), show = data => list.replaceChildren(...fileLists(data, true, st, show));
+    box.append(el('p', 'caption', n.label), list, st);
+    fetch('/api/music?new=1').then(r => r.json()).then(show).catch(() => {});
+    return box;
+};
 $('music-set').addEventListener('change', () => musicApi({set: $('music-set').value}));
 $('music-base').addEventListener('change', () => musicApi({base: $('music-base').value}));
 
