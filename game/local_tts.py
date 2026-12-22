@@ -13,6 +13,8 @@ request.json: {"segments": [{"text": "...", "voice": "thorsten-medium", "sid": 0
 Benchmark on a Galaxy S22-class phone (3 cores): ~4x faster than real time.
 """
 import array
+import ctypes
+import importlib.util
 import io
 import json
 import math
@@ -108,8 +110,22 @@ _engines = {}
 OUT_RATE, KOKORO_RATE = 22050, 24000
 
 
-def engine(voice):
+def library():
+    """sherpa_onnx. Its Termux package looks for its own libonnxruntime.so only in the system's Python, never in this environment:
+    loaded beforehand, it is found."""
+    found = importlib.util.find_spec("sherpa_onnx")
+    own = os.path.join(os.path.dirname(found.origin), "lib", "libonnxruntime.so") if found and found.origin else ""
+    if os.path.exists(own):
+        try:
+            ctypes.CDLL(own, mode=ctypes.RTLD_GLOBAL)
+        except OSError:
+            pass  # the import says what is wrong
     import sherpa_onnx
+    return sherpa_onnx
+
+
+def engine(voice):
+    sherpa_onnx = library()
     kokoro = "kokoro" in VOICES[voice]
     name, file = KOKORO_MODELS[VOICES[voice]["family"]] if kokoro else (voice, "")  # all voices of a Kokoro are one model
     if name not in _engines:

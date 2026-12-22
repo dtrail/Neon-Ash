@@ -104,6 +104,16 @@ class TalkTests(test_world.Base):
                                 ("Den Anruf der Wache abfangen", "Hacking", False), ("Das Schloss knacken", "Security", False)):
             self.assertEqual(engine.harmless(text, sid), free, text)
 
+    def test_own_messages_are_read_without_a_roll(self):
+        import turn
+        for text, free in (("Check messages on cyberdeck", True), ("Nachrichten auf dem Deck lesen", True), ("Ich checke meine Nachrichten", True), ("See what's in my inbox", True),
+                           ("Read the message from Nilo", True), ("Nilo eine Nachricht schreiben", True), ("Read the guard's messages", False), ("Seine Nachrichten lesen", False),
+                           ("Die Nachrichten der Wache lesen", False), ("Die verschlüsselte Nachricht öffnen", False), ("Decrypt the message", False),
+                           ("Hack into the inbox", False), ("Read messages on the terminal", False), ("Hack the camera", False)):
+            self.assertEqual(engine.harmless(text, "Hacking"), free, text)
+        self.assertNotIn("check", turn.option("Check messages on cyberdeck [Hacking 10]"))
+        self.assertFalse(engine.harmless("Nilo eine Nachricht schreiben und lügen", "Persuasion"))
+
     def test_a_question_moves_nobody(self):
         """The game master wrote AT: clinic, though the scene still took place in the sewer."""
         scene = "[Narrator]: Du klemmst in der düsteren Weite der Kanalisation, {}.\nAT: Hinterhofklinik 'Nadel'\nACTIONS: Weiter"

@@ -289,7 +289,7 @@ def messages(brief, may_roll, first):
         task = ("FIRST decide: do these words lie, threaten, ask for money or for something the other would rather not give? Then answer ONLY with this one "
                 "line, the script rolls and asks you again:\nROLL: <skill> <DV>\nAnything else: write the answer.\n\n") if said.get("to") else (
                 "FIRST decide whether this needs a roll. Most actions simply work: walking or running somewhere, opening, looking, talking, buying, "
-                "using their own things, remembering, calling somebody, whatever a capable person does without thinking, and whatever help, a plan, a "
+                "using their own things, reading messages on their own device, remembering, calling somebody, whatever a capable person does without thinking, and whatever help, a plan, a "
                 "distraction or enough time has made safe (somebody silenced the guards: the player gets past). A roll only when the outcome is really "
                 "uncertain and failing would make the story better: hacking a secured system, sneaking past watchful guards, a fight, fleeing from "
                 "somebody who chases the player, climbing something dangerous, lying, searching under pressure. And always when it could bring money "
@@ -697,7 +697,7 @@ def pass_on(entry_id):
 
 
 # commands of the page that are no story turn
-MENU = ("equip", "unequip", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment")
+MENU = ("equip", "unequip", "pack", "unpack", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment")
 
 
 def press(data, sett):

@@ -16,6 +16,7 @@ import mapview  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
 import scene_tags  # noqa: E402
+import weather  # noqa: E402
 import world  # noqa: E402
 
 t = i18n.t
@@ -40,7 +41,7 @@ PLAYER_KEYS = {
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
     "game_time", "date", "time", "location", "quests", "factions", "pending_events", "log_entries",
-    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts",
+    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather",
 }
 
 
@@ -312,6 +313,9 @@ def status_card(v, others=()):
     for k, val in v["extras"].items():
         if k.lower() in BADGE_EXTRAS:
             badges.append(badge(f"{k.capitalize()} {fmt(val)}"))
+    sky = weather.now(v["state"])[0]
+    if sky in weather.MARKS:  # red as long as something that minds the water lies open in it
+        badges.append(badge(f"{weather.MARKS[sky]} {t('weather_' + sky)}", "error" if weather.exposed(v["state"]) else "secondary"))
     if v["paused"]:
         badges.append(badge(t("badge_paused"), "error"))
     who = v["name"] + (f" „{v['handle']}“" if v["handle"] and v["handle"] != v["name"] else "")
@@ -637,6 +641,12 @@ def gear_node(v):
             row["do"] = button(f"{t('equip')}: {name}", cmd=["equip", name]) | {"short": t("build_in" if slot == "implant" else "equip")}
             if slot == "implant":
                 row["do"] |= {"ask": t("build_in_ask", name=name)} | ({"enabled": False, "hint": t("build_in_full", n=engine.IMPLANTS_MAX)} if full >= engine.IMPLANTS_MAX else {})
+        if it.get("wet"):
+            row["wet"] = t("wet_note")
+        if it.get("packed"):
+            row |= {"packed": t("packed"), "pack": button(f"{t('unpack')}: {name}", cmd=["unpack", name]) | {"short": t("unpack")}}
+        elif weather.sensitive(it) and name not in on:
+            row["pack"] = button(f"{t('pack')}: {name}", cmd=["pack", name]) | {"short": t("pack")}
         items.append(row)
     return {"type": "gear", "slots": slots, "bag": items, "armor": t("gear_total", v=_num(p.get("armor"))), "set": t("gear_set", n=engine.FULL_SET),
             "filters": [{"id": g, "label": t("bag_" + g)} for g in ("all", *BAG)], "none": t("bag_none"), "empty": t("backpack_empty"), "hint": t("gear_hint")}

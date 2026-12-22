@@ -6,7 +6,7 @@ The story comes first. The rules bring tension and fairness, not bookkeeping: th
 
 ## 1. Checks
 **2d6 + attribute + skill (+ gear)** against a difficulty: 8 easy, 10 normal, 12 hard, 14 very hard. Most actions need no roll at all: only what is really uncertain, and everything that could bring money or valuables.
-- Dice are only rolled when a failure would be interesting. Everyday things simply work.
+- Dice are only rolled when a failure would be interesting. Everyday things simply work, such as reading the messages on your own deck. Hacking is for what belongs to others.
 - A button with a risk shows your chance: 🟢 good (70 % or more), 🟡 open, 🔴 risky (below 35 %).
 - If you type an action that could fail, the game master may ask for a roll before the scene goes on.
 - **Double six:** critical success. **Double one:** fumble.
@@ -104,6 +104,9 @@ Raising a skill to level N costs N XP (tab "Character").
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).
 - Going somewhere is told in the scene. You are never moved without your own decision.
+- **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
+  something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
+  it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.
 
 ## 10. Contacts and assistant
 - In Neon Ash you know two people from the start: Juna, the broker, and somebody from your role. Whoever you meet is added.
