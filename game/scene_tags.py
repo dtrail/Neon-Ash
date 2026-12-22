@@ -103,15 +103,42 @@ def normalize_scene(text):
     return "\n\n".join(f"[{tag}]: {body}" for tag, body in parse_segments(text))
 
 
+PLAYER_TAGS = {"you", "me", "i", "du", "ich", "sie selbst", "player", "the player", "player character", "pc", "spieler", "spielerin", "der spieler", "die spielerin", "spielfigur", "protagonist"}
+TELLS = (r"(?:say|ask|reply|repl|answer|mutter|whisper|shout|yell|call|growl|snap|murmur|add|hiss|tell|respond|retort|demand|declare|announce|warn|explain|grunt|sneer|laugh|joke|beg|offer|insist|bark|quip|"
+         r"sag|frag|antwort|murmel|flüster|ruf|schrei|brüll|knurr|zisch|erwider|entgegn|meint|meinst|füg|warn|erklär|scherz|fauch|brumm|bitte|forder|lach|spott|verkünd)\w*")
+SPOKEN = r"""(?:"[^"\n]+"|„[^“”"\n]+[“”"]|“[^”\n]+”|«[^»\n]+»|»[^«\n]+«)"""
+
+
+def _unsaid(body, names):
+    """The narration without spoken words of the player: '"Back off," you growl.' or 'You say: "Back off."'. Only the sentence with
+    them goes. What stands next to it may be somebody's answer and stays."""
+    called = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True) if len(n) > 1) or "(?!)"
+    end = r"[^.!?\n\"„“”«»]*"
+    # a small "you" goes on with the sentence of the quote, a large one begins a new one: '"Watch out!" You call the elevator.'
+    after = re.compile(rf"{SPOKEN}\s*,?\s*(?:(?:(?-i:you|du)|{called})\s+(?:\w+ly\s+)?{TELLS}|{TELLS}\s+(?:du|{called})|(?:your|deine)\s+(?:voice|stimme))\b"
+                       rf"(?:{end}[,:]\s*{SPOKEN}|{end}[.!?…]*)[ \t]*", re.I)
+    before = re.compile(rf"(?:(?<=[.!?…\"”“»«])|(?<=\n)|^)[ \t]*(?:(?:you|du|{called})\s+(?:\w+ly\s+)?{TELLS}|(?:your|deine)\s+(?:voice|stimme))\b{end}[:,]\s*{SPOKEN}[ \t]*", re.I)
+    return re.sub(r"[ \t]{2,}", " ", before.sub(" ", after.sub("", body))).strip()
+
+
+def _words(x):
+    return re.sub(r"[\W_]+", " ", str(x)).strip().lower()
+
+
 def without(text, player, *others):
     """The scene without lines the game master has put into the player's mouth. What they really say is shown as their own words.
     others = who plays along: nobody speaks for them either."""
     for x in others:
         text = without(text, x)
     names = {re.sub(r"[\W_]+", " ", str(x)).strip().lower() for f in ("name", "handle") if str((player or {}).get(f) or "").strip() for x in (player[f], str(player[f]).split()[0])}
+    full = {w for f in ("name", "handle") for w in _words((player or {}).get(f) or "").split()}  # 'Vic "Ghost" Mora', 'Mora', 'Ghost (you)'
+    mine = lambda tag: _words(tag) in names | PLAYER_TAGS or full and _words(tag) and set(_words(tag).split()) <= full | {"you", "du", "player"}  # noqa: E731
     parts = parse_segments(text)
-    left = [(tag, body) for tag, body in parts if re.sub(r"[\W_]+", " ", tag.split("|")[0]).strip().lower() not in names]
-    return "\n\n".join(f"[{tag}]: {body}" for tag, body in left) if left and len(left) < len(parts) else text
+    told = [(tag, _unsaid(body, names) if tag == "Narrator" else body) for tag, body in parts if not mine(tag.split("|")[0])]
+    left = [(tag, body) for tag, body in told if body]
+    if left == parts:
+        return text
+    return "\n\n".join(f"[{tag}]: {body}" for tag, body in left) if left else text
 
 
 QUOTE = re.compile(r"""["„“»«]([^"„“”»«]+)["“”«»]""")

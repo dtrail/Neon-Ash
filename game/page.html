@@ -6,10 +6,15 @@
 <title>Neon Ash</title>
 <style>
 /* A field terminal you read a novel on: the device speaks in a typewriter face, the story in a book face. */
-:root { color-scheme: dark; scrollbar-color: #3b5080 transparent; scrollbar-width: thin; --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
+:root { color-scheme: dark; --bg: #0b0f19; --panel: #131b2e; --line: #2a3a5a; --accent: #00ffcc; --accent2: #ff0055; --warn: #ffb020; --text: #e0f0ff; --dim: #93a5c4;
         --said: #1d2a47; --mine: #35182f;
         --mono: 'Courier New', 'Droid Sans Mono', monospace; --book: Georgia, 'Noto Serif', serif; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #2a3a5a #0b0f19; }
+@supports not (scrollbar-color: auto) {  /* older browsers and Safari: they would draw a white one */
+    ::-webkit-scrollbar { width: 9px; height: 9px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #2a3a5a; border-radius: 5px; }
+}
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--mono); display: flex; flex-direction: column; height: 100dvh; }
@@ -247,6 +252,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
     .staged #scroll > * { width: 100%; flex: none; }
     .staged #scroll > #stage { flex: 1 0 auto; height: auto; min-height: min(420px, 50dvh); padding-top: 48px; }
     .staged #scroll > #stage.ended { min-height: min(300px, 36dvh); }
+    .staged:not(.placed) #scroll > #stage, .staged:not(.placed) #scroll > #stage.ended { flex: none; min-height: 0; }  /* no picture behind it: the story begins at the top */
     #stage #stage-box { min-height: 230px; max-height: none; }
     #stage #stage-text { max-height: none; overflow: visible; }
     #composer, #people { padding-left: max(12px, calc((100% - 44rem) / 2)); padding-right: max(12px, calc((100% - 44rem) / 2)); }

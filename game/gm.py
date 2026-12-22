@@ -229,7 +229,8 @@ def visible(raw):
     head, _, last = answer(raw).rpartition("\n")
     if re.fullmatch(r"[\W_]*[A-Z]{0,12}[\W_]*", last) or last.startswith("[") and "]" not in last:
         last = ""
-    return scene_tags.without(turn_py.parse(f"{head}\n{last}")[0], rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player"))
+    state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
+    return scene_tags.without(turn_py.parse(f"{head}\n{last}")[0], state.get("player"), *(p for _, p in rpgpaths.others(state)))
 
 
 def wanted_roll(raw, finished=False):

@@ -37,6 +37,42 @@ class TalkTests(test_world.Base):
         self.assertEqual(self.present(), [])
         self.assertIn("Nobody is with the player.", self.run_engine("act", "Weiter"))
 
+    def test_only_who_can_answer_can_be_spoken_to(self):
+        for line, want in (("Enforcer, drone overhead", ["Enforcer"]), ("Überwachungsdrohne, V", ["V"]), ("cameras on the wall", []), ("guard at the door, Drone pilot", ["guard at the door", "Drone pilot"]),
+                           ("Shadow", ["Shadow"])):
+            self.turn(f"[Narrator]: Es ist still, {line} und der Regen fällt.\nHERE: {line}\nACTIONS: Weiter")
+            self.assertEqual([n for n, _ in self.present()], want, line)
+        self.turn('[Narrator]: Etwas surrt heran und bleibt in der Luft stehen.\n[Drohne|w|blechern]: "Ausweis."\nHERE: Drohne\nACTIONS: Weiter')
+        self.assertEqual(self.present(), [("Drohne", "here")])  # it has a voice
+
+    def test_nobody_speaks_for_the_player(self):
+        me = {"name": "Vic Mora", "handle": "Ghost"}
+        for tag in ("You", "Du", "Player", "Mora", 'Vic "Ghost" Mora', "ghost", "Ghost (you)"):
+            self.assertEqual(scene_tags.without(f'[Narrator]: Rain.\n[{tag}|m|calm]: "Mine."\n[Vex|m|dry]: "His."', me), '[Narrator]: Rain.\n\n[Vex|m|dry]: "His."', tag)
+        self.assertIn("Hers", scene_tags.without('[Narrator]: Rain.\n[Ana Mora|f|calm]: "Hers."', me))
+        for told, left in (('Rain falls. "Back off," you growl, raising the pistol. The guard laughs.', "Rain falls. The guard laughs."),
+                           ('Er dreht sich um. „Lass das“, sagst du leise. Er nickt.', "Er dreht sich um. Er nickt."),
+                           ('He waits. You say: "I have the chip." He nods.', "He waits. He nods."),
+                           ('"Who are you?" you ask. "Nobody," he says.', '"Nobody," he says.'),
+                           ('"Not today," Ghost mutters, "maybe never." Silence.', "Silence.")):
+            self.assertEqual(scene_tags.without("[Narrator]: " + told, me), "[Narrator]: " + left)
+        for stays in ('"Watch out!" You call the elevator.', '"Come in," he tells you. You step inside.', 'You hear laughter: "Ha!"', 'The sign says "Closed". You ask yourself why.',
+                      '"Ghost," she whispers. "You came."', 'Er fragt dich: „Und du?“ Du schweigst.'):
+            self.assertEqual(scene_tags.without("[Narrator]: " + stays, me), "[Narrator]: " + stays)
+
+    def test_every_trouble_once(self):
+        for x in ("pistol grip loose", "Pistol grip loose.", "pistol grip is loose", "loose pistol grip"):
+            self.run_engine("condition", "add", x)
+        self.assertEqual(self.state()["player"]["conditions"], ["pistol grip loose"])
+        self.run_engine("condition", "add", "pistol jammed")
+        st = self.state()
+        st["player"]["conditions"] += ["Pistol grip loose."]  # a save from before
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st)
+        self.turn("[Narrator]: Der Regen fällt weiter auf die leere Straße.\nACTIONS: Weiter")
+        self.assertEqual(self.state()["player"]["conditions"], ["pistol grip loose", "pistol jammed"])
+        self.run_engine("condition", "remove", "loose pistol grip")
+        self.assertEqual(self.state()["player"]["conditions"], ["pistol jammed"])
+
     def test_sloppy_lines(self):
         for line, want in (("nobody", []), ("niemand.", []), ("Vex, V", [("V", "here")]), ("<who is with the player>", []), ("V (über Funk); Dr. No (am Tresen)", [("V", "call"), ("Dr. No", "here")]),
                            ("V, v, [V]", [("V", "here")]), ("-", []), (", ".join(f"P{i}" for i in range(20)), [(f"P{i}", "here") for i in range(8)])):
