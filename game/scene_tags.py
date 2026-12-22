@@ -110,15 +110,32 @@ SPOKEN = r"""(?:"[^"\n]+"|„[^“”"\n]+[“”"]|“[^”\n]+”|«[^»\n]+»
 
 
 def _unsaid(body, names):
-    """The narration without spoken words of the player: '"Back off," you growl.' or 'You say: "Back off."'. Only the sentence with
-    them goes. What stands next to it may be somebody's answer and stays."""
-    called = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True) if len(n) > 1) or "(?!)"
-    end = r"[^.!?\n\"„“”«»]*"
+    """The narration without spoken words of the player: '"Back off," you growl.' or 'You say: "Back off."'. What somebody else says
+    stays, in the same sentence too: '"Back off," you growl, and the guard sneers: "Make me."'. In doubt nothing goes."""
+    called = "(?:" + ("|".join(re.escape(n) for n in sorted(names, key=len, reverse=True) if len(n) > 1) or "(?!)") + r")(?!['’\w])"  # not "Nova's brother"
+    short = r"(?:(?!\b(?:and|und|while|während|as|als|but|aber)\b)[^.!?\n,;:\"„“”«»])*"  # still about the same one
+    voice = r"(?:your|deine)\s+(?:voice|stimme)\b"
     # a small "you" goes on with the sentence of the quote, a large one begins a new one: '"Watch out!" You call the elevator.'
-    after = re.compile(rf"{SPOKEN}\s*,?\s*(?:(?:(?-i:you|du)|{called})\s+(?:\w+ly\s+)?{TELLS}|{TELLS}\s+(?:du|{called})|(?:your|deine)\s+(?:voice|stimme))\b"
-                       rf"(?:{end}[,:]\s*{SPOKEN}|{end}[.!?…]*)[ \t]*", re.I)
-    before = re.compile(rf"(?:(?<=[.!?…\"”“»«])|(?<=\n)|^)[ \t]*(?:(?:you|du|{called})\s+(?:\w+ly\s+)?{TELLS}|(?:your|deine)\s+(?:voice|stimme))\b{end}[:,]\s*{SPOKEN}[ \t]*", re.I)
-    return re.sub(r"[ \t]{2,}", " ", before.sub(" ", after.sub("", body))).strip()
+    after = re.compile(rf"{SPOKEN}\s*,?\s*(?:(?:(?-i:you|du)\b|{called})\s+(?:\w+ly\s+)?{TELLS}|{TELLS}\s+(?:du\b|{called})|{voice})", re.I)
+    before = re.compile(rf"(?:(?<=[.!?…\"”“»«])|(?<=\n)|^)[ \t]*(?:(?:(?:you|du)\b|{called})\s+(?:\w+ly\s+)?{TELLS}|{voice}){short}[:,]\s*{SPOKEN}[ \t]*", re.I)
+    more = re.compile(rf"{short}[,:]\s*{SPOKEN}", re.I)  # '…," you say, "and don't come back."'
+    rest = re.compile(r"[^.!?\n\"„“”«»]*(?:[.!?…]+|(?=\n)|$)[ \t]*")  # the sentence ends without another quote
+    out, at = [], 0
+    for m in after.finditer(body):
+        if m.start() < at:
+            continue
+        out.append(body[at:m.start()])
+        at = m.end()
+        again = more.match(body, at)
+        at = again.end() if again else at
+        ended = again and re.search(r"[.!?…]\W$", again[0])  # the sentence was over with the second quote
+        whole = re.compile(r"[ \t]*").match(body, at) if ended else rest.match(body, at)
+        if whole:
+            at = whole.end()
+        else:  # somebody else speaks in this sentence
+            at = re.compile(rf"{short}[,;]?\s*(?:(?:and|und|while|während|as|als|but|aber)\b)?\s*", re.I).match(body, at).end()
+            body = body[:at] + body[at:at + 1].upper() + body[at + 1:]
+    return re.sub(r"[ \t]{2,}", " ", before.sub(" ", "".join(out) + body[at:])).strip()
 
 
 def _words(x):
@@ -131,8 +148,14 @@ def without(text, player, *others):
     for x in others:
         text = without(text, x)
     names = {re.sub(r"[\W_]+", " ", str(x)).strip().lower() for f in ("name", "handle") if str((player or {}).get(f) or "").strip() for x in (player[f], str(player[f]).split()[0])}
-    full = {w for f in ("name", "handle") for w in _words((player or {}).get(f) or "").split()}  # 'Vic "Ghost" Mora', 'Mora', 'Ghost (you)'
-    mine = lambda tag: _words(tag) in names | PLAYER_TAGS or full and _words(tag) and set(_words(tag).split()) <= full | {"you", "du", "player"}  # noqa: E731
+    full = {w for f in ("name", "handle") for w in _words((player or {}).get(f) or "").split()}  # 'Vic "Ghost" Mora', 'Ghost (you)'
+    first = {n.split()[0] for n in names if n} | {n for n in names if n}
+
+    def mine(tag):
+        """A last name alone may be somebody of the family: only with the first name or the nickname it is the player."""
+        said = _words(tag)
+        return said in names | PLAYER_TAGS or bool(first & set(said.split())) and set(said.split()) <= full | {"you", "du", "player"}
+
     parts = parse_segments(text)
     told = [(tag, _unsaid(body, names) if tag == "Narrator" else body) for tag, body in parts if not mine(tag.split("|")[0])]
     left = [(tag, body) for tag, body in told if body]

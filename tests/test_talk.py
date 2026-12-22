@@ -47,7 +47,7 @@ class TalkTests(test_world.Base):
 
     def test_nobody_speaks_for_the_player(self):
         me = {"name": "Vic Mora", "handle": "Ghost"}
-        for tag in ("You", "Du", "Player", "Mora", 'Vic "Ghost" Mora', "ghost", "Ghost (you)"):
+        for tag in ("You", "Du", "Player", 'Vic "Ghost" Mora', "ghost", "Ghost (you)"):
             self.assertEqual(scene_tags.without(f'[Narrator]: Rain.\n[{tag}|m|calm]: "Mine."\n[Vex|m|dry]: "His."', me), '[Narrator]: Rain.\n\n[Vex|m|dry]: "His."', tag)
         self.assertIn("Hers", scene_tags.without('[Narrator]: Rain.\n[Ana Mora|f|calm]: "Hers."', me))
         for told, left in (('Rain falls. "Back off," you growl, raising the pistol. The guard laughs.', "Rain falls. The guard laughs."),
@@ -56,7 +56,14 @@ class TalkTests(test_world.Base):
                            ('"Who are you?" you ask. "Nobody," he says.', '"Nobody," he says.'),
                            ('"Not today," Ghost mutters, "maybe never." Silence.', "Silence.")):
             self.assertEqual(scene_tags.without("[Narrator]: " + told, me), "[Narrator]: " + left)
-        for stays in ('"Watch out!" You call the elevator.', '"Come in," he tells you. You step inside.', 'You hear laughter: "Ha!"', 'The sign says "Closed". You ask yourself why.',
+        self.assertIn("Sister", scene_tags.without('[Narrator]: Rain.\n[Mora|m|calm]: "Sister, sit down."', me))  # the father
+        for told, left in (('"Back off," you growl, and the guard sneers: "Make me."', 'The guard sneers: "Make me."'),
+                           ('"Back off," you growl, "or else." The guard sneers: "Make me."', 'The guard sneers: "Make me."'),
+                           ('"Back off," you growl. "Never," he says. "No," you say.', '"Never," he says.')):
+            self.assertEqual(scene_tags.without("[Narrator]: " + told, me), "[Narrator]: " + left)
+        for stays in ('You ask about the job, and Juna answers: "Two hundred, no more."', 'Du fragst nach dem Job, und Juna antwortet: „Zweihundert.“', '"Get down," says Ghost\'s brother.',
+                      'You call Juna and she says: "Not now."',
+                      '"Watch out!" You call the elevator.', '"Come in," he tells you. You step inside.', 'You hear laughter: "Ha!"', 'The sign says "Closed". You ask yourself why.',
                       '"Ghost," she whispers. "You came."', 'Er fragt dich: „Und du?“ Du schweigst.'):
             self.assertEqual(scene_tags.without("[Narrator]: " + stays, me), "[Narrator]: " + stays)
 
