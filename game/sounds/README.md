@@ -34,5 +34,6 @@ Everything in here is published with the game, so only add what may be passed on
 | `station/Futuristic Spaceport.opus` | Futuristic Spaceport Ambience | GFX Sounds, https://gfxsounds.com | royalty free with credit, not to be uploaded as a sound of its own | [YouTube](https://www.youtube.com/watch?v=N999ktt2tJQ) |
 | `storm/Winter Storm.opus` | Winter Storm | Sonny Fascia, BurghRecords | royalty free, “for any use” | [YouTube](https://www.youtube.com/watch?v=e8_nc4bGLvQ) |
 | `street/Streets.opus` | Street Ambience | Krotos | “100% royalty free” | [YouTube](https://www.youtube.com/watch?v=HbQsEQhzK2I) |
+| `indoors/Cozy Living Room.opus` | Cozy Living Room | Cyber Dreamscape | licence-free according to the maintainer | [YouTube](https://www.youtube.com/watch?v=nuD5E1JFqHE) |
 
 Changed for the game: cover pictures taken out, evened out in loudness (-24 LUFS), some of them compressed anew. The licences above are those of the artists, not that of the game.
