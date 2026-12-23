@@ -127,7 +127,7 @@ a break: the sound is free for other apps, the battery is spared, and *Continue*
 The model only writes the scene. It needs no tool calls, no big context window and no skill with numbers, so a small, fast model is a
 good choice. With a fast one a turn takes a few seconds.
 
-**A free setup that works**, the one the author plays with:
+**A free setup that works:**
 
 | | Provider | Model |
 |---|---|---|
@@ -146,9 +146,30 @@ real advantage here, because the model only has to write a short scene.
 - **Thinking only costs time.** The game switches it off where the provider allows it.
 - Avoid routers that pick a random model for you. Sooner or later you get one that is too weak.
 
-**A second opinion (optional):** below the models in the settings you can choose a *decision model*. After each scene it answers short questions: does a
-roll make sense, was something handed over, does somebody owe or resent something, where is everybody? The game decides and books. It takes about
-half a second per turn, and a key you have stored for the same provider is used here too. Without it the game goes by its own rules.
+### The decision model (optional, but worth it)
+
+A second, tiny model that writes nothing and only judges. After each scene it answers short questions: does a roll make sense, was
+something handed over, does somebody owe or resent something, where is everybody? The game decides and books. **It makes the game clearly
+more robust:** fewer pointless rolls, debts nobody forgets, and a map that keeps up with the story. It takes about half a second per turn.
+
+**Our tip, free of charge:** Settings → *Decision model* → *OpenRouter*, with the model `perplexity/pplx-decider-v1.3:free`. In our test it
+answered all 60 questions about 20 scenes correctly, half of them in German. If OpenRouter is one of your models above, its key is used
+here too: choose it, press *Test*, done. Google's `gemini-decision-1` works as well (57 of 60). Without a decision model, or when it does
+not answer, the game goes by its own rules.
+
+### How the author plays
+
+As an inspiration, everything here works without paying:
+
+| | Setting |
+|---|---|
+| Game master | Google Gemini `gemini-3.5-flash-lite`, then OpenRouter `nvidia/nemotron-3.5-lightning:free` as the fallback |
+| Decision model | OpenRouter `perplexity/pplx-decider-v1.3:free` |
+| Voices | *Read the whole scene*, new scenes automatically: Edge for the narrator, Kokoro large for the characters ([how to](#voices-optional)) |
+| Pictures | on, with Pollinations |
+| Story | on the stage, pace *relaxed*, difficulty *normal* |
+| Playing together | 180 seconds for a round, so there is time to talk |
+| Language | English, the voices are at their best there |
 
 ---
 
