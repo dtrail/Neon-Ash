@@ -641,6 +641,8 @@
   "w_rest_round": "Die Uhr der Runde steht so lange für alle still.",
   "w_round_paused": "{name} macht Pause. Die Uhr steht still.",
   "w_round_resume": "Nicht länger warten",
+  "why_unpaid": "ohne zu zahlen gegangen",
+  "why_paid": "hat bezahlt bekommen",
   "party_someone": "Jemand",
   "party_with": "Mit dabei: {list}",
   "err_name_taken": "{name} heißt schon jemand anderes in der Runde.",

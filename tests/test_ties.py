@@ -110,7 +110,7 @@ class TiesTests(test_world.Base):
         me = self.tell("[Narrator]: Ihr tretet hinaus in den Regen, die Tür fällt ins Schloss.\nHERE: nobody", judged={"owes": {}})
         self.assertEqual(ties.of(me)["Juna"]["mood"], -1)
         self.assertIn("something, no price named yet (tab)", self.facts())
-        self.assertIn("left without paying", self.pages())
+        self.assertIn("ohne zu zahlen gegangen", self.pages())
         me = self.tell('[Juna|f|calm]: "Der Regen hört heute nicht mehr auf, was?"\nHERE: Juna', judged={"owes": {"Mira": 0.4}})
         self.assertNotIn("Mira", ties.of(me))
 

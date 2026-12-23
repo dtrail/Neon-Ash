@@ -7,7 +7,9 @@ The story comes first. The rules bring tension and fairness, not bookkeeping: th
 ## 1. Checks
 **2d6 + attribute + skill (+ gear)** against a difficulty: 8 easy, 10 normal, 12 hard, 14 very hard. Most actions need no roll at all: only what is really uncertain, and everything that could bring money or valuables.
 - Dice are only rolled when a failure would be interesting. Everyday things simply work, such as reading the messages on your own deck. Hacking is for what belongs to others.
-- A button with a risk shows your chance: 🟢 good (70 % or more), 🟡 open, 🔴 risky (below 35 %).
+- A button with a risk shows your chance: 🟢 good (80 % or more), 🟡 open, 🔴 risky (below 35 %).
+- **Difficulty:** Settings → *Difficulty of the rolls* gives every roll a bonus or a malus, from +2 (very easy) to −2 (very hard). The buttons count it in.
+- **Debts:** what you owe somebody is kept until you have paid, or done what you promised. Whoever leaves without paying makes an enemy.
 - If you type an action that could fail, the game master may ask for a roll before the scene goes on.
 - **Double six:** critical success. **Double one:** fumble.
 - **Failure moves the story on:** it goes wrong, or it works at a price (noise, time, damage, debt). In a fight it simply does not work.
@@ -116,7 +118,8 @@ Raising a skill to level N costs N XP (tab "Character").
   If the game master made a mistake, it suggests a correction, and you decide whether to pass it on. It never changes numbers.
 
 ## 11. Playing together
-- Up to four play, each on a device of their own. The group always stays together: one place, one scene.
+- Up to four play, each on a device of their own. You start together. Whoever goes off alone is at a place of their own, with their own scenes, people and fights,
+  and is back with the others by going to where they are. In the middle of a fight nobody is left behind.
 - **Round:** everybody enters what their character does. The clock starts with the first entry (90 seconds, the host can set 30 to 300). When all have
   entered something it begins at once. Until then an entry can be taken back. Then each player gets a turn of their own.
 - **Order:** whoever enters something first goes first. In a fight it is the initiative: 2d6 + REF, rolled once when the fight begins.

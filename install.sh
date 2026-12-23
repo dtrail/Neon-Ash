@@ -1,13 +1,13 @@
 #!/bin/sh
 # Installs or updates Neon Ash on Android (Termux), Linux and macOS, then starts it:
 #
-#   curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | sh
 #
 # Gets Python if it is missing, puts the game into ~/neon-ash and creates the command "neon-ash". With a desktop there is an icon too.
 # Your save is in ~/neon-ash-save, this script never touches it.
 set -eu
 
-SOURCE=${NEON_ASH_SOURCE:-https://github.com/dtrail/Neon-Ash/archive/refs/heads/multiplayer.tar.gz}
+SOURCE=${NEON_ASH_SOURCE:-https://github.com/dtrail/Neon-Ash/archive/refs/heads/main.tar.gz}
 DIR=${NEON_ASH_DIR:-$HOME/neon-ash}
 
 say() { printf '%s\n' "$*"; }

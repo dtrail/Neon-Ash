@@ -55,18 +55,13 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 
 ## Install
 
-**This is the multiplayer branch, still being built.** Only the host has to install it, everybody else joins in the browser: Settings →
-*Playing together* shows the address and the code. Everybody makes a character and plays in rounds, up to four players
-([rules](docs/rules.md)). For the
-finished game use the [main branch](https://github.com/dtrail/Neon-Ash). Your save is kept when you change from one to the other.
-
 The script gets Python if it is missing, downloads the game, creates the command `neon-ash` and, where there is a desktop, an icon for
 it, and opens the page.
 
 **Android:** install [Termux](https://f-droid.org/packages/com.termux/) (the version from F-Droid), open it and paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | sh
 ```
 
 **Linux, macOS, Raspberry Pi:** the same line in a terminal.
@@ -74,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install
 **Windows:** open PowerShell and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.ps1 | iex
+irm https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.ps1 | iex
 ```
 
 **Android without a shell:** let an AI app with a Linux sandbox do it, for example [Kai 9000](https://kai9000.com). Open a normal chat and
@@ -82,7 +77,7 @@ paste this prompt:
 
 ```text
 Install the game "Neon Ash" in your Linux sandbox, with your shell tool:
-1. Run: curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/multiplayer/install.sh | NEON_ASH_NO_START=1 sh
+1. Run: curl -fsSL https://raw.githubusercontent.com/dtrail/Neon-Ash/main/install.sh | NEON_ASH_NO_START=1 sh
    If curl or tar is missing, install it first.
 2. Run: python3 ~/neon-ash/start.py --background --no-browser
 3. Check that http://127.0.0.1:8001/ answers. If not, show me the error message.
@@ -106,7 +101,7 @@ The game then runs at **http://127.0.0.1:8001/**.
 it can't start the game: type `neon-ash --background` in Termux first. Is the command not found? Open a new terminal, or use the full
 path that the installer shows at the end.
 
-**By hand:** `git clone -b multiplayer https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
+**By hand:** `git clone https://github.com/dtrail/Neon-Ash.git`, then `python3 Neon-Ash/start.py`
 (`--background` gives the terminal back, `--stop` ends it, `--port 8010` uses another port).
 
 ---
@@ -151,6 +146,10 @@ real advantage here, because the model only has to write a short scene.
 - **Thinking only costs time.** The game switches it off where the provider allows it.
 - Avoid routers that pick a random model for you. Sooner or later you get one that is too weak.
 
+**A second opinion (optional):** below the models in the settings you can choose a *decision model*. After each scene it answers short questions: does a
+roll make sense, was something handed over, does somebody owe or resent something, where is everybody? The game decides and books. It takes about
+half a second per turn, and a key you have stored for the same provider is used here too. Without it the game goes by its own rules.
+
 ---
 
 ## How it plays
@@ -185,6 +184,8 @@ Up to four play, each on a device of their own. Only the host installs the game,
    *Share the link with the code* sends it. The first time it downloads [cloudflared](https://github.com/cloudflare/cloudflared).
 3. Everybody makes a character. Then you play in rounds, see the [rules](docs/rules.md).
 
+- Everybody can be at a place of their own: the map shows where the others are, and you meet again when you go there.
+- *⏸ Pause* stops the clock of the round for all.
 - The link is another one each time. Whoever comes back with the same name gets their character back.
 - What goes over the internet runs through Cloudflare, encrypted on the way. Only the page for guests can be reached.
 

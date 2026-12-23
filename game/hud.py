@@ -440,13 +440,20 @@ def is_attack(v, a):
     return isinstance(a, dict) and bool(a.get("check")) and a["check"][0] in ("attack", engine.weapon_at_hand(v["state"]["player"])[1])
 
 
+WHY = {"left without paying": "why_unpaid", "has paid": "why_paid"}  # the reasons of the script itself, stored in English for the game master
+
+
+def why(reason):
+    return t(WHY[reason]) if reason in WHY else str(reason)
+
+
 def between(p, name):
     """'annoyed · you owe 30 Cr (bar tab)' for the list of people."""
     import engine
     _, tie = engine.ties.find(p, name)
     mood, out = (tie or {}).get("mood"), []
     if isinstance(mood, int) and mood:
-        out.append(t(f"mood_{max(-3, min(3, mood))}") + (f" ({tie['why']})" if tie.get("why") else ""))
+        out.append(t(f"mood_{max(-3, min(3, mood))}") + (f" ({why(tie['why'])})" if tie.get("why") else ""))
     for d in engine.ties.debts(tie):
         out.append(t("debt", v=world.money(d["amount"]) if d.get("amount") else "?") + (f" ({d['what']})" if d.get("what") else ""))
     return " · ".join(out)

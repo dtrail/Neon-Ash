@@ -641,6 +641,8 @@
   "w_rest_round": "The clock of the round stands still for everybody meanwhile.",
   "w_round_paused": "{name} is taking a break. The clock stands still.",
   "w_round_resume": "Do not wait any longer",
+  "why_unpaid": "left without paying",
+  "why_paid": "has been paid",
   "party_someone": "Somebody",
   "party_with": "With you: {list}",
   "err_name_taken": "Somebody else who plays along is called {name} already.",
