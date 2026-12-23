@@ -679,5 +679,9 @@
   "w_round_writes": "schreibt …",
   "talk_host": "Gastgeber",
   "talk_nobody": "Es ist niemand sonst da.",
-  "talk_slower": "Das war viel auf einmal. Warte ein paar Sekunden."
+  "talk_slower": "Das war viel auf einmal. Warte ein paar Sekunden.",
+  "w_rest_all": "Auch bei den anderen ist Pause, und die Uhr der Runde steht still.",
+  "w_rest_host": "Der Gastgeber macht Pause",
+  "w_rest_host_text": "Die Uhr steht still. Es geht von selbst weiter, sobald der Gastgeber zurück ist.",
+  "w_rest_host_leave": "Solange weiterlesen"
 }

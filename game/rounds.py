@@ -269,7 +269,7 @@ def view():
                 {"text": _moves[s]["text"], "pick": _moves[s]["args"] if rpgpaths.spot_of(state, s) == my_spot else None} if s in _moves and s != me and not _running else {}))
         return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me),
                 "left": max(0, round(_end - time.monotonic())) if _end is not None and not _running else None, "seconds": seconds(),
-                "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "number": _round, "talk": talk}
+                "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "host_rests": rpgpaths.HOST in _rest, "number": _round, "talk": talk}
 
 
 def stamp(seen):

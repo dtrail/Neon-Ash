@@ -288,7 +288,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 </dialog>
 <dialog id="rest" aria-labelledby="rest-title">
     <h2 id="rest-title">⏸ {{w_rest}}</h2>
-    <p>{{w_rest_text}}</p>
+    <p id="rest-text">{{w_rest_text}}</p>
     <p id="rest-round" hidden>{{w_rest_round}}</p>
     <button class="filled" id="rest-end">▶ {{w_rest_end}}</button>
 </dialog>
@@ -1562,14 +1562,14 @@ function takeRound(data) {
     round = data;
     roundEnd = data.left === null || data.left === undefined ? 0 : Date.now() + data.left * 1000;
     if (!resting && (data.players || []).some(p => p.me && p.paused)) tellRest(false);  // the page was loaded anew during the pause
-    showRound(); lock(); fetchTable();
+    followRest(); showRound(); lock(); fetchTable();
     if (data.turn && !running) follow(data.turn);
     else if (!running && (was.together !== data.together || was.running !== data.running || was.number !== data.number || was.index !== data.index)) refresh();
 }
 async function watchRound() {
     let seen = '';
     for (;;) {
-        if (resting) await new Promise(r => setTimeout(r, 1000));
+        if (resting && !restByHost) await new Promise(r => setTimeout(r, 1000));
         else try {
             const res = await fetch('/api/round?wait=20&seen=' + seen);
             if (!res.ok) throw new Error(res.status);
@@ -1807,32 +1807,42 @@ async function watchScenes() {
     }
 }
 // Pause: no voice, no tone, no questions to the server. Other apps get the sound, the browser may sleep. A turn under way is finished.
-let resting = false, restOver = null;
+let resting = false, restOver = null, restByHost = false, restLeft = false;  // restLeft = a guest reads on although the host has a break
 function tellRest(on) {  // playing together the clock stands still for everybody
     if (on ? round.together : true) fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({round: on ? 'rest' : 'rest_end'}), keepalive: true}).catch(() => {});
 }
-function rest() {
+// The host's break is one for the whole table: the pages of the guests go along, and listen for its end.
+function followRest() {
+    if (!GUEST) return;
+    if (!round.host_rests) { restLeft = false; if (restByHost) $('rest').close(); }
+    else if (!resting && !restLeft) rest(true);
+}
+function rest(byHost) {
     if (resting) return;
-    resting = true;
+    resting = true; restByHost = byHost === true;
     clearTimeout(stopTimer);
     if (currentAudio) holdVoice();
     if (waiting) waiting.abort();
     keepAwake();
-    tellRest(true);
-    $('rest-round').hidden = !round.together;
+    if (!restByHost) tellRest(true);
+    $('rest-title').textContent = '⏸ ' + (restByHost ? T.w_rest_host : T.w_rest);
+    $('rest-text').textContent = restByHost ? T.w_rest_host_text : T.w_rest_text;
+    $('rest-end').textContent = restByHost ? T.w_rest_host_leave : '▶ ' + T.w_rest_end;
+    $('rest-round').textContent = GUEST ? T.w_rest_round : T.w_rest_all;
+    $('rest-round').hidden = !round.together || restByHost;
     $('rest').showModal();
 }
 async function wake() {
     if (!resting) return;
     resting = false;
-    tellRest(false);
+    if (restByHost) { restByHost = false; restLeft = !!round.host_rests; } else tellRest(false);
     if (restOver) { restOver(); restOver = null; }
     keepAwake();
     if (narratePending && !narrating) { narratePending = false; playLatest(false); }
     else if (heldAudio) { holdVoice(); if (currentAudio) stopSoon(currentAudio); }
     if (!await checkNewScene()) alert(T.w_no_server);
 }
-$('rest-open').addEventListener('click', rest);
+$('rest-open').addEventListener('click', () => rest());
 $('rest-end').addEventListener('click', () => $('rest').close());
 $('rest').addEventListener('close', wake);  // Esc and the back gesture too
 watchScenes();

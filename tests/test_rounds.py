@@ -195,6 +195,7 @@ class RoundTests(unittest.TestCase):
         time.sleep(0.6)
         self.assertFalse(self.seen)
         self.assertEqual(self.guest(round="resume")[0], 400)  # only the host
+        self.assertFalse(self.host.get("/api/round").json()["host_rests"])  # a guest's break is only their own
         self.guest(round="rest_end")
         self.played()
         self.assertEqual(len(self.seen), 2)
@@ -220,6 +221,7 @@ class RoundTests(unittest.TestCase):
         self.played()
         self.assertEqual(len(self.seen), 1)
         self.host.post("/api/play", {"round": "rest"})  # the host's own break holds the others too
+        self.assertTrue(json.loads(self.kira.ask("GET", "/api/round")[1])["host_rests"])
         self.guest(text="Ich klettere auf das Dach")
         rounds._end = time.monotonic()
         time.sleep(0.6)
