@@ -93,6 +93,9 @@ Then tell me to open http://127.0.0.1:8001/ in the browser of my phone. Change n
 Kai only installs and starts the game here, you play in the browser with the model from the game's own settings. Keep Kai open in the
 background (its setting *Daemon Mode* helps). If the page is gone later, tell Kai: *Run python3 ~/neon-ash/start.py --background --no-browser*.
 
+**Multiplayer probably won't work in Kai.** In our tests, connections from other devices never got through to the game inside the sandbox.
+Playing solo is fine. If you want to host a game for friends, install it with Termux as shown above. Your friends only need a browser.
+
 The game then runs at **http://127.0.0.1:8001/**.
 
 | | |
@@ -205,6 +208,7 @@ As an inspiration, everything here works without paying:
 ## Playing together
 
 Up to four play, each on a device of their own. Only the host installs the game, and only the host needs a model.
+On Android, host with Termux: inside [Kai](#install) multiplayer probably won't work.
 
 1. Settings → *Playing together* → *Let others in*. The others open the address shown there and type in the code.
 2. **Not in the same Wi-Fi?** *Over the internet* gives the game a link of its own, without an account and without changing your router.
