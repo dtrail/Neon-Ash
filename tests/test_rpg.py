@@ -1555,7 +1555,7 @@ class TurnScriptTests(unittest.TestCase):
         for nick, there in (("Godis", True), (st["player"]["name"], False), ("", False)):
             st["player"]["handle"] = nick
             rpgpaths.save_json(rpgpaths.STATE_PATH, st)
-            self.assertEqual('People call the player "Godis"' in engine.scene_format()[1], there)
+            self.assertEqual('Whoever knows the player says "Godis"' in engine.scene_format()[1], there)
             out = subprocess.run([sys.executable, os.path.join(ROOT, "engine.py"), "status"], capture_output=True, text=True, env=dict(os.environ)).stdout
             self.assertEqual('known as "Godis"' in out, there)
             said = engine.say_text(st, {"to": "Nilo", "how": "call", "words": "Hi"})

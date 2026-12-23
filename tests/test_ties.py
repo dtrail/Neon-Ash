@@ -1,6 +1,7 @@
 """What is between the player and others: debts, moods, and the decision model as a second opinion."""
 import json
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -146,6 +147,28 @@ class TiesTests(test_world.Base):
         self.assertEqual(here(), [])
         self.tell(f"[Narrator]: The vendor and his guard look up.\n\n{said}\nHERE: Vendor, Guard")
         self.assertEqual(here(), [("Vendor", "here"), ("Guard", "here")])
+
+    def test_strangers_do_not_know_the_name(self):
+        name = engine.called(self.me())[0]
+        rule = lambda: re.search(r"WHO KNOWS THEIR NAMES: .*", engine.scene_format()[1])[0]  # noqa: E731
+        knows = lambda who: who in engine.who_knows(engine.load_state(), self.me())  # noqa: E731
+        friend = next(iter(engine.contacts(engine.load_state())))
+        self.assertIn(friend, rule())
+        said = lambda words, here: f'[Narrator]: Rain on the tarp, {len(words)} drops.\n\n[Vendor|m|rough]: "{words}"\nHERE: {here}'  # noqa: E731
+        self.tell(said(f"Next time watch your cyberware, {name}.", "Vendor, Mira"))  # made up: it does not make it known
+        self.assertFalse(knows("Vendor"))
+        self.assertNotIn("Vendor", rule())
+        self.tell(said("What do you want?", "Vendor, Mira"), f'{name} says to Vendor, who is right here: "How much is it?"', said={"to": "Vendor", "how": "here", "words": "How much is it?"})
+        self.assertFalse(knows("Vendor"))  # the script's own sentence is no introduction
+        self.tell(said("Fine by me then.", "Vendor, Mira"), "x", said={"to": "Vendor", "how": "here", "words": f"I am {name}."})
+        self.assertTrue(knows("Vendor") and knows("Mira"))
+        self.assertIn("Vendor", rule())
+        self.tell("[Narrator]: The alley is empty, only the gutters are gurgling.\nHERE: nobody")
+        self.assertEqual((knows("Vendor"), knows("Mira")), (False, True))  # the next vendor is another one
+        self.tell(f'[Narrator]: Two shapes in the steam of the soup.\n\n[{friend}|f|warm]: "There you are, {name}!"\nHERE: {friend}, Dex')
+        self.assertTrue(knows("Dex"))
+        self.tell("[Narrator]: The old captain listens and strokes his beard.\nHERE: Bruno", "I introduce myself to the captain")
+        self.assertTrue(knows("Bruno"))
 
     def test_the_colour_keeps_its_word(self):
         """Green works four times out of five, and the difficulty counts on the button just as in the roll."""

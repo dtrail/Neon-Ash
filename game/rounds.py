@@ -20,6 +20,7 @@ SECONDS, LEAST, MOST = 90, 30, 300
 _lock = threading.RLock()
 _moves = {}  # seat -> {"args", "text"}, in the order they came
 _end = None  # when the time is over
+_looked = 0.0  # when the clock was looked at last: one for all threads, an old one may still be about for a moment
 _rest = set()  # seats that take a break: the clock stands still for everybody, and their silent device still belongs to the table
 _queue, _order, _done = [], [], []  # of the running round
 _now, _running, _trouble, _initiative, _round = None, False, "", {}, 0
@@ -75,7 +76,7 @@ def is_down(state, seat):
 
 def enter(args):
     """The seat that asks says what it does in this round."""
-    global _end
+    global _end, _looked
     import engine
     seat, state = rpgpaths.seat(), saved()
     if not rpgpaths.player_at(state, seat):
@@ -91,7 +92,8 @@ def enter(args):
         _moves.pop(seat, None)  # entered anew: at the end of the line
         _moves[seat] = {"args": args, "text": text}
         if _end is None:
-            _end = time.monotonic() + seconds()
+            _looked = time.monotonic()
+            _end = _looked + seconds()
             threading.Thread(target=_wait, args=(_round,), daemon=True).start()
     return {"entered": True, "changed": True}
 
@@ -110,14 +112,14 @@ def _missing(state):
 
 
 def _wait(number):
-    global _end
-    last = time.monotonic()
+    global _end, _looked
     while True:
         state = saved()
         with _lock:
             if _running or _end is None or number != _round:
                 return
-            now, last, held = time.monotonic(), time.monotonic(), last
+            now, held = time.monotonic(), _looked
+            _looked = now
             if resting(state):  # nothing begins, not even when all have entered something
                 _end += now - held
             elif now >= _end or not _missing(state):

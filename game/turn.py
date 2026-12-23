@@ -178,6 +178,7 @@ def finish(raw):
     last = "" if end == "Narrator" or engine.FAR.search(text) else end
     if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()), last):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
+    engine.names_told(before, [(tag.split("|")[0].strip(), line) for tag, line in scene_tags.parse_segments(text) if tag.split("|")[0].strip() != "Narrator"])
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     if not repeated:
         relations(text, book.get("judged") or {}, did, opts["LOG"])

@@ -149,6 +149,17 @@ class RoundTests(unittest.TestCase):
         self.played()
         self.assertEqual(len(self.seen), 2)
 
+    def test_a_break_is_counted_once(self):
+        """Taken back and entered anew at once: two threads look at the clock for a moment, or for good."""
+        self.guest(round="rest")
+        for _ in range(4):
+            self.host.post("/api/play", {"text": "Ich sehe mich um"})
+            self.host.post("/api/play", {"round": "back"})
+        self.host.post("/api/play", {"text": "Ich sehe mich um"})
+        time.sleep(1.5)
+        self.assertLessEqual(self.host.get("/api/round").json()["left"], 60)
+        self.host.post("/api/play", {"round": "back"})
+
     def test_the_host_need_not_wait_for_ever(self):
         self.guest(round="rest")
         self.host.post("/api/play", {"text": "Ich sehe mich um"})

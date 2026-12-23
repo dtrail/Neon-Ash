@@ -37,7 +37,7 @@ PLAYER_KEYS = {
     "name", "archetype", "gender", "hp", "max_hp", "essence", "essenz", "max_essence", "credits",
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
-    "ties", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
+    "ties", "known_to", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",

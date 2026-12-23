@@ -1827,7 +1827,11 @@ In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d
         " Opponents who are still there belong to it." if foes(state) else "")
     nick = nickname(state.get("player"))
     if nick:
-        here += f"""\nPeople call the player "{nick}", the name they are known by, whatever earlier scenes did. Only somebody very close or official papers know the real name."""
+        here += f"""\nWhoever knows the player says "{nick}", whatever earlier scenes did. Only somebody very close or official papers know the real name."""
+    everybody = [state.get("player") or {}, *(q for _, q in rpgpaths.others(state))]
+    here += "\nWHO KNOWS THEIR NAMES: " + "; ".join(f"{(called(q) or ['the player'])[0]}: only {', '.join(who_knows(state, q)[-12:]) or 'nobody'}" for q in everybody) + (
+        ". Everybody else is a stranger to them and never says the name, whatever earlier scenes did: strangers say \"you\" or what they see (\"runner\", \"you with the gun\"), "
+        "until somebody has said the name in front of them. The Narrator may use the names.")
     said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said")
     if isinstance(said, dict) and said.get("to") and not foes(state):
         to = said["to"]
@@ -2360,6 +2364,46 @@ def nickname(p):
     """What people call the player, "" if it is no other than the name."""
     nick = str((p or {}).get("handle") or "").strip()
     return "" if not nick or same(nick, (p or {}).get("name")) else nick
+
+
+INTRODUCE = re.compile(r"\b(?:introduc\w*|my name|our names?|tell\w* .*\bnames?|vorstell\w*|stell\w* (?:mich|uns)\b|mein\w* namen?|unser\w* namen?)\b", re.I)
+ANYBODY = re.compile(r"(?:.*\s)?(?:vendor|seller|merchant|trader|shopkeeper|clerk|guard|soldier|officer|cop|patrol|man|woman|boy|girl|kid|stranger|passerby|voice|bartender|barkeeper|waiter|waitress|driver|thug|"
+                     r"bouncer|worker|customer|beggar|händler(?:in)?|verkäufer(?:in)?|wache|wächter(?:in)?|wachmann|soldat(?:in)?|polizist(?:in)?|mann|frau|junge|mädchen|kind|fremder?|stimme|"
+                     r"barkeeper(?:in)?|wirt(?:in)?|kellner(?:in)?|fahrer(?:in)?|schläger(?:in)?|türsteher(?:in)?|arbeiter(?:in)?|kund(?:e|in)|bettler(?:in)?)(?:\s+(?:\d+|[A-Z]))?", re.I)
+
+
+def called(p):
+    """Everything a player is called by."""
+    return [n for n in dict.fromkeys(str(x or "").strip() for x in (p.get("handle"), p.get("name"), str(p.get("name") or "").split(" ")[0])) if n]
+
+
+def who_knows(state, p):
+    """Who can call this player by name: the contacts, and whoever has heard it."""
+    heard = [str(n) for n in p.get("known_to") or []] if isinstance(p.get("known_to"), list) else []
+    return list(dict.fromkeys([*contacts(state), *(n for n in heard if not any(same(n, k) for k in contacts(state)))]))
+
+
+def names_told(before, spoken_lines):
+    """After a scene: whoever was there when a name was said knows it from now on. A name out of the mouth of somebody who cannot
+    know it counts for nothing. The next vendor is another one: people without a name of their own forget as soon as they are out of sight."""
+    state, turn = load_state(), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    said = turn.get("said") if isinstance(turn.get("said"), dict) else {}
+    action = str(turn.get("action") or "")
+    words = str(said.get("words") or "") or " ".join(re.findall(r'["„“»]([^"„“”«»]+)["“”«]', action))
+    now = [x["name"] for x in present(state)]
+    there, changed = [*now, *(x["name"] for x in present(before)), *([said["to"]] if said.get("to") else [])], False
+    for p in [state.get("player") or {}, *(q for _, q in rpgpaths.others(state))]:
+        mine = re.compile("|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in called(p)) or r"(?!)", re.I)
+        knows = who_knows(state, p)
+        new = list(there) if mine.search(words) or p is state.get("player") and not said and INTRODUCE.search(action) else []
+        for who, line in spoken_lines:
+            if mine.search(line) and any(same(who, k) for k in knows + new):
+                new += now
+        heard = [n for n in dict.fromkeys([*(str(n) for n in p.get("known_to") or []), *new]) if not ANYBODY.fullmatch(n) or any(same(n, x) for x in now)][-30:]
+        if heard != (p.get("known_to") or []):
+            p["known_to"], changed = heard, True
+    if changed:
+        save_state(state)
 
 
 def same(a, b):
