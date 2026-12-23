@@ -1320,6 +1320,8 @@ SHOPS_MAX, RESTOCK = 12, 48  # ticks until half of the shelves have changed
 def shops_here(state):
     """Whom the player can trade with right now. A trader belongs to the place where the story met them."""
     loc = state.get("location") if isinstance(state.get("location"), dict) else {"name": state.get("location")}
+    if loc.get("area"):  # somewhere in that part of the town, not at the place itself
+        loc = loc | {"node": None}
     mine = lambda s: s.get("node") == loc.get("node") if s.get("node") else s.get("place") == loc.get("name")  # noqa: E731
     return [] if foes(state) else [s for s in state.get("shops") or [] if isinstance(s, dict) and mine(s)]
 
@@ -1334,14 +1336,14 @@ def open_shops(state):
     where they stand, and shelves change after a day. Changes `state` -> was there anything to do?"""
     loc, now = state.get("location") if isinstance(state.get("location"), dict) else {}, _int(state.get("world_tick"))
     shops, before = [s for s in state.get("shops") or [] if isinstance(s, dict)], json.dumps(state.get("shops"), sort_keys=True)
-    node = next((n for n in (state.get("map") or {}).get("nodes") or [] if n.get("id") == loc.get("node")), None)
+    node = next((n for n in (state.get("map") or {}).get("nodes") or [] if n.get("id") == loc.get("node") and not loc.get("area")), None)
     sells = world.SHOP_KINDS.get((node or {}).get("type"))
     if sells and not any(s.get("node") == node["id"] and s.get("fixed") for s in shops):
         shops.append({"name": short_name(node), "kinds": list(sells), "node": node["id"], "place": node["name"], "fixed": True,
                       "stock": world.stock(sells, most=10 if len(sells) > 3 else 7), "tick": now})
     for s in shops:
         if not s.get("place"):
-            s |= {"place": loc.get("name"), "node": loc.get("node")}
+            s |= {"place": loc.get("name"), "node": None if loc.get("area") else loc.get("node")}
     for s in shops_here(state | {"shops": shops}):
         if now - _int(s.get("tick")) >= RESTOCK:
             old = s.get("stock") or []
@@ -1831,7 +1833,8 @@ In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d
     everybody = [state.get("player") or {}, *(q for _, q in rpgpaths.others(state))]
     here += "\nWHO KNOWS THEIR NAMES: " + "; ".join(f"{(called(q) or ['the player'])[0]}: only {', '.join(who_knows(state, q)[-12:]) or 'nobody'}" for q in everybody) + (
         ". Everybody else is a stranger to them and never says the name, whatever earlier scenes did: strangers say \"you\" or what they see (\"runner\", \"you with the gun\"), "
-        "until somebody has said the name in front of them. The Narrator may use the names.")
+        "until somebody has said the name in front of them. Only if there is a good reason in the story (traces of a hack in their terminal, a wanted poster, somebody who sent them) "
+        "a stranger may know it, and then says that reason. The Narrator may use the names.")
     said = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said")
     if isinstance(said, dict) and said.get("to") and not foes(state):
         to = said["to"]
@@ -2276,18 +2279,54 @@ def advance(state, ticks):
         state["world_time"] = f"{m.group(1)}{total // 1440}{m.group(3)}{total % 1440 // 60:02d}:{total % 60:02d}"
 
 
-def at(place):
+NUMBERS = {w: str(n) for words in ("one two three four five six seven eight nine ten eleven twelve", "eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf")
+           for n, w in enumerate(words.split(), 1)}
+UNDERWAY = re.compile(r"\b(?:way|road|path|route|heading|towards?|to|near the border|weg|richtung|nach|unterwegs|zum|zur)\b", re.I)
+
+
+def district(name):
+    """"Sector Two" and "Sektor 2" are written in many ways."""
+    words = re.sub(r"[\W_]+", " ", str(name or "").lower()).split()
+    return " " + " ".join({"sektor": "sector"}.get(w, NUMBERS.get(w, w)) for w in words) + " "
+
+
+def area(state, place):
+    """"Sector Two Alleys" is no place of the map, but it lies in a part of the town that is on it -> the nearest place there, None if
+    the player is in that part already or the name tells of none."""
+    nodes, edges, here = mapview.map_data(state)
+    part = lambda n: district(str(n.get("name") or "").partition(" – ")[2])  # noqa: E731
+    there = [n for n in nodes if part(n).strip() and part(n) in district(place)]
+    if not there or any(n["id"] == here for n in there) or UNDERWAY.search(place):
+        return None
+    far, todo = {here: 0}, [here]
+    for x in todo:
+        for y in mapview.neighbours(edges, x):
+            if y not in far:
+                far[y] = far[x] + 1
+                todo.append(y)
+    return min(there, key=lambda n: far.get(n["id"], 99))
+
+
+def at(place, near=None):
     """Where the player is at the end of a scene (the AT line of turn.py). A place of the map moves the circle there, is
-    known from now on and costs the time of the way; everything else is a spot near it and only changes the name."""
+    known from now on and costs the time of the way; everything else is a spot near it and only changes the name. In
+    another part of the town it is a spot near the first place there. near = the id of that place, if somebody else knows it."""
     state = _need_state()
     place = re.sub(r"\s+", " ", place).strip(' ."')[:60]
     old = state["location"] if isinstance(state.get("location"), dict) else {"name": state.get("location")}
     node, here = find_node(state, place), mapview.map_data(state)[2]
-    if not place or PLACEHOLDER.search(place) or (node["name"] if node else place) == old.get("name"):
+    if not place or PLACEHOLDER.search(place):
+        return
+    around = None if node else area(state, place) or next((n for n in (state.get("map") or {}).get("nodes") or [] if near and near != here and n.get("id") == near), None)
+    if (node["name"] if node else place) == old.get("name") and not around:
         return
     cost, ticks = 1 if (state.get("player") or {}).get("vehicles") else 2, 0
-    if not node:
-        state["location"] = old | {"name": place}
+    if around:
+        around["discovered"] = True
+        ticks = cost * (len(mapview.route(state, here, around["id"]) or [0, 0]) - 1)
+        state["location"] = {"name": place, "node": around["id"], "danger_level": _int(around.get("danger"), 1), "notes": "", "area": True}
+    elif not node:
+        state["location"] = {k: v for k, v in old.items() if k != "roof"} | {"name": place}
         ticks = 0 if mapview.has_map(state) else cost
     else:
         node["discovered"] = node["visited"] = True
@@ -2391,13 +2430,17 @@ def names_told(before, spoken_lines):
     action = str(turn.get("action") or "")
     words = str(said.get("words") or "") or " ".join(re.findall(r'["„“»]([^"„“”«»]+)["“”«]', action))
     now = [x["name"] for x in present(state)]
+    traced = any(isinstance(r, dict) and r.get("on") == "Hacking" and r.get("ok") is False for r in turn.get("rolls") or [])  # whoever is caught at it has left traces
+    told = {who for who, sure in ((turn.get("judged") or {}).get("knows") or {}).items() if sure is not None and sure > 0.7}
     there, changed = [*now, *(x["name"] for x in present(before)), *([said["to"]] if said.get("to") else [])], False
     for p in [state.get("player") or {}, *(q for _, q in rpgpaths.others(state))]:
         mine = re.compile("|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in called(p)) or r"(?!)", re.I)
         knows = who_knows(state, p)
         new = list(there) if mine.search(words) or p is state.get("player") and not said and INTRODUCE.search(action) else []
+        if traced and p is state.get("player"):
+            new += now
         for who, line in spoken_lines:
-            if mine.search(line) and any(same(who, k) for k in knows + new):
+            if mine.search(line) and (who in told or any(same(who, k) for k in knows + new)):
                 new += now
         heard = [n for n in dict.fromkeys([*(str(n) for n in p.get("known_to") or []), *new]) if not ANYBODY.fullmatch(n) or any(same(n, x) for x in now)][-30:]
         if heard != (p.get("known_to") or []):

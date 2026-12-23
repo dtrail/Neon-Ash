@@ -272,6 +272,7 @@
   "upgrade_to": "{skill} → {lvl} ({cost} XP)",
   "contacts": "Contacts",
   "slot_armor": "Armor",
+  "cond_soaked": "soaked to the skin",
   "cond_down": "down (0 HP)",
   "w_tab_game": "Game",
   "w_tab_quests": "Quests",

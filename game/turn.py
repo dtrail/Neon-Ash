@@ -27,6 +27,7 @@ import handover  # noqa: E402
 import hud  # noqa: E402
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
+import mapview  # noqa: E402
 import scene_tags  # noqa: E402
 import ties  # noqa: E402
 
@@ -170,15 +171,26 @@ def finish(raw):
         if engine.may_go(place, text):
             engine.at(place)
     now = engine.load_state()
+    where = (book.get("judged") or {}).get("where")
+    if where and where[1] > 0.9 and not held and not repeated and mapview.map_data(now)[2] == mapview.map_data(before)[2]:  # the name of the spot says nothing, but the scene does
+        named = next((p for p in opts["AT"][-1:] if not engine.find_node(now, p)), "") or next((n["name"] for n in mapview.map_data(now)[0] if n["id"] == where[0]), "")
+        if not engine.UNDERWAY.search(named):
+            engine.at(named, where[0])
+        now = engine.load_state()
     if hud.place_key(now) != hud.place_key(before):
         engine.left_behind(before, now)
     rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     end = (scene_tags.parse_segments(text) or [("Narrator", "")])[-1][0].split("|")[0].strip()  # nobody who has the last word has left, unless it came over the radio
-    last = "" if end == "Narrator" or engine.FAR.search(text) else end
-    if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()), last):
+    voice = "" if end == "Narrator" or engine.FAR.search(text) else end
+    if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()), voice):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
     engine.names_told(before, [(tag.split("|")[0].strip(), line) for tag, line in scene_tags.parse_segments(text) if tag.split("|")[0].strip() != "Narrator"])
+    open_air = (book.get("judged") or {}).get("outside")
+    now = engine.load_state()
+    if not repeated and open_air is not None and isinstance(now.get("location"), dict):
+        now["location"].pop("roof", None)
+        engine.save_state(now | {"location": now["location"] | ({"roof": False} if open_air > 0.8 else {"roof": True} if open_air < 0.2 else {})})
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     if not repeated:
         relations(text, book.get("judged") or {}, did, opts["LOG"])

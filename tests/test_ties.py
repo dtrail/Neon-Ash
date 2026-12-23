@@ -128,7 +128,7 @@ class TiesTests(test_world.Base):
             return {"handed": {"noul": 0.2}, "owes0": {"noul": 0.95}, "mood0": {"choice": "worse", "probabilities": {"worse": 0.93}}, "roll0": {"noul": 0.1}}
         raw = '[Narrator]: Juna schaut auf.\n[Juna|f|kalt]: "Und wer zahlt?"\nACTIONS: Rausgehen | Klettern [Athletics 10]'
         with mock.patch.object(decide, "ask", ask), mock.patch.object(decide, "_rest_until", 0.0):
-            self.assertEqual(decide.scene(sett, raw, engine.load_state()), {"handed": 0.2, "owes": {"Juna": 0.95}, "mood": {"Juna": ["worse", 0.93]}, "rolls": {"Klettern": 0.1}})
+            self.assertEqual(decide.scene(sett, raw, engine.load_state()), {"handed": 0.2, "outside": None, "owes": {"Juna": 0.95}, "mood": {"Juna": ["worse", 0.93]}, "rolls": {"Klettern": 0.1}})
             self.assertEqual(decide.scene({}, raw, engine.load_state()), {})
         self.assertEqual(len(seen), 1)
         with mock.patch.object(decide, "ask", side_effect=OSError("gone")) as down, mock.patch.object(decide, "_rest_until", 0.0):
@@ -169,6 +169,41 @@ class TiesTests(test_world.Base):
         self.assertTrue(knows("Dex"))
         self.tell("[Narrator]: The old captain listens and strokes his beard.\nHERE: Bruno", "I introduce myself to the captain")
         self.assertTrue(knows("Bruno"))
+
+    def test_another_part_of_the_town_moves_the_circle(self):
+        import mapview
+        here = lambda: (engine.load_state()["location"]["name"], mapview.map_data(engine.load_state())[2])  # noqa: E731
+        node = next(n for n in engine.load_state()["map"]["nodes"] if n["id"] == "datenfluss")
+        engine.at(node["name"])
+        two = "Sektor Zwei" if "Sektor" in node["name"] else "Sector Two"
+        self.tell(f"[Narrator]: Weiter durch den Regen.\nAT: On the way to {two}\nHERE: nobody")
+        self.assertEqual(here()[1], "datenfluss")
+        self.tell(f"[Narrator]: Enge Gassen, nasser Beton.\nAT: {two} Alleys\nHERE: nobody")
+        self.assertEqual(here(), (f"{two} Alleys", "bahnhof"))
+        self.assertTrue(next(n for n in engine.load_state()["map"]["nodes"] if n["id"] == "bahnhof")["discovered"])
+        self.assertIn(f"{two} Alleys", mapview.svg(engine.load_state()))
+        self.assertEqual(engine.shops_here(engine.load_state()), [])  # near the place, not in it
+        self.tell("[Narrator]: Ein Hinterhof voller Schrott.\nAT: Hinterhof\nHERE: nobody")
+        self.assertEqual(here(), ("Hinterhof", "bahnhof"))
+        old = engine.load_state() | {"location": {"name": f"{two} Alleys", "node": "datenfluss", "danger_level": 2, "notes": ""}}
+        engine.save_state(old)  # a save from before
+        self.tell(f"[Narrator]: Noch immer dieselben Gassen, nur dunkler.\nAT: {two} Alleys\nHERE: nobody")
+        self.assertEqual(here()[1], "bahnhof")
+        self.tell("[Narrator]: Vor dir ragt der Turm der Klinik auf.\nAT: Dunkler Hof\nHERE: nobody", judged={"where": ["clinic", 0.97]})
+        self.assertEqual(here(), ("Dunkler Hof", "clinic"))
+        self.tell("[Narrator]: Du denkst an den Bahnhof und gehst im Kreis.\nAT: Dunkler Gang\nHERE: nobody", judged={"where": ["bahnhof", 0.6]})
+        self.assertEqual(here(), ("Dunkler Gang", "clinic"))
+
+    def test_a_reason_to_know_the_name(self):
+        name = engine.called(self.me())[0]
+        said = f'[Narrator]: Rain.\n\n[Mira|f|cold]: "Your data leaves tracks in my terminal, {name}."\nHERE: Mira'
+        knows = lambda: "Mira" in engine.who_knows(engine.load_state(), self.me())  # noqa: E731
+        self.tell(said, judged={"knows": {"Mira": 0.2}})
+        self.assertFalse(knows())
+        self.tell(said.replace("Rain", "Fog and rain"), judged={"knows": {"Mira": 0.9}})
+        self.assertTrue(knows())
+        self.tell('[Narrator]: The screen flashes red.\n\n[Dex|m|cold]: "Hands off!"\nHERE: Dex', rolls=[{"on": "Hacking", "ok": False, "dv": 10}])
+        self.assertIn("Dex", engine.who_knows(engine.load_state(), self.me()))
 
     def test_the_colour_keeps_its_word(self):
         """Green works four times out of five, and the difficulty counts on the button just as in the roll."""

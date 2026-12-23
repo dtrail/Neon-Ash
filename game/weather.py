@@ -6,6 +6,7 @@ The game master sets the weather (DO: weather rain), the type of the place says 
 """
 import re
 
+import i18n
 import mapview
 
 KINDS = {  # what is stored -> other words a game master may use
@@ -47,14 +48,35 @@ def now(state):
     return (k if isinstance(k, str) and k in KINDS else None), (since if isinstance(since, int) else None)
 
 
+OPEN = re.compile(r"\b\w*(?:alleys?|alleyways?|streets?|roads?|markets?|squares?|yards?|courtyards?|rooftops?|bridges?|piers?|docks?|parks?|plazas?|fields?|forests?|woods|beach|gassen?|straßen?|"
+                  r"markt|platz|dächer|dach|brücke|wald|felder|feld|strand|friedhof|hinterhof|innenhof|schulhof|\bhof|parkplatz)\b", re.I)
+ROOF = re.compile(r"\b\w*(?:rooms?|halls?|bar|shops?|stores?|workshops?|offices?|tunnels?|sewers?|cellars?|basements?|apartments?|lobby|elevators?|corridors?|hallways?|cabins?|cars?|trains?|clinic|"
+                  r"warehouses?|inside|zimmer|räume?|halle|laden|werkstatt|büro|kanalisation|keller|wohnung|aufzug|flur|gang|kabine|wagen|zug|klinik|lagerhalle|drinnen)\b", re.I)
+BEHIND = re.compile(r"\s+(?:behind|at|of|near|by|next to|outside|in front of|under|hinter|bei|am|an der|vor|neben|unter|der|des)\s", re.I)
+
+
+def by_name(spot):
+    """"Alley behind the bar" is out in the open, "Back room" is not, "The old station" could be both."""
+    if re.match(r"\W*(?:inside|under|beneath|im inneren|unter)\b", spot, re.I):
+        return True
+    if re.match(r"\W*(?:outside|draußen|in front of|vor)\b", spot, re.I):
+        return False
+    head = BEHIND.split(spot, maxsplit=1)[0]
+    last = max([(m.end(), roof) for kind, roof in ((OPEN, False), (ROOF, True)) for m in kind.finditer(head)], default=None)
+    return last[1] if last else None
+
+
 def indoors(state):
-    """Has the player a roof over the head? True, False, or None: a spot of the story ("alley behind the bar"), nobody knows."""
+    """Has the player a roof over the head? True, False, or None: nobody knows. A place of the map says it by its type, a spot of the
+    story by what the decision model has read in the scene (location["roof"]), or by its name."""
     loc = state.get("location") if isinstance(state.get("location"), dict) else {"name": state.get("location")}
     nodes, _, here = mapview.map_data(state)
     node = next((n for n in nodes if n["id"] == here), {})
-    if not node or loc.get("name") != node.get("name"):
-        return None
-    return True if node.get("type") in INDOORS else False if node.get("type") in OUTDOORS else None
+    if node and loc.get("name") == node.get("name"):
+        if node.get("type") in (*INDOORS, *OUTDOORS):
+            return node["type"] in INDOORS
+        return loc.get("roof") if isinstance(loc.get("roof"), bool) else None
+    return loc["roof"] if isinstance(loc.get("roof"), bool) else by_name(str(loc.get("name") or ""))
 
 
 def sensitive(it):
@@ -99,6 +121,19 @@ def after_scene(state, new=True):
                 n, changed = (it.pop("damp") if isinstance(it.get("damp"), int) else 0) + 1, True
                 it |= {"wet": True} if n >= SOAKED else {"damp": n}
                 wet += [str(it.get("name") or "?")] if n >= SOAKED else []
+    rain, soaked = now(state)[0] in WET, i18n.t("cond_soaked")
+    for p in characters(state):  # and the people themselves: only to be seen and told, it costs nothing
+        if dry or not rain:
+            had = p.get("conditions") or []
+            changed = p.pop("soaking", None) is not None or soaked in had or changed
+            if soaked in had:
+                p["conditions"] = [c for c in had if c != soaked]
+    p = state.get("player") or {}
+    if new and dry is False and rain and soaked not in (p.get("conditions") or []):
+        p["soaking"], changed = (p["soaking"] if isinstance(p.get("soaking"), int) else 0) + 1, True
+        if p["soaking"] >= SOAKED:
+            p.pop("soaking")
+            p["conditions"] = [*(p.get("conditions") or []), soaked]
     return changed, wet
 
 

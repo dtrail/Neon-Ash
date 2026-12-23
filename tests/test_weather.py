@@ -68,10 +68,28 @@ class WeatherTests(Base):
         self.assertIn("indoors and dry", self.run_engine("status"))
         self.assertNotIn("xposed", self.run_engine("status"))
         self.assertEqual(self.badge(), ("🌧️ Regen", "secondary"))
-        for node, name in (("datenfluss", "Gasse hinter der Bar"), ("bahnhof", None)):
+        self.go("datenfluss", "Gasse hinter der Bar")
+        self.assertIn("The player is outside", self.run_engine("status"))
+        for node, name in (("datenfluss", "Irgendwo im Viertel"), ("bahnhof", None)):
             self.go(node, name)
             self.assertIn("Not known whether there is a roof", self.run_engine("status"))
             self.assertEqual(self.badge()[1], "secondary")
+
+    def test_a_spot_of_the_story_has_a_roof_or_not(self):
+        for name, roof in (("Sector Two Alleys", False), ("Alley behind the bar", False), ("Back room of the market", True), ("Market hall", True), ("Hinterhof", False), ("Bahnhof", None),
+                           ("Under the bridge", True), ("Dach der Klinik", False), ("Werkstatt am Hafen", True), ("Kellerraum", None), ("Synth Squid Stall", None), ("", None)):
+            self.assertIs(weather.by_name(name), roof, name)
+
+    def test_the_player_gets_soaked_and_dries(self):
+        self.run_engine("weather", "rain")
+        self.go("datenfluss", "Dunkle Gasse")
+        soaked = lambda: any("durchn" in c for c in self.state()["player"].get("conditions") or [])  # noqa: E731
+        self.turn("[Narrator]: Der Regen läuft dir in den Kragen.\nAT: Dunkle Gasse")
+        self.assertFalse(soaked())
+        self.turn("[Narrator]: Deine Jacke klebt an dir, das Deck tropft.\nAT: Dunkle Gasse")
+        self.assertTrue(soaked() and self.item()["wet"])
+        self.turn("[Narrator]: Ein Heizlüfter rauscht, es riecht nach Öl.\nAT: Kleine Werkstatt")
+        self.assertFalse(soaked() or self.item().get("wet"))
 
     def test_fog_wets_nothing(self):
         self.go("markt")

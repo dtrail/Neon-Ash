@@ -81,7 +81,7 @@ def hinted(nodes, edges):
 def version(state):
     nodes, edges, here = map_data(state)
     # everything the picture shows: names (language switch, new game), positions, roads, legend language
-    raw = json.dumps([nodes, edges, here, H, i18n.current(state)], sort_keys=True, default=str)
+    raw = json.dumps([nodes, edges, here, state.get("location"), H, i18n.current(state)], sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:5]
 
 
@@ -93,6 +93,8 @@ def _xy(n):
 
 def svg(state):
     nodes, edges, here = map_data(state)
+    loc = state.get("location") if isinstance(state.get("location"), dict) else {}
+    spot = str(loc.get("name") or "") if here and loc.get("name") != next((n.get("name") for n in nodes if n["id"] == here), None) else ""  # near the place, not in it
     by_id = {n["id"]: n for n in nodes}
     hint = hinted(nodes, edges)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W * 2}" height="{H * 2}">',
@@ -131,7 +133,9 @@ def svg(state):
         _, colour, glyph = TYPE_STYLE.get(n.get("type"), DEFAULT_STYLE)
         filled = n.get("visited") or n["id"] == here
         if n["id"] == here:
-            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="17" fill="none" stroke="#ff2e88" stroke-width="3.5"/>')
+            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="17" fill="none" stroke="#ff2e88" stroke-width="3.5"{' stroke-dasharray="7,4"' if spot else ""}/>')
+            if spot:
+                out.append(f'<text x="{x:.0f}" y="{y - 22:.0f}" font-size="9.5" text-anchor="middle" font-family="sans-serif" fill="#ff2e88">{escape(spot[:32])}</text>')
         out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="10" fill="{colour if filled else "#0b1220"}" '
                    f'stroke="{colour}" stroke-width="2"/>')
         out.append(f'<text x="{x:.0f}" y="{y + 4:.0f}" font-size="10" font-weight="bold" text-anchor="middle" '

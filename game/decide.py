@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+import mapview
 import rpgpaths
 
 GOOGLE, NVIDIA = "generativelanguage.googleapis.com", "integrate.api.nvidia.com"
@@ -61,17 +62,26 @@ def yes(answer):
     return p if isinstance(p, (int, float)) and not isinstance(p, bool) else None
 
 
-def questions(player, people, options):
-    """What is asked about a scene. player = the name, people = who may be owed something, options = what the next buttons say."""
+def questions(player, people, options, places=(), here="", namers=()):
+    """What is asked about a scene. player = the name, people = who may be owed something, options = what the next buttons say, places = where the
+    player could be by now, here = where they were, namers = strangers who have said the player's name."""
     noul = lambda text, true, false: {"type": "noul", "instructions": f"{text} Yes means: {true}. No means: {false}."}  # noqa: E731
     out = {"handed": noul(f"Does somebody hand a thing over to {player} in this scene, so that {player} has it now?", f"{player} receives an object and keeps it",
                           "nothing is handed over, only shown or offered for a price, or it is food, a drink or a gesture")}
+    out["outside"] = noul(f"Is {player} out in the open at the end of this scene, so that rain would fall on them?", "a street, an alley, a roof, a yard or a square",
+                          "they are inside a building, a vehicle or a tunnel, or under a roof")
     for n, who in enumerate(people):
         out[f"owes{n}"] = noul(f"Does {player} owe {who} money or a favour after this scene that is not settled?", "a concrete unpaid bill, loan, damage or promised favour is named",
                                "nothing is owed, or it was paid")
         out[f"mood{n}"] = {"type": "choice", "instructions": f"How does what {player} did in this scene change what {who} thinks of {player}?", "criteria": {
             "worse": f"{who} is angry, insulted, cheated or disappointed", "same": "no real change: small talk, teasing, ordinary business, usual politeness",
             "better": f"{who} is deeply grateful or impressed, or trusts {player} clearly more"}}
+    if places:
+        out["where"] = {"type": "choice", "instructions": f"Where is {player} at the end of this scene? Being on the way or talking about a place is not being there.", "criteria": {
+            "same": f"still at {here} or around it, on the way, or the scene does not say", **{f"p{n}": f"{player} has arrived at {x} or in that part of the town" for n, x in enumerate(places)}}}
+    for n, who in enumerate(namers):
+        out[f"knows{n}"] = noul(f"{who} calls {player} by name. Is there a reason in this scene or in what {player} did why {who} can know it?",
+                                "they were introduced, somebody said the name, or it is explained, like traces of a hack or a wanted poster", "they are strangers and nothing explains it")
     for n, label in enumerate(options):
         out[f"roll{n}"] = noul(f"The player could do this next: \"{label}\". Is the outcome really uncertain, so that dice should decide?",
                                "somebody or something works against it, it is dangerous, secret or forbidden, or it could bring money",
@@ -96,10 +106,16 @@ def scene(sett, raw, state):
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()][:4]
     labels = [o["label"] for o in map(turn.option, labels) if o.get("check")]
     name = str(player["name"]).split(" ")[0]
+    nodes, edges, spot = mapview.map_data(state)
+    nodes = [n for n in nodes if n["id"] != spot and (n.get("discovered") or n["id"] in mapview.hinted(nodes, edges))][:10]
+    loc = state.get("location")
+    mine_ = re.compile("|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in engine.called(player)), re.I)
+    namers = list(dict.fromkeys(who for who, line in ((tag.split("|")[0].strip(), line) for tag, line in scene_tags.parse_segments(text))
+                                if who != "Narrator" and mine_.search(line) and not any(engine.same(who, k) for k in engine.who_knows(state, player))))[:2]
     told = f"(\"You\", \"du\" and {', '.join(n for n in mine[:3] if n != name) or name} are {name}, the player.)\nThe player did: " + str(
         rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "–")[:400] + "\n" + text[:6000]
     try:
-        got = ask(conn, told, questions(name, people, labels))
+        got = ask(conn, told, questions(name, people, labels, [n["name"] for n in nodes], str((loc.get("name") if isinstance(loc, dict) else loc) or "the same place"), namers))
     except (OSError, ValueError) as e:
         _rest_until = time.monotonic() + REST
         print(f"decide.py: {conn['model']}: {e}")
@@ -110,5 +126,12 @@ def scene(sett, raw, state):
         p = (a.get("probabilities") or {}).get(a.get("choice")) if isinstance(a.get("probabilities"), dict) else None
         if a.get("choice") in ("worse", "better") and isinstance(p, (int, float)):
             mood[who] = [a["choice"], round(p, 3)]
-    return {"handed": yes(got.get("handed")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
+    a, more = got.get("where") or {}, {}
+    p = (a.get("probabilities") or {}).get(a.get("choice")) if isinstance(a.get("probabilities"), dict) else None
+    ids = {f"p{n}": x["id"] for n, x in enumerate(nodes)}
+    if a.get("choice") in ids and isinstance(p, (int, float)):
+        more["where"] = [ids[a["choice"]], round(p, 3)]
+    if namers:
+        more["knows"] = {who: yes(got.get(f"knows{n}")) for n, who in enumerate(namers)}
+    return more | {"handed": yes(got.get("handed")), "outside": yes(got.get("outside")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
             "rolls": {x: yes(got.get(f"roll{n}")) for n, x in enumerate(labels)}}

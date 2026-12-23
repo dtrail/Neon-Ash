@@ -272,6 +272,7 @@
   "upgrade_to": "{skill} → {lvl} ({cost} XP)",
   "contacts": "Kontakte",
   "slot_armor": "Rüstung",
+  "cond_soaked": "durchnässt",
   "cond_down": "außer Gefecht (0 TP)",
   "w_tab_game": "Spiel",
   "w_tab_quests": "Quests",
