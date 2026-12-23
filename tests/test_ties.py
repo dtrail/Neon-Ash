@@ -134,6 +134,36 @@ class TiesTests(test_world.Base):
             self.assertEqual([decide.scene(sett, raw, engine.load_state()) for _ in range(3)], [{}] * 3)
             self.assertEqual(down.call_count, 1)  # nobody waits for it again and again
 
+    def test_a_vendor_without_a_name_can_be_spoken_to(self):
+        here = lambda: [(x["name"], x["how"]) for x in engine.people(engine.load_state())]  # noqa: E731
+        said = '[Vendor|m|rough]: "Get those fingers away from my box!"'
+        self.tell(f"[Narrator]: The squid vendor swats at the plastic sheet.\n\n{said}\nHERE: nobody")
+        self.assertEqual(here(), [("Vendor", "here")])
+        self.assertIn("Vendor", [x["name"] for x in hud.page(engine.load_state(), lambda items: ({}, False))["people"]])
+        self.tell(f"{said}\n\n[Narrator]: He pulls the shutter down and is gone, the alley is empty.\nHERE: nobody")
+        self.assertEqual(here(), [])
+        self.tell('[Narrator]: Your phone rings in the rain.\n\n[Dex|m|calm]: "Where are you?"\nHERE: nobody')
+        self.assertEqual(here(), [])
+        self.tell(f"[Narrator]: The vendor and his guard look up.\n\n{said}\nHERE: Vendor, Guard")
+        self.assertEqual(here(), [("Vendor", "here"), ("Guard", "here")])
+
+    def test_the_colour_keeps_its_word(self):
+        """Green works four times out of five, and the difficulty counts on the button just as in the roll."""
+        import contextlib
+        import io
+        import random
+        random.seed(7)
+        p = self.me()
+        p["stats"]["TECH"], p["skills"]["Hacking"], p["inventory"], p["hp"] = 1, 3, [], p["max_hp"]
+        engine.save_state(engine.load_state() | {"player": p})
+        for level, share, colour in ((1, 33, "🟢"), (2, 30, "🟢"), (3, 26, "🟡"), (4, 21, "🟡"), (5, 15, "🟡"), ("x", 26, "🟡")):
+            rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {"difficulty": level})
+            told = engine.chance(self.me(), "Hacking", 10)[1]
+            self.assertEqual((round(told * 36), hud.mark(told)), (share, colour), level)
+            with contextlib.redirect_stdout(io.StringIO()):
+                real = sum(engine.check("Hacking", 10, quiet=True)[0] for _ in range(1500)) / 1500
+            self.assertAlmostEqual(real, told, delta=0.05)
+
     def test_the_settings_keep_the_key_to_themselves(self):
         import client
         host = client.Client()

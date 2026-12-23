@@ -348,12 +348,18 @@ def lucky(p):
     return bool(lk.get("on")) and _int(lk.get("cur")) > 0
 
 
+def ease():
+    """The difficulty from the settings as a bonus on every roll: 2 very easy, 0 normal, -2 very hard. For the whole table."""
+    n = rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("difficulty")
+    return 3 - max(1, min(5, n)) if isinstance(n, int) and not isinstance(n, bool) else 0
+
+
 def chance(p, name, dv, mod=0):
     """How likely a check succeeds -> (skill or attribute, 0-1). "attack" = with the weapon at hand. A talent that rolls a
     failure again counts."""
     kind, sid = resolve(weapon_at_hand(p)[1] if name == "attack" else name)
     _, attr, lvl, gear, _, hurt = boni(p, kind, sid)
-    need, six = dv - attr - lvl - gear - hurt - mod, range(1, 7)
+    need, six = dv - attr - lvl - gear - hurt - mod - ease(), range(1, 7)
     rolls = [sorted(d)[-2:] for d in itertools.product(six, repeat=3 if lucky(p) else 2)]
     good = sum(a == b == 6 or a + b > 2 and a + b >= need for a, b in rolls) / len(rolls)
     return sid, 1 - (1 - good) ** 2 if kind == "skill" and ready(p, REROLL.get(sid)) else good
@@ -413,7 +419,8 @@ def check(name, dv=None, mod=0, quiet=False):
         return None
     stat, attr, lvl, gear, tools, hurt = boni(p, kind, sid)
     count = 3 if lucky(p) and not quiet else 2
-    plus = attr + lvl + gear + hurt + mod
+    easy = ease()
+    plus = attr + lvl + gear + hurt + mod + easy
 
     def throw():
         dice = [random.randint(1, 6) for _ in range(count)]
@@ -430,7 +437,7 @@ def check(name, dv=None, mod=0, quiet=False):
     total = d1 + d2 + plus
     parts = [f"{stat} {attr:+d}"] + ([f"skill {lvl}"] if kind == "skill" else []) \
         + ([f"gear +{gear} ({', '.join(tools)})"] if gear else []) + (["badly hurt -1"] if hurt else []) \
-        + ([f"mod {mod:+d}"] if mod else [])
+        + ([f"mod {mod:+d}"] if mod else []) + ([f"difficulty setting {easy:+d}"] if easy else [])
     head = f"CHECK {sid} ({', '.join(parts)}): 2d6 [{d1}, {d2}]{' with luck' if len(dice) == 3 else ''} → {total}"
     crit = "crit" if d1 == d2 == 6 else "fumble" if d1 == d2 == 1 else None
     if crit == "crit":
@@ -446,7 +453,7 @@ def check(name, dv=None, mod=0, quiet=False):
                                                               if foes(state) else "fail forward – it goes wrong or succeeds at a cost as small as the action: time, noise, a scratch, a worse spot. Never the loss of important gear or of a job for a small slip, and never money or valuables"), False
     if not quiet:
         remember_roll({"on": sid, "dice": [d1, d2], "stat": stat, "attr": attr, "level": lvl, "gear": [gear, ", ".join(map(str, tools))],
-                       "hurt": hurt, "mod": mod, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
+                       "hurt": hurt, "mod": mod, "ease": easy, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
         if again:
             remember_roll({"talent": REROLL[sid]})
         if ok and sid == "Hacking" and has(p, "datathief"):
@@ -1816,7 +1823,7 @@ In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d
         faceless = hud.without_look(state, [x["name"] for x in present(state)])
         looks = ("\nFor the portraits, one line for everybody who speaks for the first time: LOOK: <Name>=<age, face, hair, clothes, in English>."
                  + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
-    here = """HERE = everybody with a name who is with the player at the end of the scene. (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it. Only somebody who can be spoken to: no drones overhead, no cameras, no crowds.""" + (
+    here = """HERE = everybody who is with the player at the end of the scene and can be spoken to, those without a name too, called just as in their voice tag (Vendor, Guard). (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it. Only somebody who can be spoken to: no drones overhead, no cameras, no crowds.""" + (
         " Opponents who are still there belong to it." if foes(state) else "")
     nick = nickname(state.get("player"))
     if nick:
@@ -2383,7 +2390,7 @@ def somebody(name):
     return bool(words) and not THING.fullmatch(words[-1])
 
 
-def meet(lines, spoke, moved):
+def meet(lines, spoke, moved, last=""):
     """After a scene: the HERE line says who is with the player. Without it: whoever spoke has come, after a change of place the
     others are left behind. -> True if a fight has ended because nobody is there any more."""
     state, turn = load_state(), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
@@ -2392,12 +2399,14 @@ def meet(lines, spoke, moved):
     if lines:
         found = []
         for part in re.split(r"[,;|]|\s(?:und|and|&)\s", lines[-1]):
-            m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)
+            m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)  # "Dex (remote)"
             if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
                 name = m[1].strip(' "*_[]')[:40]
                 if not somebody(name) and not any(same(name, n) for n in [*spoke, *(state.get("contacts") or {})]):  # unless it has a voice
                     continue
                 found.append({"name": name, "how": "call" if FAR.search(m[2] or "") else "here"})
+        if last and not moved and not any(same(last, x["name"]) for x in found):  # had the last word and is forgotten in the list: a vendor, a guard
+            found.append({"name": last, "how": "here"})
     else:
         stay = [] if moved else present(state)
         found = stay + [{"name": n, "how": "here"} for n in spoke if not any(same(n, x["name"]) for x in stay)]

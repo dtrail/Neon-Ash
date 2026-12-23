@@ -174,7 +174,9 @@ def finish(raw):
         engine.left_behind(before, now)
     rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
-    if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state())):
+    end = (scene_tags.parse_segments(text) or [("Narrator", "")])[-1][0].split("|")[0].strip()  # nobody who has the last word has left, unless it came over the radio
+    last = "" if end == "Narrator" or engine.FAR.search(text) else end
+    if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state()), last):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     if not repeated:

@@ -80,6 +80,7 @@ DEFAULT_SETTINGS = {
     "auto_narrate": True,
     "voice_narrator": False,  # True: the whole scene is voiced; False: only what people say (spares the free quotas)
     "voice_narrator_engine": "",  # the narrator speaks with another engine than the people, "" = the same
+    "difficulty": 3,  # a bonus on every roll, 1 very easy - 5 very hard (engine.ease)
     "pace": 3,  # how often trouble comes, 1 calm - 5 hot (gm.PACE)
     "voice_lines": False,  # offline voices: each line on its own, the first plays while the next ones are made (weaker devices)
     "local_voice_family": "piper",  # offline voices: piper (fast) | kokoro, kokoro_hd (English, nicer, need a strong device)

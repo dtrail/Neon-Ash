@@ -155,7 +155,7 @@ real advantage here, because the model only has to write a short scene.
 
 ## How it plays
 
-- Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good, 🟡 open, 🔴 risky.
+- Press one of the suggested actions or type your own. Risky buttons show your chance: 🟢 good (80 % and more), 🟡 open, 🔴 risky (below 35 %). How hard rolls are is up to you: **Settings → Difficulty of the rolls**.
 - **The stage:** the newest scene plays like a visual novel: the place behind, who speaks in front, one line per tap. *Hide text* shows only the picture, a tap on a face shows it large. With voices on, the
   lines follow the recording. *Log* shows everything told so far (the same button leads back), and the settings can switch the stage off.
   On a phone, ▴ above the story folds the values and tabs away, so the text gets more room; ▾ brings them back.

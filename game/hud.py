@@ -395,7 +395,7 @@ def fallen(rolls):
 
 def mark(p):
     """A chance, roughly: the player should weigh things up, not calculate."""
-    return "🟢" if p >= 0.7 else "🟡" if p >= 0.35 else "🔴"
+    return "🟢" if p >= 0.8 else "🟡" if p >= 0.35 else "🔴"
 
 
 def chance_mark(v, check, label=""):
@@ -562,7 +562,7 @@ def _roll_cards(rolls):
             continue
         ok, dv = r.get("ok"), r.get("dv")
         plus = [(t("stat_" + r["stat"]), r["attr"]), (t("roll_skill"), r["level"]), (clip(r["gear"][1], 40), r["gear"][0]),
-                (t("roll_hurt"), r["hurt"]), (t("roll_mod"), r["mod"])]
+                (t("roll_hurt"), r["hurt"]), (t("roll_mod"), r["mod"]), (t("roll_ease"), r.get("ease") or 0)]
         name = t("stat_" + r["on"]) if r["on"] == r["stat"] else skill(r["on"])
         result = t({"crit": "roll_crit", "fumble": "roll_fumble"}.get(r.get("crit"), "roll_ok" if ok else "roll_open" if ok is None else "roll_fail"))
         line = " ".join([t("roll_dice", a=r["dice"][0], b=r["dice"][1])] + ([t("roll_luck", n=r["luck"])] if "luck" in r else []) + [f"{signed(n)} {what}" for what, n in plus if n])
