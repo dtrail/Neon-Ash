@@ -91,6 +91,8 @@ main() {
         mkdir -p "$DIR.new"
         fetch "$SOURCE" "$DIR.new/game.tar.gz" || die "The download failed: $SOURCE"
         tar -xzf "$DIR.new/game.tar.gz" -C "$DIR.new" --strip-components=1
+        # which version this is, for "neon-ash update"
+        python3 -c 'import sys, tarfile; t = tarfile.open(sys.argv[1]); t.next(); print(t.pax_headers.get("comment", ""))' "$DIR.new/game.tar.gz" >"$DIR.new/.version" 2>/dev/null || true
         rm "$DIR.new/game.tar.gz"
         [ -f "$DIR.new/start.py" ] || die "The download is incomplete, nothing was changed."
         if [ -e "$DIR" ]; then  # the version before stays in neon-ash.old
@@ -107,7 +109,7 @@ main() {
     chmod +x "$bin/neon-ash"
     say ""
     icons "$bin/neon-ash" || say "No icon could be created, the command works without it."
-    if in_path "$bin"; then say "Ready. Start it any time with: neon-ash"
+    if in_path "$bin"; then say "Ready. Start it any time with: neon-ash"; say "Get a newer version with: neon-ash update"
     else say "Ready. Start it any time with: $bin/neon-ash"
     fi
     [ -n "${NEON_ASH_NO_START:-}" ] || exec python3 "$DIR/start.py"

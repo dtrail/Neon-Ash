@@ -95,7 +95,7 @@ The game then runs at **http://127.0.0.1:8001/**.
 | Start it in the background | `neon-ash --background` gives the terminal back, `neon-ash --stop` ends it |
 | Take a break | *⏸ Pause* above the story, then *Continue* |
 | End it | Settings → *End the game*, or Ctrl+C in the terminal |
-| Update | paste the install line again. Your save is not touched, the version before stays in `neon-ash.old` |
+| Update | `neon-ash update` (Windows: `py "$HOME\neon-ash\start.py" --update`). It loads only if there is something new, and a running game goes on afterwards. Your save is not touched, the version before stays in `neon-ash.old`. Command unknown? Paste the install line once more |
 
 **On the home screen of a phone:** open the game in your browser and choose *Add to home screen* in its menu. The link opens the page, but
 it can't start the game: type `neon-ash --background` in Termux first. Is the command not found? Open a new terminal, or use the full

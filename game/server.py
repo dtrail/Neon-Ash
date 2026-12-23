@@ -1959,5 +1959,5 @@ party.door.post("/api/music/air")(api_on_air)
 
 @app.get("/api/health")
 def api_health():
-    return {"game": "Neon Ash", "save_dir": rpgpaths.SAVE_DIR, "state": os.path.exists(STATE_PATH),
+    return {"game": "Neon Ash", "folder": os.path.dirname(rpgpaths.RPG_ROOT), "save_dir": rpgpaths.SAVE_DIR, "state": os.path.exists(STATE_PATH),
             "local_voices": sorted(providers.local_voices()), "edge_ready": providers.venv_ready("edge-tts")}

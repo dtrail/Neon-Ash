@@ -4,6 +4,7 @@
     python3 start.py                 start, Ctrl+C ends it
     python3 start.py --background    start and give the terminal back
     python3 start.py --stop          end a game in the background
+    python3 start.py --update        get the newest version, the save stays as it is
     --port 8001, --no-browser
 """
 import os
@@ -40,17 +41,47 @@ def show(url):
         webbrowser.open(url)
 
 
+def update(url, port, running):
+    """The game replaces itself. One that was running goes on afterwards, in the background."""
+    sys.path.insert(0, os.path.join(HERE, "game"))
+    import update as updater
+    mine = bool(running) and os.path.realpath(running.get("folder") or HERE) == os.path.realpath(HERE)  # another copy of the game may be at this port
+    stopped = []
+
+    def stop():
+        if mine and ask(url, "api/stop", post=True):
+            stopped.append(True)
+            for _ in range(40):
+                if not ask(url, "api/health"):
+                    break
+                time.sleep(0.25)
+    try:
+        updater.run(stop)
+        code = 0
+    except updater.Failed as e:
+        print(f"The update did not work, nothing was changed.\n{e}", file=sys.stderr)
+        code = 1
+    if stopped:
+        return subprocess.run([sys.executable, os.path.join(HERE, "start.py"), "--background", "--no-browser", "--port", str(port)], check=False).returncode or code
+    return code
+
+
 def main():
     p = argparse.ArgumentParser(description="Neon Ash, a cyberpunk text RPG in your browser")
     p.add_argument("--port", type=int, default=int(os.environ.get("NEON_ASH_PORT", "8001")))
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--background", action="store_true")
-    p.add_argument("--stop", action="store_true")
+    p.add_argument("--stop", action="store_true", help="end a game in the background")
+    p.add_argument("--update", action="store_true", help="get the newest version, the save stays as it is")
+    p.add_argument("command", nargs="?", choices=["update", "stop"], help="the same without the dashes")
     a = p.parse_args()
     os.environ["NEON_ASH_PORT"] = str(a.port)
     url = f"http://127.0.0.1:{a.port}/"
-    running = (ask(url, "api/health") or {}).get("game") == "Neon Ash"
-    if a.stop:
+    health = ask(url, "api/health") or {}
+    running = health.get("game") == "Neon Ash"
+    if a.update or a.command == "update":
+        return update(url, a.port, health if running else None)
+    if a.stop or a.command == "stop":
         print("Neon Ash ends." if running and ask(url, "api/stop", post=True) else "Neon Ash is not running.")
         return 0
     if running:

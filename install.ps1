@@ -41,6 +41,8 @@ function Install-NeonAsh {
     Expand-Archive "$new\game.zip" $new -ErrorAction Stop
     $fresh = Get-ChildItem $new -Directory | Select-Object -First 1
     if (-not $fresh -or -not (Test-Path "$($fresh.FullName)\start.py")) { Write-Host 'The download is incomplete, nothing was changed.'; return }
+    # which version this is, for "start.py --update"
+    try { & $python -c 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).comment.decode())' "$new\game.zip" | Set-Content "$($fresh.FullName)\.version" -Encoding ascii } catch { }
     if (Test-Path $dir) {  # the version before stays in neon-ash.old
         & $python "$dir\start.py" --stop | Out-Null
         Start-Sleep 1
