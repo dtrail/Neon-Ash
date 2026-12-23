@@ -4,6 +4,7 @@ A text RPG in your browser, in a dark cyberpunk city **or in any world you can t
 does the rest: it rolls the dice, runs fights and shops, keeps your money, wounds, gear and jobs, draws the map, and can read every
 scene aloud with a voice for each character.
 Driven by great sounds and music the game offers an immersive and free experience for everyone. 
+Play solo or with friends! 
 
 **🌍 Generate your own worlds:** write down one idea, for example *"pirates in a sea of clouds"*, and the world generator builds a playable
 world from it: places with a map, roles to choose from, opponents, factions and shops full of fitting goods. [How it works](#your-own-world)
