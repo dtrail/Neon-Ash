@@ -122,6 +122,7 @@ Raising a skill to level N costs N XP (tab "Character").
   and is back with the others by going to where they are. In the middle of a fight nobody is left behind.
 - **Round:** everybody enters what their character does. The clock starts with the first entry (90 seconds, the host can set 30 to 300). When all have
   entered something it begins at once. Until then an entry can be taken back. Then each player gets a turn of their own.
+- **Making plans:** everybody sees what the others have entered. What you write under *💬 Chat* only the players read: no turn, nothing happens in the story.
 - **Order:** whoever enters something first goes first. In a fight it is the initiative: 2d6 + REF, rolled once when the fight begins.
 - Whoever enters nothing stands still, and can be attacked in a fight. Nobody waits for a device that is not connected.
 - **Fights:** each opponent strikes once in a round, spread over all who still stand. Whoever falls to 0 HP is out of action until the fight is over, and gets

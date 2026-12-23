@@ -120,6 +120,7 @@ Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 - Bis zu vier spielen mit, jeder am eigenen Gerät. Die Gruppe bleibt immer zusammen: ein Ort, eine Szene.
 - **Runde:** Jeder gibt ein, was seine Figur tut. Mit der ersten Eingabe läuft die Uhr (90 Sekunden, der Gastgeber stellt 30 bis 300 ein).
   Haben alle etwas eingegeben, geht es sofort los. Bis dahin lässt sich die Eingabe zurücknehmen. Danach bekommt jeder seinen eigenen Zug.
+- **Absprechen:** Alle sehen, was die anderen eingegeben haben. Was ihr unter *💬 Chat* schreibt, lesen nur die Spieler: kein Zug, und in der Geschichte passiert nichts.
 - **Reihenfolge:** Wer zuerst etwas eingibt, ist zuerst dran. Im Kampf zählt die Initiative: 2W6 + REF, einmal zu Beginn des Kampfes gewürfelt.
 - Wer nichts eingibt, steht still und kann im Kampf angegriffen werden. Auf Geräte ohne Verbindung wartet niemand.
 - **Kampf:** Jeder Gegner schlägt einmal pro Runde zu, verteilt auf alle, die noch stehen. Wer auf 0 HP fällt, ist außer Gefecht, bis der Kampf vorbei

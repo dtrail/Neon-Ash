@@ -213,6 +213,8 @@ def shut():
             door.httpd.shutdown()
             door.httpd.server_close()
             door.httpd = None
+    import tabletalk
+    tabletalk.clear()  # whoever comes with the next code does not read what was said before
 
 
 def _seconds():

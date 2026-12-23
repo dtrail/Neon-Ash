@@ -127,6 +127,52 @@ class RoundTests(unittest.TestCase):
             self.played()
         self.assertEqual(["NEW in the group: Nova" in self.request(n) for n in range(4)], [True, False, False, False])
 
+    def talk(self, body=None, seat=True):
+        if seat:
+            status, raw = self.kira.ask("POST" if body else "GET", "/api/table", body)
+            return status, json.loads(raw)
+        r = self.host.post("/api/table", body) if body else self.host.get("/api/table")
+        return r.status_code, r.json()
+
+    def test_the_others_see_what_somebody_has_chosen(self):
+        self.guest(cmd=["act", "--pick", "Umsehen"])
+        for row, text, pick in ((self.host.get("/api/round").json()["players"][1], "Umsehen", ["--pick", "Umsehen"]),
+                                (json.loads(self.kira.ask("GET", "/api/round")[1])["players"][1], None, None)):  # one's own is there already
+            self.assertEqual((row["what"], row.get("text"), row.get("pick")), ("in", text, pick))
+        self.guest(round="back")
+        self.assertNotIn("text", self.host.get("/api/round").json()["players"][1])
+
+    def test_the_players_talk_among_themselves(self):
+        stamp = self.host.get("/api/round").json()["stamp"]
+        self.assertEqual(self.talk({"writing": True})[0], 200)
+        self.assertEqual(self.host.get("/api/round").json()["talk"]["writing"], ["Nova"])
+        self.assertEqual(json.loads(self.kira.ask("GET", "/api/round")[1])["talk"]["writing"], [])
+        self.assertEqual(self.talk({"text": " Links oder <b>rechts</b>? "})[0], 200)
+        self.assertEqual(self.talk({"text": "Links"}, seat=False)[0], 200)
+        now = self.host.get("/api/round").json()
+        self.assertNotEqual(now["stamp"], stamp)
+        self.assertEqual((now["talk"]["last"], now["talk"]["writing"], now["left"], rounds._moves, self.seen), (2, [], None, {}, []))  # no turn, no clock
+        self.assertEqual([(m["name"], m["text"], m["me"]) for m in self.talk()[1]["messages"]], [("Nova", "Links oder <b>rechts</b>?", True), ("Godis", "Links", False)])
+        self.guest(text="Ich gehe los")
+        self.host.post("/api/play", {"text": "Ich auch"})
+        self.played()
+        self.assertNotIn("rechts", json.dumps(self.seen) + json.dumps(self.state()))  # the game master never reads it
+
+    def test_talk_has_limits_and_an_end(self):
+        import tabletalk
+        self.assertEqual(self.talk({"text": "  "})[0], 400)
+        self.assertEqual(test_party.Device(self.httpd.server_port).ask("GET", "/api/table")[0], 401)
+        self.talk({"text": "x" * 900})
+        self.assertEqual(len(self.talk()[1]["messages"][0]["text"]), tabletalk.LONGEST)
+        self.assertEqual([self.talk({"text": "y"})[0] for _ in range(tabletalk.MANY)][-1], 429)
+        self.assertEqual(self.talk({"text": "z"}, seat=False)[0], 200)  # only the one who floods has to wait
+        before = self.talk()[1]["table"]
+        party.shut()
+        self.assertEqual(self.talk({"text": "?"}, seat=False)[0], 409)
+        self.assertIsNone(self.host.get("/api/round").json()["talk"])
+        after = self.talk(seat=False)[1]
+        self.assertEqual((after["messages"], after["table"] == before), ([], False))
+
     def test_the_clock_and_who_stands_still(self):
         self.guest(text="Ich klettere auf das Dach")
         rounds._end = time.monotonic()

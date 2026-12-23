@@ -26,6 +26,7 @@ import party  # noqa: E402
 import music  # noqa: E402
 import providers  # noqa: E402
 import rounds  # noqa: E402
+import tabletalk  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
 import speech  # noqa: E402
@@ -1003,6 +1004,21 @@ def api_round(seen: str = "", wait: float = 0):
         time.sleep(0.25)
 
 
+@app.get("/api/table")
+def api_table():
+    return tabletalk.messages()
+
+
+@app.post("/api/table")
+def api_say_at_the_table(data: dict):
+    """{"text": to the other players} or {"writing": true}: somebody is at the keys. No turn, and the game master never reads it."""
+    if data.get("writing"):
+        tabletalk.writes()
+        return {"success": True}
+    tabletalk.say(data.get("text"))
+    return tabletalk.messages()
+
+
 @app.post("/api/turn/stop")
 def api_turn_stop():
     gm.stop()
@@ -1949,6 +1965,8 @@ def guest_play(data: dict):
 party.door.get("/api/latest_scene")(api_latest_scene)
 party.door.get("/api/turn")(api_turn)
 party.door.get("/api/round")(api_round)
+party.door.get("/api/table")(api_table)
+party.door.post("/api/table")(api_say_at_the_table)
 party.door.get("/api/tts_line")(api_tts_line)
 party.door.get("/img/{name}")(get_image)
 party.door.get("/map.svg")(map_svg)

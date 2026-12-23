@@ -13,6 +13,7 @@ import time
 import gm
 import party
 import rpgpaths
+import tabletalk
 from i18n import t
 
 SECONDS, LEAST, MOST = 90, 30, 300
@@ -91,6 +92,7 @@ def enter(args):
         text = engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in (args[2:] if args[0] == "--say" else args) if a not in ("--pick", "--use"))
         _moves.pop(seat, None)  # entered anew: at the end of the line
         _moves[seat] = {"args": args, "text": text}
+        tabletalk.writes(False)
         if _end is None:
             _looked = time.monotonic()
             _end = _looked + seconds()
@@ -250,11 +252,12 @@ def press(what):
 def view():
     """What the page of this seat shows of the round."""
     state, me = saved(), rpgpaths.seat()
+    talk, my_spot = tabletalk.view(state), rpgpaths.spot_of(state, me)
     with _lock:
         there = seats(state)
         there += [s for s in _moves if s not in there] if there or _running else []
         if len(there) < 2 and not _running:
-            return {"together": False, "running": False}
+            return {"together": False, "running": False, "talk": talk}
         rows = []
         for s in _order + [x for x in there if x not in _order] if _running else there:
             p = rpgpaths.player_at(state, s)
@@ -262,10 +265,11 @@ def view():
                 continue
             what = ("now" if s == _now else "done" if s in _done else "next" if s in _queue else "still") if _running else "in" if s in _moves else "open"
             rows.append({"name": p.get("name"), "me": s == me, "paused": s in _rest, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else what} | (
-                {"initiative": _initiative[s]} if _running and s in _initiative else {}))
+                {"initiative": _initiative[s]} if _running and s in _initiative else {}) | (  # what the others have chosen: that is how a group finds a plan
+                {"text": _moves[s]["text"], "pick": _moves[s]["args"] if rpgpaths.spot_of(state, s) == my_spot else None} if s in _moves and s != me and not _running else {}))
         return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me),
                 "left": max(0, round(_end - time.monotonic())) if _end is not None and not _running else None, "seconds": seconds(),
-                "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "number": _round}
+                "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "number": _round, "talk": talk}
 
 
 def stamp(seen):

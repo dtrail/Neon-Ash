@@ -667,5 +667,17 @@
   "w_party_shut": "Close the game for others",
   "w_party_remove": "Remove",
   "w_party_remove_ask": "Remove {name}? Their character is gone for good.",
-  "w_party_no_char": "no character yet"
+  "w_party_no_char": "no character yet",
+  "w_talk_open": "Chat",
+  "w_talk_title": "Among the players",
+  "w_talk_hint": "Only the players read this. It costs no turn, and nothing happens in the story.",
+  "w_talk_input": "Message to the others",
+  "w_talk_send": "Send",
+  "w_talk_empty": "Nobody has written anything yet.",
+  "w_talk_new": "{n} new",
+  "w_talk_writes": "{name} is writing …",
+  "w_round_writes": "is writing …",
+  "talk_host": "Host",
+  "talk_nobody": "Nobody else is here.",
+  "talk_slower": "That was a lot at once. Wait a few seconds."
 }

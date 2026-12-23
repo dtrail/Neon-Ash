@@ -206,6 +206,8 @@ Up to four play, each on a device of their own. Only the host installs the game,
 3. Everybody makes a character. Then you play in rounds, see the [rules](docs/rules.md).
 
 - Everybody can be at a place of their own: the map shows where the others are, and you meet again when you go there.
+- **Making plans:** you see what the others have chosen, their name is on the button they pressed, and who is writing just now. *💬 Chat* is for the
+  players among themselves: it costs no turn, and the game master never reads it.
 - *⏸ Pause* stops the clock of the round for all.
 - The link is another one each time. Whoever comes back with the same name gets their character back.
 - What goes over the internet runs through Cloudflare, encrypted on the way. Only the page for guests can be reached.

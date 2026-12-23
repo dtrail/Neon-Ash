@@ -667,5 +667,17 @@
   "w_party_shut": "Spiel für andere schließen",
   "w_party_remove": "Entfernen",
   "w_party_remove_ask": "{name} entfernen? Die Figur ist dann endgültig weg.",
-  "w_party_no_char": "noch keine Figur"
+  "w_party_no_char": "noch keine Figur",
+  "w_talk_open": "Chat",
+  "w_talk_title": "Unter den Spielern",
+  "w_talk_hint": "Das lesen nur die Spieler. Es kostet keinen Zug, und in der Geschichte passiert nichts.",
+  "w_talk_input": "Nachricht an die anderen",
+  "w_talk_send": "Senden",
+  "w_talk_empty": "Noch hat niemand etwas geschrieben.",
+  "w_talk_new": "{n} neu",
+  "w_talk_writes": "{name} schreibt …",
+  "w_round_writes": "schreibt …",
+  "talk_host": "Gastgeber",
+  "talk_nobody": "Es ist niemand sonst da.",
+  "talk_slower": "Das war viel auf einmal. Warte ein paar Sekunden."
 }
