@@ -17,6 +17,7 @@ import hashlib
 import sys
 import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decide  # noqa: E402
 import gm  # noqa: E402
 import hud  # noqa: E402
 import mapview  # noqa: E402
@@ -847,7 +848,7 @@ def index_page(guest=False):
     page = page.replace("__GEMINI_FALLBACK__", json.dumps(GEMINI_TTS_MODELS))
     page = page.replace("__ELEVEN_FALLBACK__", json.dumps(ELEVEN_MODELS))
     page = page.replace("__GUEST__", json.dumps(guest))
-    page = page.replace("__PROVIDERS__", json.dumps(gm.PROVIDERS))
+    page = page.replace("__PROVIDERS__", json.dumps(gm.PROVIDERS)).replace("__DECIDERS__", json.dumps(decide.PROVIDERS))
     page = page.replace("__TEXTS__", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
     return Response(page, "text/html; charset=utf-8")
 
@@ -860,7 +861,8 @@ def api_get_settings():
     sett["stored_keys"] = [k for k in SECRET_KEYS if sett.get(k)]
     for k in SECRET_KEYS:
         sett[k] = ""
-    sett.pop("gm_models", None)  # they hold keys too: /api/gm
+    sett.pop("gm_models", None)  # they hold keys too: /api/gm, /api/decide
+    sett.pop("decide", None)
     return sett
 
 SECRET_KEYS = ("gemini_api_key", "elevenlabs_api_key", "azure_api_key", "speech_key", "cloudflare_api_token", "pollinations_token")
@@ -881,7 +883,7 @@ def api_save_settings(data: dict):
         if k in ("voices", "elevenlabs_voices") and isinstance(v, dict) and isinstance(current.get(k), dict):
             m = dict(current[k]); m.update({kk: vv for kk, vv in v.items() if vv})
             merged[k] = m
-        elif k in ("characters", "stored_keys", "gm_models", "speech_voices", "speech_languages"):
+        elif k in ("characters", "stored_keys", "gm_models", "decide", "speech_voices", "speech_languages"):
             continue  # registry lives in characters.json, the others have their own addresses: /api/gm, /api/speech/…
         else:
             merged[k] = v
@@ -1039,6 +1041,38 @@ def api_save_gm(data: dict):
     sett["gm_models"] = gm.merged(data.get("models"), sett.get("gm_models"))
     save_json(SETTINGS_PATH, sett)
     return {"models": gm.public(sett)}
+
+
+def _decider(sett):
+    c, conn = sett.get("decide") or {}, decide.connection(sett)
+    return {"url": c.get("url") or "", "model": c.get("model") or "", "stored": bool(conn and conn["key"])}
+
+
+@app.get("/api/decide")
+def api_decide():
+    return _decider(_settings_or_empty())
+
+
+@app.post("/api/decide")
+def api_save_decide(data: dict):
+    """{"url", "model", "key"}, an empty key = the stored one, an empty model = off. {"test": true}: one real question."""
+    sett = _settings_or_empty()
+    if "url" in data:
+        new = gm.merged([data | {"id": "decide"}], [(sett.get("decide") or {}) | {"id": "decide"}])
+        sett["decide"] = {k: new[0][k] for k in ("url", "model", "key")} if new and new[0]["model"] else {}
+        save_json(SETTINGS_PATH, sett)
+        decide._rest_until = 0.0
+    if not data.get("test"):
+        return _decider(sett)
+    conn, start = decide.connection(sett), time.monotonic()
+    if not conn:
+        raise HTTPException(status_code=400, detail=i18n.t("gm_err_model"))
+    try:
+        p = decide.yes(decide.ask(conn, "Ahmed walks out of the bar without paying the 30 credits. Juna shouts after him.",
+                                  {"owes": {"type": "noul", "instructions": "Does Ahmed owe Juna money?"}}).get("owes"))
+    except (OSError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"{conn['model']}: {e}")
+    return _decider(sett) | {"seconds": round(time.monotonic() - start, 1), "right": p is not None and p > 0.5}
 
 
 def _connection(data):

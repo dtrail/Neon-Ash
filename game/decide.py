@@ -1,0 +1,114 @@
+"""A decision model as a second opinion on every scene (optional). It writes nothing: it gets the scene and fixed questions and answers with
+probabilities, all of them in one request of about half a second. What follows from that is decided and booked by the scripts (turn.py).
+Without one, or when it does not answer, the game goes by its own rules."""
+import http.client
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+import rpgpaths
+
+GOOGLE, NVIDIA = "generativelanguage.googleapis.com", "integrate.api.nvidia.com"
+PROVIDERS = [  # name, address, where to get a key, a model that fits
+    ("Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey", "gemini-decision-1"),
+    ("OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys", "perplexity/pplx-decider-v1.3:free"),
+    ("NVIDIA", "https://integrate.api.nvidia.com/v1", "https://build.nvidia.com/", "nvidia/nemotron-3.5-decision-8b"),
+]
+PATIENCE, REST = 5, 120  # seconds for an answer; so long it is left alone after it has failed
+_rest_until = 0.0
+
+
+def connection(sett):
+    """{"url", "model", "key"} | None. Without a key of its own it takes the one that is stored for the same provider."""
+    c = sett.get("decide") if isinstance(sett.get("decide"), dict) else {}
+    if not c.get("url") or not c.get("model"):
+        return None
+    host = urlsplit(c["url"]).hostname
+    key = c.get("key") or next((m["key"] for m in sett.get("gm_models") or [] if isinstance(m, dict) and m.get("key") and urlsplit(m.get("url") or "").hostname == host), "")
+    return {"url": c["url"].rstrip("/"), "model": c["model"], "key": key or (sett.get("gemini_api_key") if host == GOOGLE else "") or ""}
+
+
+def ask(conn, state, questions):
+    """-> {question: {"noul": 0-1} | {"choice", "probabilities"}}. Raises OSError or ValueError with the reason."""
+    host, body = urlsplit(conn["url"]).hostname, {"model": conn["model"], "questions": questions}
+    headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+    if host == GOOGLE:
+        url, headers["x-goog-api-key"] = f"https://{GOOGLE}/v1beta/decisions", conn["key"]
+        body["input"] = state
+    else:
+        url, body["state"] = conn["url"] + ("/systemone" if host == NVIDIA else "/decisions"), state
+        if conn["key"]:
+            headers["Authorization"] = f"Bearer {conn['key']}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), headers), timeout=PATIENCE) as r:
+            found = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        import gm
+        reason = gm._reason(e.read().decode("utf-8", "replace"))
+        raise ValueError(f"{e.code} {reason.replace(conn['key'], '…') if conn['key'] else reason}")
+    except http.client.HTTPException as e:
+        raise OSError(type(e).__name__)
+    if not isinstance(found, dict) or not isinstance(found.get("answers"), dict):
+        raise ValueError("no answers")
+    return {k: v for k, v in found["answers"].items() if isinstance(v, dict)}
+
+
+def yes(answer):
+    p = (answer or {}).get("noul")
+    return p if isinstance(p, (int, float)) and not isinstance(p, bool) else None
+
+
+def questions(player, people, options):
+    """What is asked about a scene. player = the name, people = who may be owed something, options = what the next buttons say."""
+    noul = lambda text, true, false: {"type": "noul", "instructions": f"{text} Yes means: {true}. No means: {false}."}  # noqa: E731
+    out = {"handed": noul(f"Does somebody hand a thing over to {player} in this scene, so that {player} has it now?", f"{player} receives an object and keeps it",
+                          "nothing is handed over, only shown or offered for a price, or it is food, a drink or a gesture")}
+    for n, who in enumerate(people):
+        out[f"owes{n}"] = noul(f"Does {player} owe {who} money or a favour after this scene that is not settled?", "a concrete unpaid bill, loan, damage or promised favour is named",
+                               "nothing is owed, or it was paid")
+        out[f"mood{n}"] = {"type": "choice", "instructions": f"How does what {player} did in this scene change what {who} thinks of {player}?", "criteria": {
+            "worse": f"{who} is angry, insulted, cheated or disappointed", "same": "no real change: small talk, teasing, ordinary business, usual politeness",
+            "better": f"{who} is deeply grateful or impressed, or trusts {player} clearly more"}}
+    for n, label in enumerate(options):
+        out[f"roll{n}"] = noul(f"The player could do this next: \"{label}\". Is the outcome really uncertain, so that dice should decide?",
+                               "somebody or something works against it, it is dangerous, secret or forbidden, or it could bring money",
+                               "an everyday action that simply works, like walking out, going somewhere, sitting down, asking or looking")
+    return out
+
+
+def scene(sett, raw, state):
+    """The second opinion on what the game master has just written -> {} or {"handed", "owes": {name: p}, "mood": {name: [what, p]}, "rolls": {label: p}}."""
+    global _rest_until
+    conn, player = connection(sett), (state or {}).get("player") or {}
+    if not conn or not player.get("name") or time.monotonic() < _rest_until:
+        return {}
+    import engine
+    import scene_tags
+    import turn
+    text, opts = turn.parse(raw)
+    text = scene_tags.normalize_scene(text)
+    mine = [str(n) for _, p in [("", player), *rpgpaths.others(state)] for n in (p.get("name"), p.get("handle"), str(p.get("name") or "").split(" ")[0]) if n]
+    known = [*(n for n in scene_tags.speakers(text) if n != "Narrator"), *(x["name"] for x in engine.present(state)), *engine.contacts(state)]
+    people = [n for n in dict.fromkeys(known) if not any(engine.same(n, m) for m in mine) and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text)][:3]
+    labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()][:4]
+    labels = [o["label"] for o in map(turn.option, labels) if o.get("check")]
+    name = str(player["name"]).split(" ")[0]
+    told = f"(\"You\", \"du\" and {', '.join(n for n in mine[:3] if n != name) or name} are {name}, the player.)\nThe player did: " + str(
+        rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "–")[:400] + "\n" + text[:6000]
+    try:
+        got = ask(conn, told, questions(name, people, labels))
+    except (OSError, ValueError) as e:
+        _rest_until = time.monotonic() + REST
+        print(f"decide.py: {conn['model']}: {e}")
+        return {}
+    mood = {}
+    for n, who in enumerate(people):
+        a = got.get(f"mood{n}") or {}
+        p = (a.get("probabilities") or {}).get(a.get("choice")) if isinstance(a.get("probabilities"), dict) else None
+        if a.get("choice") in ("worse", "better") and isinstance(p, (int, float)):
+            mood[who] = [a["choice"], round(p, 3)]
+    return {"handed": yes(got.get("handed")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
+            "rolls": {x: yes(got.get(f"roll{n}")) for n, x in enumerate(labels)}}

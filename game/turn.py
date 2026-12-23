@@ -28,6 +28,7 @@ import hud  # noqa: E402
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
 import scene_tags  # noqa: E402
+import ties  # noqa: E402
 
 KEYS = ("ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB")
 ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE"}
@@ -72,7 +73,7 @@ KEYS_LEFT = re.compile(r"(?:\s+(?:" + "|".join(KEYS) + r")\b:?)+\s*$")  # 'Pay h
 TAG_RE = re.compile(r"\s*\[([^\[\]]*\d[^\[\]]*)\]")  # a tag with a number, anywhere
 
 
-def option(label):
+def option(label, scene=""):
     """'Hack the drone [Hacking 10]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 10]}."""
     label = KEYS_LEFT.sub("", label).strip()
     for where in (CHECK_RE, CHECK_FIRST):  # some models put it in front
@@ -83,7 +84,7 @@ def option(label):
             break
     if not check:  # '[Love 10]': no skill of this game, so no roll and nothing on the button that looks like one
         label = TAG_RE.sub("", label).strip() or label
-    if check and engine.harmless(label, check[0]):
+    if check and (engine.harmless(label, check[0]) or engine.walking(label, scene)):
         check = None
     return {"label": label, "event": slug(label)} | ({"check": check} if check else {})
 
@@ -106,6 +107,11 @@ def handed_over(text, orders, before, book):
         if new and (engine.is_money(new) or any(isinstance(x, dict) and handover.core(x.get("name")) == handover.core(new) for x in p.get("inventory") or [])
                     or engine.item_gain(["item", "add", new]) > engine.TRIFLE):  # things of value are never just given
             new = None
+        sure = (book.get("judged") or {}).get("handed")
+        if sure is not None:  # the second opinion: it knows better whether, but only the text can say what
+            new = None if sure < 0.3 else new or (handover.loose(text, names(p)) if sure > 0.9 else None)
+            if new and (engine.is_money(new) or engine.item_gain(["item", "add", new]) > engine.TRIFLE):
+                new = None
     if was and any(a[:2] == ["item", "add"] for a in has):
         late = lambda x: any(a[:2] == ["item", "add"] and len(a) > 2 and handover.core(a[2]) == was for a in engine.parse_do(x))  # noqa: E731
         orders = [x for line in orders for x in line.split("|") if not late(x)]
@@ -114,6 +120,28 @@ def handed_over(text, orders, before, book):
         state["player"].pop("handed", None)
         engine.save_state(state)
     return orders + ([f'item add "{new}"'] if new else []), new
+
+
+AMOUNT = re.compile(r"\b(\d{1,4})\s*(?:cr\b|credits?|coins?|gold|münzen|bucks|eddies)", re.I)
+
+
+YOUR_BILL = re.compile(r"\b(?:your|deine[nr]?|eure[nr]?)\s+(?:\w+\s+)?" + ties.DUE.pattern, re.I)
+
+
+def relations(text, judged, did, log):
+    """What the second opinion has seen and the game master has not written down: a new debt, somebody's anger or gratitude."""
+    state = engine.load_state()
+    p, changed = state["player"], False
+    for who, sure in (judged.get("owes") or {}).items():
+        if sure is not None and sure > (0.35 if YOUR_BILL.search(text) else 0.9) and not any(d.startswith("owe ") for d in did) and not ties.debts(ties.find(p, who)[1]):
+            found = [int(n) for n in AMOUNT.findall(text)]
+            what = ties.DUE.search(text)
+            changed = ties.owe(p, who, found[0] if len(set(found)) == 1 else None, what[0].lower() if what else "") or changed
+    for who, (what, sure) in (judged.get("mood") or {}).items():
+        if sure > 0.9 and not any(d.startswith(f"mood {who} ".lower()) for d in did):
+            changed = ties.feel(p, who, what == "better", log[-1] if log else "") or changed
+    if changed:
+        engine.save_state(state)
 
 
 def finish(raw):
@@ -149,6 +177,11 @@ def finish(raw):
     if engine.meet(opts["HERE"], [n for n in scene_tags.speakers(text) if n != "Narrator"], spot(before) != spot(engine.load_state())):
         opts["ALERT"].append(f"{i18n.t('fight_gone_title')}|{i18n.t('fight_gone')}|info")
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
+    if not repeated:
+        relations(text, book.get("judged") or {}, did, opts["LOG"])
+        now = engine.load_state()
+        if ties.walked_out(now, engine.present(before)):
+            engine.save_state(now)
     for title, what in problems:  # the scene may tell of a purchase or a find that never happened: player and next turn get the truth
         opts["ALERT"].append(f"{i18n.t(title)}|{what}|warning")
         opts["LOG"].append(what)
@@ -157,7 +190,11 @@ def finish(raw):
         if x not in logged:
             engine.log(x)
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()]
-    hud.save_scene(scene, [option(x) for x in labels[:4]], opts["LOOK"], "".join(opts["PLACE"][-1:]), opts["ALERT"], did)
+    options, sure = [option(x, text) for x in labels[:4]], (book.get("judged") or {}).get("rolls") or {}
+    for o in options:
+        if o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < 0.4 and not engine.foes(engine.load_state()):
+            o.pop("check")
+    hud.save_scene(scene, options, opts["LOOK"], "".join(opts["PLACE"][-1:]), opts["ALERT"], did)
     st, seen = rpgpaths.load_json(rpgpaths.STATE_PATH), before.get("pending_events")
     if isinstance(st, dict) and isinstance(st.get("pending_events"), list) and st["pending_events"]:
         # shown with this scene; only those: another one may have come in meanwhile

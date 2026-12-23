@@ -1,0 +1,152 @@
+"""What is between the player and others: debts, moods, and the decision model as a second opinion."""
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_world  # noqa: E402
+
+import decide  # noqa: E402
+import engine  # noqa: E402
+import gm  # noqa: E402
+import hud  # noqa: E402
+import rpgpaths  # noqa: E402
+import server  # noqa: E402
+import ties  # noqa: E402
+import turn  # noqa: E402
+
+
+class TiesTests(test_world.Base):
+    def tell(self, text, action="x", judged=None, **more):
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": action, "at": 1, "did": []} | ({"judged": judged} if judged else {}) | more)
+        turn.finish(text if "ACTIONS" in text else text + "\nACTIONS: A | B")
+        return self.me()
+
+    def me(self):
+        return engine.load_state()["player"]
+
+    def facts(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            engine.main(["status"])
+        return out.getvalue()
+
+    def pages(self):
+        return json.dumps(hud.page(engine.load_state(), lambda items: ({}, False)), ensure_ascii=False)
+
+    def test_a_bill_stays_until_it_is_paid(self):
+        have = self.tell('[Juna|f|calm]: "Das macht dreißig."\nHERE: Juna\nDO: owe "Juna" 30 "bar tab"')["credits"]
+        self.assertEqual(ties.debts(ties.of(self.me())["Juna"]), [{"what": "bar tab", "amount": 30}])
+        self.assertIn("owes Juna 30", self.facts())
+        self.assertIn('"settle", "Juna"', self.pages())
+        self.tell('[Juna|f|calm]: "Deine Rechnung ist noch offen, mein Lieber."\nHERE: Juna\nDO: owe "Juna" 30 "the bar tab"')
+        self.assertEqual(len(ties.debts(ties.of(self.me())["Juna"])), 1)  # the same one
+        self.tell('[Narrator]: Du behauptest, längst bezahlt zu haben.\nHERE: Juna\nDO: owe done "Juna"', "Ich habe doch schon bezahlt")
+        self.assertEqual(ties.money(ties.of(self.me())["Juna"]), 30)  # words alone
+        me = self.tell("[Narrator]: Der Regen schlägt dir ins Gesicht, hinter dir fällt die Tür zu.\nHERE: nobody")
+        self.assertEqual((ties.of(me)["Juna"]["mood"], ties.money(ties.of(me)["Juna"])), (-1, 30))
+        self.assertIn("left without paying", self.facts())
+        me = self.tell("[Narrator]: Die Gasse liegt still da, nur der Regen ist zu hören.\nHERE: nobody")
+        self.assertEqual(ties.of(me)["Juna"]["mood"], -1)  # only once
+        me = self.tell('[Narrator]: Du legst das Geld auf den Tresen, Juna zählt nach.\nHERE: Juna\nDO: owe done "Juna" | credits -30', "Ich zahle")
+        self.assertEqual((ties.money(ties.of(me)["Juna"]), me["credits"]), (0, have - 30))
+        engine.main(["payment", str(engine.load_state()["payments"][-1]["at"])])  # taken back: the debt is there again
+        self.assertEqual((ties.money(ties.of(self.me())["Juna"]), self.me()["credits"]), (30, have))
+
+    def test_the_button_pays(self):
+        have = self.tell('[Juna|f|calm]: "Dreißig."\nHERE: Juna\nDO: owe "Juna" 30 "bar tab"')["credits"]
+        engine.main(["settle", "Juna"])
+        engine.main(["settle", "Juna"])
+        self.assertEqual((self.me()["credits"], ties.debts(ties.of(self.me())["Juna"])), (have - 30, []))
+        self.assertIn("paid Juna", self.facts())
+        me = self.tell('[Narrator]: Juna steckt die Scheine ein und nickt.\nHERE: Juna\nDO: credits -30 | owe done "Juna"')
+        self.assertEqual(me["credits"], have - 30)  # not twice
+        self.tell('[Narrator]: Du stehst im Regen vor der Bar und wartest.\nHERE: nobody\nDO: owe "Juna" 20 "drinks"')
+        engine.main(["settle", "Juna"])
+        self.assertEqual(ties.money(ties.of(self.me())["Juna"]), 20)  # she is not here
+
+    def test_a_favour_takes_a_deed(self):
+        self.tell('[Narrator]: Du gibst Juna dein Wort.\nHERE: Juna\nDO: owe "Juna" "a favour"')
+        self.tell('[Narrator]: Du redest dich heraus, und Juna seufzt nur.\nHERE: Juna\nDO: owe done "Juna"')
+        self.assertEqual(len(ties.debts(ties.of(self.me())["Juna"])), 1)
+        self.tell('[Narrator]: Der Server ist offen, Juna strahlt über das ganze Gesicht.\nHERE: Juna\nDO: owe done "Juna"', rolls=[{"on": "Hacking", "ok": True, "dv": 10}])
+        self.assertEqual(ties.debts(ties.of(self.me())["Juna"]), [])
+
+    def test_moods_move_one_step_a_scene(self):
+        for n in range(5):
+            self.tell(f'[Narrator]: Szene {n}: {"abcde"[n] * 40}, Juna funkelt dich an.\nHERE: Juna\nDO: mood "Juna" worse "insulted" | mood "Juna" worse "again"')
+            self.assertEqual(ties.of(self.me())["Juna"]["mood"], -min(3, n + 1))
+        self.assertIn("hates", self.facts())
+
+    def test_walking_out_is_never_rolled(self):
+        check = lambda label, scene="": bool(turn.option(label, scene).get("check"))  # noqa: E731
+        for easy in ("Leave the bar [Athletics 10]", "Leave the Dataflow for Sector 2 [Stealth 10]", "Follow Ahmed to sector 2 [Athletics 10]", "Die Bar verlassen [Athletics 12]", "Zum Bahnhof gehen [Athletics 10]"):
+            self.assertFalse(check(easy), easy)
+        for hard in ("Sneak out of the bar [Stealth 10]", "Leave through the window past the guards [Athletics 10]", "An den Wachen vorbei gehen [Stealth 12]", "Follow the drone unseen [Stealth 10]", "Climb the wall [Athletics 10]"):
+            self.assertTrue(check(hard), hard)
+        self.assertTrue(check("Leave the bar [Athletics 10]", "Two thugs block the door."))
+        engine.main(["foe", "Wache", "normal"])
+        self.assertTrue(check("Leave the bar [Athletics 10]"))
+
+    def test_the_second_opinion(self):
+        me = self.tell('[Narrator]: Juna winkt dir nach. "Zahl erst mal deine Rechnung", ruft sie.\nHERE: Juna\nACTIONS: Lift the crate [Athletics 10] | Hack the door [Hacking 12] | Go',
+                       judged={"handed": 0.01, "owes": {"Juna": 0.97}, "mood": {"Juna": ["worse", 0.95]}, "rolls": {"Lift the crate": 0.1, "Hack the door": 0.99}})
+        self.assertEqual(ties.of(me)["Juna"], {"owes": [{"what": "rechnung"}], "mood": -1})
+        self.assertEqual([bool(a.get("check")) for a in rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)["actions"]], [False, True, False])
+        me = self.tell("[Narrator]: Juna legt einen Datenträger auf den Tresen, er gehört jetzt dir.\nHERE: Juna", judged={"handed": 0.98, "owes": {"Juna": 0.5}, "mood": {"Juna": ["better", 0.7]}, "rolls": {}})
+        self.assertEqual((me["inventory"][-1]["name"], ties.of(me)["Juna"]["mood"]), ("Datenträger", -1))
+        n = len(me["inventory"])
+        self.assertEqual(len(self.tell("[Narrator]: Juna hands you a scanner and takes it back at once.\nHERE: Juna", judged={"handed": 0.05})["inventory"]), n)
+
+    def test_the_bar_tab_of_ahmed(self):
+        """Juna only teases, the next scene is about somebody else, and both have left: it is not forgotten."""
+        judged = {"handed": 0.26, "owes": {"Juna": 0.4}, "mood": {}, "rolls": {}}
+        me = self.tell("[Juna|f|sardonic]: \"Don't go getting yourself turned into scrap metal before you've paid off your bar tab.\"\nHERE: Juna", judged=judged)
+        self.assertEqual(ties.of(me)["Juna"], {"owes": [{"what": "tab"}]})
+        me = self.tell("[Narrator]: Ihr tretet hinaus in den Regen, die Tür fällt ins Schloss.\nHERE: nobody", judged={"owes": {}})
+        self.assertEqual(ties.of(me)["Juna"]["mood"], -1)
+        self.assertIn("something, no price named yet (tab)", self.facts())
+        self.assertIn("left without paying", self.pages())
+        me = self.tell('[Juna|f|calm]: "Der Regen hört heute nicht mehr auf, was?"\nHERE: Juna', judged={"owes": {"Mira": 0.4}})
+        self.assertNotIn("Mira", ties.of(me))
+
+    def test_asking_it(self):
+        sett = {"gm_models": [{"url": "https://openrouter.ai/api/v1", "model": "m", "key": "K1"}], "gemini_api_key": "G",
+                "decide": {"url": "https://openrouter.ai/api/v1", "model": "d", "key": ""}}
+        self.assertEqual(decide.connection(sett)["key"], "K1")
+        self.assertEqual(decide.connection(sett | {"decide": {"url": "https://generativelanguage.googleapis.com/v1beta", "model": "g"}})["key"], "G")
+        self.assertEqual(decide.connection(sett | {"decide": {"url": "https://example.org/v1", "model": "g"}})["key"], "")  # never to somebody else
+        self.assertIsNone(decide.connection({}))
+        seen = []
+
+        def ask(conn, state, questions):
+            seen.append((state, questions))
+            return {"handed": {"noul": 0.2}, "owes0": {"noul": 0.95}, "mood0": {"choice": "worse", "probabilities": {"worse": 0.93}}, "roll0": {"noul": 0.1}}
+        raw = '[Narrator]: Juna schaut auf.\n[Juna|f|kalt]: "Und wer zahlt?"\nACTIONS: Rausgehen | Klettern [Athletics 10]'
+        with mock.patch.object(decide, "ask", ask), mock.patch.object(decide, "_rest_until", 0.0):
+            self.assertEqual(decide.scene(sett, raw, engine.load_state()), {"handed": 0.2, "owes": {"Juna": 0.95}, "mood": {"Juna": ["worse", 0.93]}, "rolls": {"Klettern": 0.1}})
+            self.assertEqual(decide.scene({}, raw, engine.load_state()), {})
+        self.assertEqual(len(seen), 1)
+        with mock.patch.object(decide, "ask", side_effect=OSError("gone")) as down, mock.patch.object(decide, "_rest_until", 0.0):
+            self.assertEqual([decide.scene(sett, raw, engine.load_state()) for _ in range(3)], [{}] * 3)
+            self.assertEqual(down.call_count, 1)  # nobody waits for it again and again
+
+    def test_the_settings_keep_the_key_to_themselves(self):
+        import client
+        host = client.Client()
+        saved = host.post("/api/decide", {"url": "https://openrouter.ai/api/v1", "model": "d", "key": "SECRET"}).json()
+        self.assertEqual(saved, {"url": "https://openrouter.ai/api/v1", "model": "d", "stored": True})
+        self.assertNotIn("SECRET", json.dumps([host.get("/api/decide").json(), host.get("/api/settings").json(), host.get("/api/gm").json()]))
+        host.post("/api/settings", {"decide": {}})
+        host.post("/api/decide", {"url": "https://openrouter.ai/api/v1", "model": "e", "key": ""})
+        self.assertEqual(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH)["decide"], {"url": "https://openrouter.ai/api/v1", "model": "e", "key": "SECRET"})
+        host.post("/api/decide", {"url": "https://example.org/v1", "model": "e", "key": ""})
+        self.assertEqual(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH)["decide"]["key"], "")
+        self.assertEqual(host.post("/api/decide", {"url": "", "model": ""}).json(), {"url": "", "model": "", "stored": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

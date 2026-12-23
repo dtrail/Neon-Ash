@@ -37,7 +37,7 @@ PLAYER_KEYS = {
     "name", "archetype", "gender", "hp", "max_hp", "essence", "essenz", "max_essence", "credits",
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
-    "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
+    "ties", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -56,6 +56,16 @@ def _num(v, default=0):
         return float(str(v).replace("+", "").split("/")[0])
     except ValueError:
         return default
+
+def engine_ties(st):
+    import ties
+    return ties.of(st.get("player"))
+
+
+def same_name(a, b):
+    import engine
+    return engine.same(a, b)
+
 
 def known_people(st):
     import engine
@@ -109,7 +119,7 @@ def view(st):
         "max_humanity": p.get("max_humanity"), "programs": p.get("programs") or [],
         "role": p.get("role") or p.get("archetype"), "role_rank": p.get("role_rank"),
         "handle": p.get("handle"), "red": str(st.get("ruleset", "")).startswith("neon_ash_red"),
-        "lite": st.get("ruleset") == "neon_ash_lite", "contacts": known_people(st),
+        "lite": st.get("ruleset") == "neon_ash_lite", "contacts": known_people(st) | {k: "" for k in engine_ties(st) if not any(same_name(k, x) for x in known_people(st))},
         "state": st,
     }
 
@@ -430,6 +440,18 @@ def is_attack(v, a):
     return isinstance(a, dict) and bool(a.get("check")) and a["check"][0] in ("attack", engine.weapon_at_hand(v["state"]["player"])[1])
 
 
+def between(p, name):
+    """'annoyed · you owe 30 Cr (bar tab)' for the list of people."""
+    import engine
+    _, tie = engine.ties.find(p, name)
+    mood, out = (tie or {}).get("mood"), []
+    if isinstance(mood, int) and mood:
+        out.append(t(f"mood_{max(-3, min(3, mood))}") + (f" ({tie['why']})" if tie.get("why") else ""))
+    for d in engine.ties.debts(tie):
+        out.append(t("debt", v=world.money(d["amount"]) if d.get("amount") else "?") + (f" ({d['what']})" if d.get("what") else ""))
+    return " · ".join(out)
+
+
 def to_oneself(action, player):
     """"Discuss the route with Ahmed" is an option for everybody but Ahmed. "Look at Ahmed's datapad" is one for Ahmed too."""
     names = {n for n in (player.get("name"), player.get("handle"), str(player.get("name") or "").split(" ")[0]) if n and len(str(n)) > 1}
@@ -454,6 +476,10 @@ def choice_row(v, actions):
     talk = engine.partner(v["state"]) if not fight else None
     if talk:
         extra.append(button(t("talk_end"), cmd=["act", t("talk_end_action", name=talk["name"])]))
+    for x in engine.present(v["state"]) if not fight else []:
+        name, tie = engine.ties.find(v["state"]["player"], x["name"])
+        if engine.ties.money(tie):
+            extra.append(button(t("debt_pay", name=name, v=world.money(engine.ties.money(tie))), cmd=["settle", name], enabled=_num(v["credits"]) >= engine.ties.money(tie)))
     return (fight + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
@@ -781,7 +807,7 @@ def tab_quests(v):
     if v["contacts"]:
         import engine
         far = {x["name"] for x in engine.reachable(v["state"])}
-        ch += [text(t("contacts"), "title")] + [{"type": "contact", "name": str(k), "note": fmt(x), "call": t("call") if k in far else None}
+        ch += [text(t("contacts"), "title")] + [{"type": "contact", "name": str(k), "note": "\n".join(filter(None, (fmt(x), between(v["state"]["player"], k)))), "call": t("call") if k in far else None}
                                                 for k, x in v["contacts"].items()]
     factions = " · ".join(f"{k.replace('_', ' ')} {signed(x)}" for k, x in v["factions"].items() if _num(x, 1))
     info = [t("danger", v=v["danger"] if "/" in str(v["danger"]) else f"{v['danger']}/5") if v["danger"] is not None else None,

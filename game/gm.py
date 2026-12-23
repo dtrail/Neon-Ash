@@ -19,6 +19,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decide  # noqa: E402
 import hud  # noqa: E402
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
@@ -243,7 +244,8 @@ def wanted_roll(raw, finished=False):
 def needless(roll):
     import engine
     check = engine.option_check(roll)
-    return bool(check) and engine.harmless(str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or ""), check[0])
+    action = str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "")
+    return bool(check) and (engine.harmless(action, check[0]) or len(action) < 60 and engine.walking(action, str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or "")))
 
 
 def prompt(text, /, **words):
@@ -549,7 +551,10 @@ def play(turn, args, sett):
     else:
         raise GMError("\n".join(errors))
     saving(turn)
+    judged = decide.scene(sett, text, rpgpaths.load_dict(rpgpaths.STATE_PATH))
     with _book:
+        if judged:
+            rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH) | {"judged": judged})
         out = script("turn.py", text=text)
     wrong = REFUSED.findall(out)
     if wrong:
@@ -776,7 +781,7 @@ def press(data, sett):
     return {"changed": True}
 
 
-GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment", "pack", "unpack")
+GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment", "pack", "unpack", "settle")
 
 
 def press_guest(data):

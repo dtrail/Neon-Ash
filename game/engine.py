@@ -48,6 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import mapview  # noqa: E402
 import rpgpaths  # noqa: E402
+import ties  # noqa: E402
 import weather  # noqa: E402
 import world  # noqa: E402
 
@@ -363,6 +364,19 @@ RISKY = re.compile(r"hack|knack|fremd|abhör|abfang|verfolg|kontaktmin|versteck|
 MESSAGES = re.compile(r"\b(?:nachricht(?:en)?|mails?|e-?mails?|posteingang|postfach|mailbox|voicemails?|benachrichtigung\w*|messages?|inbox|notifications?|news ?feed)\b", re.I)
 NOT_MINE = re.compile(r"\b(?:his|her|their|sein\w*|ihr\w*|dessen|deren)\b|(?<!what)(?<!let)(?<!it)['’]s\b|\b(?:nachricht(?:en)?|mails?|messages?|postfach|inbox)\s+(?:der|des|of)\b|"
                       r"verschlüssel|entschlüssel|crypt|gesperrt|gesichert|locked|secured|gelöscht|deleted|wiederherstell|recover|gefälscht|fake|terminal|server|netzwerk|network|system", re.I)
+
+
+GO_AWAY = re.compile(r"^\W*(?:just |einfach )?(?:leave|exit|walk|go|head|step|return|follow|travel|move|take|verlass\w*|geh\w*|hinausgehen|lauf\w*|folg\w*|zurück\w*|weitergeh\w*|aufbrech\w*)\b|"
+                     r"\b(?:verlassen|hinausgehen|rausgehen|folgen|weitergehen|aufbrechen|zurückkehren|gehen)\W*$", re.I)
+IN_THE_WAY = re.compile(r"sneak|slip|escape|flee|run|rush|chas|climb|jump|swim|crawl|past|unseen|unnoticed|quiet|secret|without|guard|patrol|drone|fight|force|break|roof|ledge|trail|shadow|tail|dark|"
+                        r"schleich|unbemerkt|heimlich|leise|flieh|flücht|renn|kletter|spring|schwimm|kriech|vorbei|wache|patrouille|drohne|kampf|gewalt|aufbrechen der|dach|verfolg|ohne|dunkel|"
+                        r"steal|stehl|grab|fight|cover|risk|shortcut|abkürz|durch", re.I)
+BLOCKED = re.compile(r"block(?:s|ed|ing)?\b|bars? (?:the|your)|in (?:the|your) way|surround|locked|versperr|blockier|umzingel|verriegel|abgeschlossen|in den weg|umstell", re.I)
+
+
+def walking(text, scene=""):
+    """Walking out of a bar or on to another place: nothing that could fail, unless somebody stands in the way."""
+    return bool(GO_AWAY.search(text)) and not IN_THE_WAY.search(text) and not BLOCKED.search(scene) and not foes(load_state() or {})
 
 
 def harmless(text, sid):
@@ -1008,7 +1022,8 @@ def paid_lately(n):
     import hud
     ids = [_int(s.get("id")) for s in hud.history(PAID_SCENES + 1)]
     past = [x for x in payments(load_state()) if x.get("n") == n and x.get("done")]
-    return any(1 <= sum(i > _int(x.get("at")) for i in ids) <= PAID_SCENES for x in past)
+    # a debt paid with the button counts at once: the scene about it comes after that
+    return any((0 if x.get("owed") else 1) <= sum(i > _int(x.get("at")) for i in ids) <= PAID_SCENES for x in past)
 
 
 def remember_payment(n, done=True):
@@ -1018,6 +1033,65 @@ def remember_payment(n, done=True):
     at = max([int(time.time() * 1000)] + [_int(x.get("at")) + 1 for x in old])  # also the name of the entry
     state["payments"] = [*old, {"at": at, "n": n, "done": done} | ({} if done else {"again": True})][-12:]
     save_state(state)
+
+
+def owe(args):
+    """owe "Juna" 30 "bar tab" | owe "Juna" "a favour" | owe done "Juna"."""
+    state, p = _need_char()
+    if args[0].lower() in ("done", "paid", "settled"):
+        turn = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+        rolls = [r for r in turn.get("rolls") or [] if isinstance(r, dict)]
+        entry = next((x for x in reversed(payments(state)) if x.get("done") and _int(x.get("n")) < 0 and "owed" not in x and _int(x.get("at")) >= _int(turn.get("at")) * 1000), None)
+        gone, used = ties.settle(p, " ".join(args[1:]), -_int((entry or {}).get("n")), any(r.get("ok") for r in rolls) or bool(turn.get("job")))
+        if not gone:
+            print(f"DEBT STAYS: nothing was paid or done for {' '.join(args[1:])} in this turn.")
+            return
+        if entry and used:
+            entry["owed"] = [ties.find(p, " ".join(args[1:]))[0], used, gone[0].get("what", "")]
+        save_state(state)
+        print(f"DEBT SETTLED: {', '.join(d.get('what') or '?' for d in gone)}")
+        return
+    pos = [x for x in args[1:] if x.lower() not in ("cr", "credits", "for", "für")]
+    n = next((_int(x) for x in pos if x.isdigit()), None)
+    if ties.owe(p, args[0], min(n, 5000) if n else None, " ".join(x for x in pos if not x.isdigit())):
+        save_state(state)
+        print(f"OWES {args[0]}: {n or '?'}")
+
+
+def mood(args):
+    state, p = _need_char()
+    better = re.match(r"better|good|\+|besser|up", args[1], re.I)
+    if not better and not re.match(r"worse|bad|-|−|schlechter|down", args[1], re.I):
+        print("mood \"<name>\" better|worse \"<why>\"")
+        return
+    if ties.feel(p, args[0], bool(better), " ".join(args[2:])):
+        save_state(state)
+        print(f"MOOD {args[0]}: {ties.find(p, args[0])[1]['mood']:+d}")
+
+
+def pay_back(name):
+    """The button: everything the player owes somebody who is here, in money."""
+    state, p = _need_char()
+    name, t = ties.find(p, name)
+    price, have = ties.money(t), _int(p.get("credits"))
+    if not price or not any(same(name, x["name"]) for x in present(state)):
+        print("NOT DONE: nothing to pay here.")
+        return
+    if have < price:
+        print(f"NOT ENOUGH MONEY: has {world.money(have)}, needs {price}.")
+        return
+    gone, _ = ties.settle(p, name, price, False)
+    p["credits"] = have - price
+    what = ", ".join(d["what"] for d in gone if d.get("what"))
+    if _int(t.get("mood")) < 0:
+        ties.feel(p, name, True, "has paid")
+    note(state, f"paid {name} {world.money(price)}" + (f" ({what})" if what else ""))
+    save_state(state)
+    remember_payment(-price)
+    state = load_state()
+    state["payments"][-1]["owed"] = [name, price, what]
+    save_state(state)
+    print(f"MONEY {have} -> {p['credits']}")
 
 
 def payment(at):
@@ -1032,6 +1106,9 @@ def payment(at):
         print(f"NOT ENOUGH MONEY: has {world.money(have)}, needs {price}.")
         return
     p["credits"] = have + price if entry.get("done") else have - price
+    if isinstance(entry.get("owed"), list) and len(entry["owed"]) == 3:  # the money goes back and forth, and the debt with it
+        who, n, what = entry["owed"]
+        ties.owe(p, who, _int(n), what) if entry.get("done") else ties.settle(p, who, price, False)
     note(state, f"got {world.money(price)} back, booked by mistake: not paid so far" if entry.get("done") else f"paid {world.money(price)}")
     entry["done"] = not entry.get("done")
     entry.pop("again", None)
@@ -1575,6 +1652,9 @@ def status(most=None, peek=False):
     sky = weather.told(state, TICK_MINUTES, most)
     if sky:
         print(sky)
+    between = "; ".join(x for x in [ties.told(p, str(p.get("name")), world.money), *(ties.told(x, str(x.get("name")), world.money) for _, x in group)] if x)
+    if between:
+        print(f"Between them (kept by the script, words alone change nothing of it): {between}. Whoever is there remembers it and acts like it: they ask for their money, and somebody angry does no favours.")
     if isinstance(state.get("present"), list) and not foes(state):
         near, far = ([x["name"] for x in people(state) if x["how"] == how] for how in ("here", "call"))
         print((f"With the player right now: {', '.join(near)} (face to face)." if near else "Nobody is with the player.")
@@ -1752,7 +1832,7 @@ DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
 ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} {DV_NORMAL}]. {DV_GUIDE}. Skills: {", ".join(names)}.
 {here}
-DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply.
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
@@ -1767,7 +1847,7 @@ DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "K
 DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
 {fight}{group}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
-Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply.
+Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
 
 
@@ -1958,7 +2038,7 @@ def remember_done(args):
         rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, last | {k: (last.get(k) or []) + [key] for k in ("did", "late")})
 
 
-DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop", "weather", "give")
+DO_COMMANDS = ("damage", "heal", "credits", "item", "equip", "unequip", "quest", "contact", "condition", "xp", "rest", "discover", "at", "foe", "fight", "shop", "weather", "give", "owe", "mood")
 
 
 PLACEHOLDER = re.compile(r"<[^<>]+>")  # "<what this scene changes>": copied from the template
@@ -1997,7 +2077,7 @@ def do(lines, done=()):
     bought = any(x.get("done") and _int(x.get("n")) < 0 for x in payments(start)[-2:])  # handed over a little later
     woke = any("woke" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict))
     # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse. And before it the job it is for
-    for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: 0 if a[:2] == ["quest", "done"] else 1 if a[0] == "credits" else 2):
+    for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: 0 if a[:2] == ["quest", "done"] else 1 if a[0] == "credits" else 3 if a[0] == "owe" else 2):
         m = re.match(r"([+−-])(\d+)", args[1]) if args[0] == "hp" and args[1:] else None
         if m:  # models like to write "hp -3"
             args = ["heal", m.group(2)] if m.group(1) == "+" else ["damage", m.group(2), "--ap"]
@@ -2014,6 +2094,8 @@ def do(lines, done=()):
             print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
         elif failed and fighting and (args[0] == "fight" or args[0] == "foe" and args[1:2] and args[1].lower() in ("gone", "down", "dead", "remove", "flees", "hurt")):
             print(f"DO skipped '{key}': already done, the roll of the player has failed and so nobody leaves the fight.")
+        elif args[0] == "mood" and len(args) > 1 and any(d.startswith(f"mood {args[1]} ".lower()) for d in did):
+            print(f"DO skipped '{key}': already done for this scene.")
         elif unpaid and args[:2] == ["item", "add"]:
             print(f"DO skipped '{key}': not paid, so not handed over. The screen tells the player.")
         elif args[:2] == ["item", "add"] and len(args) > 2 and is_money(" ".join(args[2:])):
@@ -2043,12 +2125,14 @@ def do(lines, done=()):
             out, ok = io.StringIO(), False
             try:
                 with contextlib.redirect_stdout(out):
-                    ok = booked(args) or args[0] in ("condition", "foe", "shop", "weather")  # unchanged = it was like that already
+                    ok = booked(args) or args[0] in ("condition", "foe", "shop", "weather", "owe", "mood")  # unchanged = it was like that already
                 print(out.getvalue().strip()[:200])
             except (Exception, SystemExit) as e:
                 print(f"DO failed '{key}': {e}")
             if ok:
                 did.append(key)
+                if args[:2] == ["quest", "done"]:  # something was really done: a favour may be settled with it
+                    rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH) | {"job": True})
                 if args[0] == "credits":
                     n = _int(" ".join(args[1:]))
                     remember_payment(n)
@@ -2627,6 +2711,12 @@ def _main(args):
     elif cmd in ("damage", "heal") and len(a) > 1 and comrade_seat(load_state() or {}, a[-1]) is not None:
         with rpgpaths.sitting(comrade_seat(load_state(), a[-1])):
             _main([cmd, *a[:-1]])
+    elif cmd == "owe" and len(a) > 1:
+        owe(a)
+    elif cmd == "mood" and len(a) > 1:
+        mood(a)
+    elif cmd == "settle" and a:
+        pay_back(" ".join(a))
     elif cmd == "give" and len(a) > 1:
         give(" ".join(a[:-1]), a[-1])
     elif cmd == "round" and a:

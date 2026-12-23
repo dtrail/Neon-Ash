@@ -333,6 +333,15 @@ ul { margin: 0 0 8px; padding-left: 18px; }
             <p class="caption">{{w_gm_intro}}</p>
             <div id="models"></div>
             <button class="small" onclick="addModel({}); ">{{w_gm_add}}</button>
+            <h3>{{w_decide}}</h3>
+            <p class="caption">{{w_decide_intro}}</p>
+            <div class="card" id="decide">
+                <select id="decide-pick" aria-label="{{w_decide}}"></select>
+                <input id="decide-url" inputmode="url" autocapitalize="off" placeholder="https://…/v1" hidden>
+                <div class="row" style="margin-top:8px"><input id="decide-key" type="password" autocomplete="off"><a id="decide-link" target="_blank" rel="noopener">{{w_gm_get_key}}</a></div>
+                <div class="row" style="margin-top:8px"><input id="decide-model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{w_gm_model}}"><button class="small" id="decide-test">{{w_gm_test}}</button></div>
+                <div class="status-line" id="decide-line"></div>
+            </div>
         </div>
         <div class="card" id="play-card">
             <h2>{{w_play_title}}</h2>
@@ -1522,7 +1531,39 @@ async function loadModelsOfGM() {
     const data = await (await fetch('/api/gm')).json();
     $('models').replaceChildren();
     (data.models.length ? data.models : [{}]).forEach(addModel);
+    loadDecide();
 }
+
+// --- The decision model: a second opinion on every scene, optional ---
+const DECIDERS = __DECIDERS__;
+$('decide-pick').append(...[[T.w_decide_off], ...DECIDERS, [T.w_gm_own]].map((p, i) => { const o = el('option', '', p[0]); o.value = i - 1; return o; }));
+function showDecide(data) {
+    const i = data.model || data.url ? DECIDERS.findIndex(p => p[1] === data.url) : -1, own = i < 0 && !!data.url;
+    $('decide-pick').value = own ? DECIDERS.length : i;
+    const off = i < 0 && !own;
+    for (const x of ['key', 'model', 'test', 'link']) $('decide-' + x).hidden = off;
+    $('decide-url').hidden = !own; $('decide-url').value = data.url;
+    $('decide-model').value = data.model; $('decide-key').value = ''; $('decide-key').placeholder = data.stored ? T.w_key_stored : T.w_gm_key;
+    $('decide-link').hidden = i < 0; if (i >= 0) $('decide-link').href = DECIDERS[i][2];
+}
+async function saveDecide(more) {
+    $('decide-line').textContent = T.w_gm_wait;
+    try {
+        const res = await fetch('/api/decide', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({url: $('decide-url').value, model: $('decide-model').value, key: $('decide-key').value}, more))});
+        const data = await res.json();
+        if (!res.ok) { $('decide-line').textContent = '❌ ' + data.detail; return; }
+        if (data.model) showDecide(data);
+        $('decide-line').textContent = data.seconds === undefined ? T.w_gm_saved : data.right ? fmt(T.w_decide_ok, {s: data.seconds}) : '❌ ' + T.w_decide_wrong;
+    } catch (e) { $('decide-line').textContent = '❌ ' + T.w_no_server; }
+}
+$('decide-pick').addEventListener('change', () => {
+    const i = Number($('decide-pick').value), p = DECIDERS[i];
+    showDecide(p ? {url: p[1], model: p[3]} : i < 0 ? {url: '', model: ''} : {url: 'https://', model: ''});
+    if (i < DECIDERS.length) saveDecide();
+});
+for (const x of ['url', 'key', 'model']) $('decide-' + x).addEventListener('change', () => saveDecide());
+$('decide-test').addEventListener('click', () => saveDecide({test: true}));
+async function loadDecide() { showDecide(await (await fetch('/api/decide')).json()); }
 
 function paceName() { $('pace-name').textContent = T['w_pace_' + $('pace').value] || ''; }
 async function setupVoices(what) {  // edge-tts and the offline voices, voices.py does it in the background

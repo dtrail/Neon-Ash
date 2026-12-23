@@ -279,6 +279,18 @@ class RoundTests(unittest.TestCase):
         self.assertEqual([x in host for x in labels], [True, True, False, True])
         self.assertEqual([x in guest for x in labels], [False, True, True, True])
 
+    def test_what_one_owes_is_not_the_others(self):
+        with rpgpaths.sitting(self.seat):
+            engine.main(["owe", "Juna", "30", "bar tab"])
+        st = self.state()
+        self.assertEqual((st["player"].get("ties"), st["party"][self.seat]["player"]["ties"]), (None, {"Juna": {"owes": [{"what": "bar tab", "amount": 30}]}}))
+        self.change(self.seat, credits=100)
+        rpgpaths.save_json(rpgpaths.STATE_PATH, self.state() | {"present": [{"name": "Juna", "how": "here"}]})
+        self.assertNotIn('"settle"', json.dumps(self.host.get("/api/page").json()["buttons"]))
+        self.assertIn('"settle"', self.kira.ask("GET", "/api/page")[1])
+        self.assertEqual(self.guest(cmd=["settle", "Juna"])[0], 200)
+        self.assertEqual(self.state()["party"][self.seat]["player"]["credits"], 70)
+
     def test_guests_pack_their_things(self):
         self.change(self.seat, inventory=[{"name": "Cyberdeck", "type": "tool"}])
         self.assertEqual(self.guest(cmd=["pack", "Cyberdeck"])[0], 200)

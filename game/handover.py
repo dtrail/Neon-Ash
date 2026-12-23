@@ -38,6 +38,19 @@ def found(text, names, others=()):
     return None
 
 
+def loose(text, names):
+    """The same when somebody else is sure that something was handed over: also what is laid down or left for the player."""
+    verb = r"(?:hands?|gives?|passes|slides|pushes|tosses|throws|slips|presses|lends?|leaves|lays|sets|places|drops|reicht|gibt|schiebt|wirft|drückt|steckt|leiht|überlässt|legt|stellt)"
+    told = "\n".join(re.sub(r"^\[[^\]]*\]:?\s*", "", x) for x in text.splitlines() if not re.match(r"\s*\[(?!narrator|erzähler)[^\]]+\]", x, re.I))
+    for m in re.finditer(rf"\b{verb}\s+(?:[\w'’-]+\s+){{0,2}}?{ONE}\s+{THING}{END}", told, re.I):
+        thing = " ".join(m["thing"].split())
+        if re.search(r"\b(?:einen|eine|ein|den|die|das)\s+" + re.escape(m["thing"]), m[0]):
+            thing = re.sub(r"^(?:[a-zäöüß][\w-]*\s+)+(?=[A-ZÄÖÜ])", "", thing)
+        if not NO_THING.search(thing) and thing.lower() not in {n.lower() for n in names}:
+            return thing[0].upper() + thing[1:]
+    return None
+
+
 def core(name):
     """'Small microchip' and 'Microchip' are the same thing."""
     words = re.findall(r"\w+", str(name).lower())
