@@ -269,6 +269,16 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(self.state()["party"][self.seat]["player"]["hp"], 7)
         self.assertEqual(self.state()["player"]["hp"], self.state()["player"]["max_hp"])  # those hits are booked already
 
+    def test_nobody_is_offered_to_talk_to_themselves(self):
+        """The options come with the scene of one of them, but everybody sees them."""
+        me, other = (self.state()["player"]["name"].split()[0], self.state()["party"][self.seat]["player"]["name"].split()[0])
+        scene = rpgpaths.load_json(rpgpaths.LATEST_SCENE_PATH)
+        labels = [f"Discuss the route with {other}", f"Look at {other}'s datapad", f"Ask {me} for help", "Leave the bar"]
+        rpgpaths.save_json(rpgpaths.LATEST_SCENE_PATH, scene | {"actions": [{"label": x, "event": "x"} for x in labels]})
+        host, guest = json.dumps(self.host.get("/api/page").json()["buttons"]), json.dumps(json.loads(self.kira.ask("GET", "/api/page")[1])["buttons"])
+        self.assertEqual([x in host for x in labels], [True, True, False, True])
+        self.assertEqual([x in guest for x in labels], [False, True, True, True])
+
     def test_guests_pack_their_things(self):
         self.change(self.seat, inventory=[{"name": "Cyberdeck", "type": "tool"}])
         self.assertEqual(self.guest(cmd=["pack", "Cyberdeck"])[0], 200)

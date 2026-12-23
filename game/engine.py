@@ -1729,7 +1729,7 @@ def scene_format():
              "booked. DO: foe gone \"<name>\" when one gives up or runs, fight end when the player has got away or both sides stop." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
     group = """
-In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d6 "<name>" and damage 1d6 "<name>" are for one of them. Everything else in DO is for the player whose turn it is. ACTIONS are for all of them: anybody could take each one next.""" if rpgpaths.table(state) else ""
+In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d6 "<name>" and damage 1d6 "<name>" are for one of them. Everything else in DO is for the player whose turn it is. ACTIONS are for all of them: anybody could take each one next, so none of them is about talking to one of the group by name.""" if rpgpaths.table(state) else ""
     looks = ""
     if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
         import hud
@@ -1752,7 +1752,7 @@ DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
 ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} {DV_NORMAL}]. {DV_GUIDE}. Skills: {", ".join(names)}.
 {here}
-DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out.
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply.
 {PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
@@ -1767,7 +1767,7 @@ DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "K
 DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
 {fight}{group}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
-Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out.
+Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply.
 {PAY_RULE}{looks}"""
 
 

@@ -430,6 +430,13 @@ def is_attack(v, a):
     return isinstance(a, dict) and bool(a.get("check")) and a["check"][0] in ("attack", engine.weapon_at_hand(v["state"]["player"])[1])
 
 
+def to_oneself(action, player):
+    """"Discuss the route with Ahmed" is an option for everybody but Ahmed. "Look at Ahmed's datapad" is one for Ahmed too."""
+    names = {n for n in (player.get("name"), player.get("handle"), str(player.get("name") or "").split(" ")[0]) if n and len(str(n)) > 1}
+    label = str(action.get("label") if isinstance(action, dict) else action)
+    return any(re.search(rf"(?<!\w){re.escape(str(n))}(?!['’]?\w)", label, re.I) for n in names)
+
+
 def choice_row(v, actions):
     """What the player can press below the story: the fight, the options of the scene, luck, the shop."""
     import engine
@@ -920,7 +927,7 @@ def page(st, paint):
             *[a for a in s.get("alerts") or [] if isinstance(a, dict)],
             *part(lambda v, s=s: vn_blocks(s["text"], urls, narrator="") + fallen(s.get("rolls")))]})
     last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
-    actions = last.get("actions") if isinstance(last.get("actions"), list) else []
+    actions = [a for a in last.get("actions") if not to_oneself(a, st.get("player") or {})] if isinstance(last.get("actions"), list) else []
     talk = engine.partner(st)
     return {"people": [x | {"face": urls.get("char:" + subject_key(x["name"]))} for x in engine.people(st)], "talk": talk["name"] if talk else None,
             "reach": [x["name"] for x in engine.reachable(st)], "assistant": assistant(),

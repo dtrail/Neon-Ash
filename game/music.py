@@ -12,10 +12,12 @@
 kinds: see KINDS and SOUNDS. An empty folder is no problem: something that fits plays instead, or what is running goes on.
 """
 import os
+import random
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from urllib.parse import quote
 
@@ -157,6 +159,33 @@ def now(state):
         if found:
             return _play("music", where, kind, folder, found)
     return {"key": "", "tracks": []}
+
+
+_air, _air_lock = {}, threading.Lock()  # "music/neon_ash/bar" -> {"url", "since", "asked"}
+SILENT = 25  # seconds without a question from any device: nobody listens, the song waits where it is
+
+
+def on_air(keys, over=()):
+    """What plays, and since when: the same for every device, like a radio station. keys = ["music/neon_ash/bar", …], over = songs that are
+    at their end. -> {"clock": now, "play": {key: {"url", "since"}}}. The pages compare their own clock with this one."""
+    now, play, there = time.monotonic(), {}, collections()
+    with _air_lock:
+        for key in dict.fromkeys(str(k) for k in keys[:6]):
+            what, where, kind = (key.split("/") + ["", ""])[:3]
+            if key.count("/") != 2 or where not in there or kind not in FOLDERS.get(what, ()):
+                continue
+            folder, found = tracks(where, kind, what)
+            urls = _play(what, where, kind, folder, found)["tracks"]
+            if not urls:
+                continue
+            x = _air.get(key)
+            if x and now - x["asked"] > SILENT:
+                x["since"] += now - x["asked"]
+            if not x or x["url"] not in urls or x["url"] in over and len(urls) > 1 and now - x["since"] > 3:  # the second device that asks is late
+                x = _air[key] = {"url": random.choice([u for u in urls if not x or u != x["url"]] or urls), "since": now}
+            x["asked"] = now
+            play[key] = {"url": x["url"], "since": round(x["since"], 3)}
+    return {"clock": round(time.monotonic(), 4), "play": play}
 
 
 def read(where, kind, name, what="music"):

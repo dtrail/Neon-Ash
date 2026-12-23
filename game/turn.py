@@ -23,6 +23,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine  # noqa: E402
+import handover  # noqa: E402
 import hud  # noqa: E402
 import i18n  # noqa: E402
 import rpgpaths  # noqa: E402
@@ -93,6 +94,28 @@ def corrected(old, new, alike=0.5):
     return difflib.SequenceMatcher(None, old.split()[:300], new.split()[:300], autojunk=False).ratio() > alike
 
 
+def handed_over(text, orders, before, book):
+    """The DO lines, and with them what somebody hands the player in the scene if they leave it out. What was booked that way in the last
+    turn of this player and is written down only now does not come twice."""
+    p = before["player"]
+    has = [a for line in orders for a in engine.parse_do(line)]
+    was, new = handover.core(p.get("handed")), None
+    names = lambda q: {n for n in (q.get("name"), q.get("handle"), str(q.get("name") or "").split(" ")[0]) if n}  # noqa: E731
+    if not (engine.foes(before) or any(a[0] == "shop" or a[:2] == ["item", "add"] for a in has) or any(isinstance(r, dict) and r.get("ok") is False for r in book.get("rolls") or [])):
+        new = handover.found(text, names(p), {n for _, q in rpgpaths.others(before) for n in names(q)})
+        if new and (engine.is_money(new) or any(isinstance(x, dict) and handover.core(x.get("name")) == handover.core(new) for x in p.get("inventory") or [])
+                    or engine.item_gain(["item", "add", new]) > engine.TRIFLE):  # things of value are never just given
+            new = None
+    if was and any(a[:2] == ["item", "add"] for a in has):
+        late = lambda x: any(a[:2] == ["item", "add"] and len(a) > 2 and handover.core(a[2]) == was for a in engine.parse_do(x))  # noqa: E731
+        orders = [x for line in orders for x in line.split("|") if not late(x)]
+    if was or new:
+        state = engine.load_state()
+        state["player"].pop("handed", None)
+        engine.save_state(state)
+    return orders + ([f'item add "{new}"'] if new else []), new
+
+
 def finish(raw):
     """Books the changes, stores the scene. What could not be done is printed (DO failed … / DO skipped …), gm.py reads it."""
     scene, opts = parse(raw)
@@ -108,7 +131,12 @@ def finish(raw):
         turn or {"action": "", "at": int(time.time()), "did": last.get("late"), "rolls": last.get("late_rolls")}, rpgpaths.OPEN_TURN_PATH)
     if not repeated and not turn:
         rpgpaths.save_json(path, book)  # what the changes roll belongs to this scene
-    did, problems = engine.do(opts["DO"], book.get("did") or [])
+    orders, new = (opts["DO"], None) if repeated else handed_over(text, opts["DO"], before, book)
+    did, problems = engine.do(orders, book.get("did") or [])
+    if new and any(d.startswith("item add") for d in did):
+        state = engine.load_state()
+        state["player"]["handed"] = new
+        engine.save_state(state)
     held = engine.foes(before) and engine.missed()  # the dice have said that the player does not get away
     for place in [] if held else opts["AT"][-1:]:
         if engine.may_go(place, text):

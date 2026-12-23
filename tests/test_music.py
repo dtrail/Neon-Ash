@@ -105,6 +105,26 @@ class MusicTests(unittest.TestCase):
         self.assertEqual((music.tracks("piraten", "combat")[1], music.tracks("piraten", "street", "sounds")[1]), (["a.mp3"], ["b.opus"]))
         self.assertFalse(any(k["files"] for k in self.host.get("/api/music?new=1").json()["kinds"]))
 
+    def test_all_devices_hear_the_same(self):
+        self.put("ambient/a.mp3", "ambient/b.mp3", "boss/a.mp3")
+        clock = [1000.0]
+        with mock.patch.object(music.time, "monotonic", lambda: clock[0]), mock.patch.dict(music._air, clear=True):
+            ask = lambda *over, key="music/neon_ash/ambient": self.host.post("/api/music/air", {"keys": [key], "over": list(over)}).json()["play"].get(key)
+            first = ask()
+            clock[0] += 20
+            self.assertEqual(ask(), first)  # somebody else, a little later: the same song since the same moment
+            second = ask(first["url"])
+            self.assertEqual((second["url"] != first["url"], second["since"]), (True, 1020))
+            clock[0] += 1
+            self.assertEqual(ask(first["url"]), second)  # the other device is at the end of the first one as well
+            clock[0] += 10
+            ask()
+            clock[0] += 300  # a fight: nobody listens
+            self.assertEqual(ask()["since"], 1320)
+            self.assertEqual(ask(key="music/neon_ash/boss"), ask(key="music/neon_ash/boss") | {"since": clock[0]})
+            self.assertEqual([ask(key=k) for k in ("music/neon_ash/title", "music/../ambient", "music/neon_ash/../..", "x")], [None] * 4)
+            self.assertEqual(self.host.post("/api/music/air", {"keys": "x"}).json()["play"], {})
+
     def test_adding_and_removing(self):
         with mock.patch.object(music.shutil, "which", lambda name: None):
             ask = lambda name, kind="combat", data=b"x" * 3_000_000: server.app.answer("POST", f"/api/music/add?kind={kind}&name={name}", {"Host": "127.0.0.1"}, data)

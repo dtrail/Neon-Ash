@@ -1815,6 +1815,13 @@ def api_change_music(data: dict):
     return music.overview()
 
 
+@app.post("/api/music/air")
+def api_on_air(data: dict):
+    """{"keys": what this device wants to hear, "over": songs that are at their end}: what plays now on all devices."""
+    lists = [data.get(k) if isinstance(data.get(k), list) else [] for k in ("keys", "over")]
+    return music.on_air(*lists)
+
+
 @app.post("/api/music/add")
 def api_add_music(raw: bytes, kind: str, name: str, what: str = "music", new: int = 0):
     try:
@@ -1912,6 +1919,7 @@ party.door.get("/img/{name}")(get_image)
 party.door.get("/map.svg")(map_svg)
 party.door.get("/music/{where}/{kind}/{name}")(get_music)
 party.door.get("/sounds/{where}/{kind}/{name}")(get_background)
+party.door.post("/api/music/air")(api_on_air)
 
 
 @app.get("/api/health")

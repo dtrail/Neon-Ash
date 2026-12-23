@@ -15,6 +15,7 @@ import providers  # noqa: E402
 import rpgpaths  # noqa: E402
 import scene_tags  # noqa: E402
 import server  # noqa: E402
+import turn  # noqa: E402
 
 MEET = """[Narrator]: Die Tür geht auf, Regen weht herein.
 [V|m|kühl]: "Da bist du ja."
@@ -66,6 +67,27 @@ class TalkTests(test_world.Base):
                       '"Watch out!" You call the elevator.', '"Come in," he tells you. You step inside.', 'You hear laughter: "Ha!"', 'The sign says "Closed". You ask yourself why.',
                       '"Ghost," she whispers. "You came."', 'Er fragt dich: „Und du?“ Du schweigst.'):
             self.assertEqual(scene_tags.without("[Narrator]: " + stays, me), "[Narrator]: " + stays)
+
+    def test_what_is_handed_over_is_there_at_once(self):
+        """The model tells it and forgets to write it down."""
+        def things(text, **turn_):
+            if turn_:
+                rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": "x", "did": []} | turn_)
+            turn.finish(text + "\nACTIONS: A | B")
+            if os.path.exists(rpgpaths.OPEN_TURN_PATH):
+                os.remove(rpgpaths.OPEN_TURN_PATH)
+            return [(x["name"], x.get("qty", 1)) for x in engine.load_state()["player"]["inventory"]]
+        me = engine.load_state()["player"]["name"].split()[0]
+        old = things("[Narrator]: Juna wartet am Tresen.")
+        self.assertEqual(things(f"[Narrator]: Juna slides a microchip across the wet table toward {me}, her fingernail tapping it."), old + [("Microchip", 1)])
+        self.assertEqual(things("[Narrator]: Der Regen fällt auf die Straße.\nDO: item add \"Encrypted microchip\" | weather rain"), old + [("Microchip", 1)])  # written down a turn late
+        self.assertEqual(engine.load_state()["weather"]["kind"], "rain")
+        old = things("[Narrator]: Juna drückt dir einen kleinen Schlüssel in die Hand.\nDO: item add \"Schlüssel\"")
+        self.assertEqual(old[-1], ("Schlüssel", 1))  # both: once
+        for nothing in ('Juna hands you a coffee.', 'Juna gives you a long look.', f'{me} hands Juna a cable.', 'Juna wirft dir einen Blick zu.', 'Juna sets a datapad down on the counter.',
+                        'Juna slides a scanner toward you.\n[Juna|f|calm]: "Eighty credits."', 'Juna would hand you a scanner.', 'If you agree, Juna gives you a scanner.', 'Juna hands you a stimpack.'):
+            self.assertEqual(things("[Narrator]: " + nothing), old, nothing)
+        self.assertEqual(things("[Narrator]: Juna hands you a scanner.", rolls=[{"on": "Charm", "ok": False}]), old)
 
     def test_every_trouble_once(self):
         for x in ("pistol grip loose", "Pistol grip loose.", "pistol grip is loose", "loose pistol grip"):

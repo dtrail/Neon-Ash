@@ -1199,26 +1199,71 @@ function loudness(a, level) {  // kept by itself: iPhones do not let a page chan
     a.level = Math.max(0, Math.min(1, level));
     a.volume = a.level;
 }
+// On all devices the same at the same time: the server says which song plays since when, and every page finds out how its clock differs.
+const air = {play: {}, clocks: [], over: new Set(), asking: false, asked: 0};
+const serverTime = () => performance.now() / 1000 + (air.clocks.length ? air.clocks.reduce((a, b) => b.trip < a.trip ? b : a).off : 0);  // the quickest answer is the most exact one
+async function askAir() {
+    const keys = layers.map(x => x.wants()).filter(x => x);
+    if (air.asking || !keys.length) return;
+    air.asking = true; air.asked = Date.now();
+    const over = [...air.over]; air.over.clear();
+    try {
+        const t0 = performance.now(), stop = new AbortController(), late = setTimeout(() => stop.abort(), 5000);
+        const res = await fetch('/api/music/air', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({keys, over}), signal: stop.signal});
+        const t1 = performance.now(), data = await res.json(); clearTimeout(late);
+        if (!res.ok) return;
+        const now = {trip: (t1 - t0) / 1000, off: data.clock - (t0 + t1) / 2000}, best = air.clocks.find(x => Math.abs(x.off - now.off) > (x.trip + now.trip) / 2 + 0.02);
+        air.clocks = best ? [now] : [...air.clocks.slice(-7), now];  // it does not fit at all: one of the devices was asleep
+        for (const k of keys) if (data.play[k]) air.play[k] = data.play[k]; else delete air.play[k];
+    } catch (e) { /* no server for a moment: what plays goes on */ }
+    finally { air.asking = false; }
+}
 // One layer of sound: the music, the place, the weather. source() = {key, tracks} of now; softer = how much of it is left while a voice speaks
-function layer(source, on, volume, softer, seamless) {
-    const song = {key: '', url: '', audio: null, going: [], spots: {}, bad: new Map(), again: 0};  // bad: song -> until when it is left out
-    function pick(m) {
-        const good = m.tracks.filter(u => !(song.bad.get(u) > Date.now())), others = good.filter(u => u !== song.url);
-        const from = others.length ? others : good;
-        return from[Math.floor(Math.random() * from.length)];
-    }
-    function start(m, url, at) {
+function layer(what, source, on, volume, softer, seamless) {
+    const song = {key: '', url: '', audio: null, going: [], again: 0, since: 0, round: null, lag: 0.1, fails: 0, was: false};
+    const id = () => what + '/' + song.key;
+    song.wants = () => song.key && musicOn(on) ? id() : '';
+    function start(m, url) {
         if (song.audio) song.going.push(song.audio);
-        song.audio = null; song.key = m.key; song.url = url || '';
+        if (url !== song.url) song.fails = 0;
+        song.audio = null; song.url = url || ''; song.round = null; song.since = Date.now();
         if (!url) return;
         const a = song.audio = new Audio(url);
-        a.loop = m.tracks.length === 1;
+        a.loop = m.tracks.length === 1; a.tries = 0; a.moved = 0;
         loudness(a, 0);
-        if (at) a.addEventListener('loadedmetadata', () => { if (at < a.duration - 5) a.currentTime = at; }, {once: true});
-        a.onended = () => { if (a === song.audio) { song.audio = null; start(source(), pick(source())); } };
-        // a broken file, or no connection for a moment: another one in a few seconds, and this one gets a new chance later
-        a.onerror = () => { if (a === song.audio) { song.bad.set(url, Date.now() + 60000); song.again = Date.now() + 5000; song.audio = null; song.url = ''; } };
+        // a broken file, or no connection for a moment: once more in a few seconds. The host goes on to another one after that
+        a.onerror = () => {
+            if (a !== song.audio) return;
+            song.again = Date.now() + (++song.fails > 3 ? 30000 : 5000); song.audio = null;
+            if (song.fails > 1 && !GUEST) { air.over.add(url); askAir(); }
+        };
         a.onpause = () => { if (a === song.audio && !a.ended && !a.mine) held.on = true; a.mine = false; };
+    }
+    // Where the song has to be now -> seconds | null. A single one goes round and round, with seamless the end fades into the beginning
+    function place(m, a) {
+        const x = air.play[id()];
+        if (!x || x.url !== song.url || !(a.duration > 0) || !isFinite(a.duration)) return null;
+        const past = Math.max(0, serverTime() - x.since), long = seamless && a.duration > 10 ? a.duration - 2 : a.duration;
+        if (m.tracks.length > 1) {
+            if (past >= long && !air.over.has(song.url) && Date.now() - air.asked > 1000) { air.over.add(song.url); askAir(); }
+            return past < a.duration ? past : null;
+        }
+        const n = Math.floor(past / long);
+        if (song.round === null) song.round = n;
+        if (seamless && a.duration > 10 && n !== song.round) { start(m, song.url); return null; }
+        return past - n * long;
+    }
+    function follow(m, a) {
+        const at = place(m, a), now = Date.now();
+        if (at === null || a !== song.audio || a.paused || a.ended || a.seeking || now - a.moved < 700) return;
+        const long = a.duration, near = GUEST || group();
+        let off = at - a.currentTime;
+        if (a.loop && !seamless) off -= Math.round(off / long) * long;  // around the corner
+        if (Math.abs(off) > (!near ? 2 : a.tries < 4 ? 0.06 : 0.5)) {  // a jump, best while it is still fading in
+            if (a.moved && now - a.moved < 1500) song.lag = Math.max(-0.2, Math.min(0.8, song.lag + off));  // so long this device takes for one
+            a.moved = now; a.tries++; a.playbackRate = 1;
+            a.currentTime = Math.max(0, Math.min(long - 0.1, at + song.lag));
+        } else a.playbackRate = near && Math.abs(off) > 0.02 ? 1 + Math.max(-0.03, Math.min(0.03, off * 0.2)) : 1;  // a little faster or slower: nobody hears it
     }
     song.tick = () => {
         const m = source();
@@ -1227,32 +1272,38 @@ function layer(source, on, volume, softer, seamless) {
             if (a.level <= 0 || a.paused) { a.pause(); a.removeAttribute('src'); song.going.splice(song.going.indexOf(a), 1); }
         }
         if (!m) return;
-        if (m.key !== song.key || song.url && !m.tracks.includes(song.url)) {
-            if (song.audio) song.spots[song.key] = {url: song.url, at: song.audio.currentTime};
-            const was = song.spots[m.key];
-            if (was && m.tracks.includes(was.url)) start(m, was.url, was.at); else start(m, pick(m));
-            showSong();
-        }
         const go = musicOn(on);
-        if (!song.audio && m.tracks.length && Date.now() > song.again && go) {
-            song.again = Date.now() + 5000;
-            start(m, pick(m));
-            showSong();
+        if (m.key !== song.key || go && !song.was) {  // something else, or on again: where is it now?
+            const other = m.key !== song.key;
+            song.key = m.key; delete air.play[id()];
+            if (other) { start(m, ''); showSong(); }
+            song.since = Date.now(); song.again = 0;
+            if (go) askAir();
         }
-        if (seamless && song.audio && song.audio.duration > 10 && song.audio.currentTime > song.audio.duration - 2) start(m, pick(m));  // fades into the next round: no gap
+        song.was = go;
+        if (go && m.tracks.length) {
+            const x = air.play[id()], late = Date.now() - song.since > 4000;
+            const next = x && m.tracks.includes(x.url) ? x.url : late && !song.audio ? song.url && m.tracks.includes(song.url) ? song.url : m.tracks[Math.floor(Math.random() * m.tracks.length)] : '';
+            if (!x && Date.now() - air.asked > 1000) askAir();
+            if (next && Date.now() > song.again && (next !== song.url || !song.audio)) { song.again = Date.now() + 1000; start(m, next); showSong(); }
+        }
         const a = song.audio;
         if (!a) return;
         a.loop = m.tracks.length === 1;
+        follow(m, a);
+        if (a !== song.audio) return;
         const speaks = currentAudio && !currentAudio.paused && !currentAudio.ended;
         const loud = go ? (Number($(volume).value) / 100) ** 2 * (speaks ? softer : 1) : 0;
         loudness(a, a.level + Math.max(-0.05, Math.min(0.03, loud - a.level)));
-        if (go && a.paused && !a.asked) { a.asked = true; a.play().catch(() => {}).then(() => { a.asked = false; }); }
+        if (go && a.paused && !a.ended && !a.asked) { a.asked = true; a.tries = 0; a.play().catch(() => {}).then(() => { a.asked = false; }); }
+        else if (go && a.ended && Date.now() - air.asked > 5000) { if (air.play[id()] && air.play[id()].url === song.url) delete air.play[id()]; song.audio = null; song.since = 0; }  // no answer from the server: go on alone
         else if (!go && !a.paused && (a.level <= 0.001 || document.hidden)) { a.mine = true; a.pause(); }
     };
     return song;
 }
-const song = layer(() => page.music, 'music-on', 'music-volume', 0.3, false);
-const layers = [song, ...[0, 1].map(i => layer(() => (page.sounds || [])[i], 'sounds-on', 'sounds-volume', 0.5, true))];
+const song = layer('music', () => page.music, 'music-on', 'music-volume', 0.3, false);
+const layers = [song, ...[0, 1].map(i => layer('sounds', () => (page.sounds || [])[i], 'sounds-on', 'sounds-volume', 0.5, true))];
+setInterval(askAir, 4000);
 function showSong() {
     $('music-now').textContent = song.url ? '♪ ' + decodeURIComponent(song.url.split('?')[0].split('/').pop()).replace(/\.\w+$/, '') : T.w_music_none;
 }
