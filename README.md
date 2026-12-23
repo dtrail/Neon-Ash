@@ -18,7 +18,7 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 - It won't greet you with a crash because some too weak model produced malformed json files/structures!
 - It won't require you to connect your expensive paid API!
 - And the game itself will NEVER charge you anything! (You *can* connect a paid provider if you want to. You just don't need one.)
-- Keep attention to the [model recommendations](#which-model) to make sure it stays free - with all the features we love for a good solo RPG! (MP in the works too, btw...)
+- Keep attention to the [model recommendations](#which-model) to make sure it stays free - with all the features we love for a good solo RPG! Or MP, with up to four friends! Lan or online! 
 
 ***That's why I've built this! I hope you'll enjoy it :-)***
 ****************************************************************************************
