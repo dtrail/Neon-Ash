@@ -197,6 +197,41 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(genders[new], "male")
             old = new
 
+    def test_reroll_changes_the_offline_voice_too(self):
+        have = {f"kokoro-{n}": {"gender": g, "lang": "en", "family": "kokoro"} for n, g in (("a", "male"), ("b", "male"), ("c", "female"))}
+        have |= {"ryan": {"gender": "male", "lang": "en", "family": "piper"}, "thorsten": {"gender": "male", "lang": "de", "family": "piper"}}
+        sett = rpgpaths.load_dict(rpgpaths.SETTINGS_PATH) | {"local_voice_family": "kokoro"}
+        rpgpaths.save_json(rpgpaths.SETTINGS_PATH, sett)
+        with mock.patch.object(self.server.providers, "local_voices", return_value=have), mock.patch.object(self.server, "game_lang", return_value="en"):
+            for _ in range(4):
+                old = self.server.assign_voice("dex", "male", "local", sett, self.server.load_characters())
+                self.client.post("/api/characters/reset_voices", json={"key": "dex"})
+                new = self.server.assign_voice("dex", "male", "local", sett, self.server.load_characters())
+                self.assertEqual({old, new}, {"kokoro-a", "kokoro-b"})
+
+    def test_every_file_can_be_read_by_the_oldest_python(self):
+        """The README promises Python 3.9. Since 3.12 an f-string may hold its own quotes again, older ones stop with a syntax error."""
+        import ast, glob, io, tokenize
+        if not hasattr(tokenize, "FSTRING_START"):
+            self.skipTest("this Python is old enough to find it by itself")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        files = [f for d in ("", "game", "tests") for f in glob.glob(os.path.join(root, d, "*.py"))]
+        self.assertGreater(len(files), 30)
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                source = f.read()
+            ast.parse(source, path, feature_version=(3, 9))
+            open_ = []  # the quotes of the f-strings we are in
+            for x in tokenize.generate_tokens(io.StringIO(source).readline):
+                where = f"{os.path.basename(path)}:{x.start[0]}"
+                if x.type in (tokenize.FSTRING_START, tokenize.STRING) and open_:
+                    self.assertFalse(any(q in x.string for q in open_), where)
+                    self.assertNotIn("\\", x.string, where)
+                if x.type == tokenize.FSTRING_START:
+                    open_.append(x.string.lstrip("rRbBfFuU"))
+                elif x.type == tokenize.FSTRING_END:
+                    open_.pop()
+
     def test_empty_style_field_keeps_the_style(self):
         self.client.post("/api/characters", json={"name": "Ada", "style": "calm"})
         self.client.post("/api/characters", json={"name": "Ada", "gender": "female", "style": ""})

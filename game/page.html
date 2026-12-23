@@ -1838,7 +1838,8 @@ async function wake() {
     if (restByHost) { restByHost = false; restLeft = !!round.host_rests; } else tellRest(false);
     if (restOver) { restOver(); restOver = null; }
     keepAwake();
-    if (narratePending && !narrating) { narratePending = false; playLatest(false); }
+    if (pendingScene && !narrating) { const next = pendingScene; pendingScene = null; playLatest(false, next); }  // asked for just before the pause
+    else if (narratePending && !narrating) { narratePending = false; playLatest(false); }
     else if (heldAudio) { holdVoice(); if (currentAudio) stopSoon(currentAudio); }
     if (!await checkNewScene()) alert(T.w_no_server);
 }
@@ -2161,6 +2162,7 @@ async function loadCharacters() {
                   + '<b>' + esc(c.name||key) + '</b> [' + esc(key) + '] · ' + esc(g)
                   + (c.style ? ' · <i>' + esc(c.style) + '</i>' : '')
                   + '<br><span style="opacity:0.8">Gemini: ' + esc(c.resolved_gemini_voice||'-') + ' · ElevenLabs: ' + esc(c.resolved_elevenlabs_voice||'-')
+                  + (c.local_voice ? ' · Offline: ' + esc(c.local_voice) : '')
                   + (c.speech_voice ? ' · Server: ' + esc(c.speech_voice) : '')
                   + ' · Pitch ×' + esc(c.pitch_factor||1) + ' · Speed ×' + esc(c.speed||1) + '</span>'
                   + '<br><button class="small" data-reset-voice="' + esc(key) + '">' + esc(T.w_reroll) + '</button>'

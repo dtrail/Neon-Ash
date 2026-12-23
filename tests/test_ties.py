@@ -88,6 +88,11 @@ class TiesTests(test_world.Base):
             self.assertFalse(check(easy), easy)
         for hard in ("Sneak out of the bar [Stealth 10]", "Leave through the window past the guards [Athletics 10]", "An den Wachen vorbei gehen [Stealth 12]", "Follow the drone unseen [Stealth 10]", "Climb the wall [Athletics 10]"):
             self.assertTrue(check(hard), hard)
+        for easy in ("Take the train to sector 2 [Streetwise 8]", "Go home [Athletics 8]", "Head back [Athletics 8]", "Move on [Athletics 8]", "Leave the bar and go home [Athletics 8]", "Zurück zur Bar [Athletik 8]", "Gehen [Athletik 8]"):
+            self.assertFalse(check(easy), easy)
+        for hard in ("Take his wallet [Stealth 12]", "Take the keycard [Stealth 10]", "Move the crate [Athletics 10]", "Return fire [Shooting 10]", "Head-butt him [Melee 10]", "Go for his gun [Athletics 12]", "Leave a bug under the table [Stealth 10]",
+                     "Walk up to him and draw [Intimidation 10]", "Geheime Tür suchen [Wahrnehmung 10]", "Zurückschlagen [Nahkampf 10]"):
+            self.assertTrue(check(hard), hard)
         self.assertTrue(check("Leave the bar [Athletics 10]", "Two thugs block the door."))
         engine.main(["foe", "Wache", "normal"])
         self.assertTrue(check("Leave the bar [Athletics 10]"))
@@ -133,7 +138,51 @@ class TiesTests(test_world.Base):
         self.assertEqual(len(seen), 1)
         with mock.patch.object(decide, "ask", side_effect=OSError("gone")) as down, mock.patch.object(decide, "_rest_until", 0.0):
             self.assertEqual([decide.scene(sett, raw, engine.load_state()) for _ in range(3)], [{}] * 3)
-            self.assertEqual(down.call_count, 1)  # nobody waits for it again and again
+            self.assertEqual(down.call_count, 2)  # tried once more, then nobody waits for it again and again
+        for first, tries in ((OSError("timed out"), 2), (ValueError("429 busy"), 2), (ValueError("503 busy"), 2), (ValueError("401 bad key"), 1), (ValueError("404 no such model"), 1)):
+            with mock.patch.object(decide, "ask", side_effect=[first, {"handed": {"noul": 0.7}}]) as model, mock.patch.object(decide, "_rest_until", 0.0), mock.patch.object(decide.time, "sleep"):
+                self.assertEqual(bool(decide.scene(sett, raw, engine.load_state())), tries == 2, first)  # one hiccup costs nothing
+                self.assertEqual(model.call_count, tries, first)
+
+    def test_everyday_things_are_never_rolled(self):
+        check = lambda label, scene="": bool(turn.option(label, scene).get("check"))  # noqa: E731
+        for easy in ("Sit down at the bar [Persuasion 8]", "Take a seat [Athletics 8]", "Order a drink [Persuasion 10]", "Buy a coffee [Streetwise 8]", "Look around the room [Perception 8]", "Look around [Perception 10]",
+                     "Wait a moment [Stealth 10]", "Read the menu [Knowledge 8]", "Check your gear [Tech 8]", "Check the map [Knowledge 8]", "Check messages [Perception 10]", "Read your messages [Knowledge 8]", "Get some rest [Toughness 8]",
+                     "Thank Juna [Persuasion 8]", "Greet the barkeeper [Persuasion 10]", "Pay the bill [Persuasion 8]", "Sich an den Tresen setzen [Überreden 8]", "Dich umsehen [Wahrnehmung 8]", "Ein Bier bestellen [Überreden 10]",
+                     "Kurz warten [Schleichen 8]", "Nachrichten lesen [Wissen 8]", "Die Speisekarte lesen [Wissen 8]", "Den Wirt grüßen [Überreden 8]", "Rechnung bezahlen [Überreden 8]"):
+            self.assertFalse(check(easy), easy)
+        for hard in ("Sit down to distract the guard [Persuasion 10]", "Order a drink for free [Persuasion 10]", "Look around for hidden wires [Perception 12]", "Look around and listen [Perception 10]", "Wait for the guards to pass [Stealth 10]",
+                     "Pay less than agreed [Persuasion 12]", "Pay the guard to look away [Persuasion 10]", "Drink the strange potion [Toughness 10]", "Read his messages [Hacking 10]", "Read the encrypted messages [Hacking 12]",
+                     "Hack the camera [Hacking 10]", "Open the gate [Security 10]", "Take the keycard [Stealth 10]", "Alles auf eine Karte setzen [Überreden 12]", "Die Wache grüßen und ablenken [Überreden 10]", "Try to haggle the price down [Persuasion 10]",
+                     "Get the coffee machine running [Tech 10]", "Check the lock [Security 10]", "Open your eyes to the net [Hacking 10]"):
+            self.assertTrue(check(hard), hard)
+        engine.main(["foe", "Wache", "normal"])
+        self.assertTrue(check("Wait a moment [Stealth 10]"))
+        self.assertTrue(check("Look around [Perception 10]"))
+
+    def test_a_typed_action_and_the_second_opinion_on_its_roll(self):
+        import gm
+        def needless(action, p, said=None, sett=True):
+            rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, {"action": action} | ({"said": said} if said else {}))
+            conn = {"url": "u", "model": "m", "key": ""} if sett else None
+            with mock.patch.object(decide, "connection", return_value=conn), mock.patch.object(decide, "_rest_until", 0.0), mock.patch.object(decide, "ask", side_effect=p if isinstance(p, Exception) else [{"roll": {"noul": p}}]) as model:
+                return gm.needless("Perception 10"), model.call_count
+        self.assertEqual(needless("I water the plant on the counter", 0.02), (True, 1))
+        self.assertEqual(needless("I water the plant on the counter", 0.4), (False, 1))  # in doubt the game master is right
+        self.assertEqual(needless("I water the plant on the counter", OSError("gone")), (False, 1))
+        self.assertEqual(needless("I water the plant on the counter", 0.02, sett=False), (False, 0))
+        self.assertEqual(needless("I look around", 1.0), (True, 0))  # the rules know it already
+        self.assertEqual(needless('Vex says to Juna: "Trust me"', 0.02, {"to": "Juna", "words": "Trust me"}), (False, 0))
+        engine.main(["foe", "Wache", "normal"])
+        self.assertEqual(needless("I water the plant on the counter", 0.02), (False, 0))
+        os.remove(rpgpaths.OPEN_TURN_PATH)
+
+    def test_a_paid_job_does_not_fail_afterwards(self):
+        engine.main(["quest", "add", "Bring the chip", "to Juna", "pay", "100"])
+        engine.main(["quest", "done", "Bring the chip"])
+        have = self.me()["credits"]
+        engine.main(["quest", "fail", "Bring the chip"])
+        self.assertEqual(([q["status"] for q in self.state()["quests"] if q["title"] == "Bring the chip"], self.me()["credits"]), (["done"], have))
 
     def test_a_vendor_without_a_name_can_be_spoken_to(self):
         here = lambda: [(x["name"], x["how"]) for x in engine.people(engine.load_state())]  # noqa: E731

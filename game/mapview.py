@@ -132,6 +132,7 @@ def svg(state):
         style = 'stroke="#4dd0e1" stroke-opacity="0.55" stroke-width="2"' if da and db else \
                 'stroke="#4dd0e1" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="4,5"'
         out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" {style}/>')
+    near = ' stroke-dasharray="7,4"' if spot else ""
     for n in nodes:
         x, y = _xy(n)
         if n["id"] in hint:
@@ -144,7 +145,7 @@ def svg(state):
         _, colour, glyph = TYPE_STYLE.get(n.get("type"), DEFAULT_STYLE)
         filled = n.get("visited") or n["id"] == here
         if n["id"] == here:
-            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="17" fill="none" stroke="#ff2e88" stroke-width="3.5"{' stroke-dasharray="7,4"' if spot else ""}/>')
+            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="17" fill="none" stroke="#ff2e88" stroke-width="3.5"{near}/>')
             if spot:
                 out.append(f'<text x="{x:.0f}" y="{y - 22:.0f}" font-size="9.5" text-anchor="middle" font-family="sans-serif" fill="#ff2e88">{escape(spot[:32])}</text>')
         out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="10" fill="{colour if filled else "#0b1220"}" '

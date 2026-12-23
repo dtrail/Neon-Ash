@@ -372,17 +372,20 @@ NOT_MINE = re.compile(r"\b(?:his|her|their|sein\w*|ihr\w*|dessen|deren)\b|(?<!wh
                       r"verschlüssel|entschlüssel|crypt|gesperrt|gesichert|locked|secured|gelöscht|deleted|wiederherstell|recover|gefälscht|fake|terminal|server|netzwerk|network|system", re.I)
 
 
-GO_AWAY = re.compile(r"^\W*(?:just |einfach )?(?:leave|exit|walk|go|head|step|return|follow|travel|move|take|verlass\w*|geh\w*|hinausgehen|lauf\w*|folg\w*|zurück\w*|weitergeh\w*|aufbrech\w*)\b|"
+GO_AWAY = re.compile(r"^\W*(?:just |einfach )?(?:leave(?! (?:an?|him|her|them|it|no|your|my|something)\b)|exit|follow|(?:walk|go|head|step|return|travel|move)(?!-)(?=\W*$| (?:to|into|out|outside|back|home|on|over|towards?|away|down|up|inside|along|in|with|north|south|east|west)\b)|"
+                     r"take (?:the|a|an) (?:\w+ )?(?:train|bus|tram|metro|subway|monorail|taxi|cab|stairs|elevator|lift|ferry|boat|road|street|path|way|route|exit|door)|"
+                     r"verlass\w*|geh(?:e|en|t|st)?|hinausgehen|lauf\w*|folg\w*|zurück(?:gehen|kehren|laufen|fahren)?|weitergeh\w*|aufbrech\w*)\b|"
                      r"\b(?:verlassen|hinausgehen|rausgehen|folgen|weitergehen|aufbrechen|zurückkehren|gehen)\W*$", re.I)
 IN_THE_WAY = re.compile(r"sneak|slip|escape|flee|run|rush|chas|climb|jump|swim|crawl|past|unseen|unnoticed|quiet|secret|without|guard|patrol|drone|fight|force|break|roof|ledge|trail|shadow|tail|dark|"
                         r"schleich|unbemerkt|heimlich|leise|flieh|flücht|renn|kletter|spring|schwimm|kriech|vorbei|wache|patrouille|drohne|kampf|gewalt|aufbrechen der|dach|verfolg|ohne|dunkel|"
                         r"steal|stehl|grab|fight|cover|risk|shortcut|abkürz|durch", re.I)
+ALSO = re.compile(r"\b(?:and|und)\b(?! (?:leave|go|walk|head|return|geh|verlass|lauf))", re.I)  # "Walk up to him and draw": a second deed
 BLOCKED = re.compile(r"block(?:s|ed|ing)?\b|bars? (?:the|your)|in (?:the|your) way|surround|locked|versperr|blockier|umzingel|verriegel|abgeschlossen|in den weg|umstell", re.I)
 
 
 def walking(text, scene=""):
     """Walking out of a bar or on to another place: nothing that could fail, unless somebody stands in the way."""
-    return bool(GO_AWAY.search(text)) and not IN_THE_WAY.search(text) and not BLOCKED.search(scene) and not foes(load_state() or {})
+    return bool(GO_AWAY.search(text)) and not ALSO.search(text) and not IN_THE_WAY.search(text) and not BLOCKED.search(scene) and not foes(load_state() or {})
 
 
 def harmless(text, sid):
@@ -390,6 +393,32 @@ def harmless(text, sid):
     machines. What is said to them may need a roll, and so do the messages of others."""
     return sid in ("Hacking", "Tech", "Security") and not RISKY.search(text) and bool(
         CALLING.search(text) or MESSAGES.search(text) and not NOT_MINE.search(text))
+
+
+PLAIN = r"(?: (?!(?:to|and|so|while|but|until|with|without|for|um|und|bis|damit|ohne|für|mit)\b)[\w’'-]+){0,4}"  # a few words more, no second deed and no purpose
+FOOD = r"(?:drinks?|beers?|coffees?|teas?|water|soup|noodles|meal|food|snack|bite|breakfast|lunch|dinner|round|something to (?:eat|drink)|bier|kaffee|tee|wasser|suppe|nudeln|essen|etwas zu (?:essen|trinken)|getränk|runde)"
+EVERYDAY = re.compile(r"\W*(?:i |ich )?(?:just |simply |calmly |einfach |kurz |in ruhe )?(?:" + "|".join((
+    rf"sit(?: back)?(?: down)?{PLAIN}", r"(?:take|find|have|get) (?:a|an|some|your|my) (?:\w+ )?(?:seat|chair|stool|breath|break|moment|rest|nap|shower|sleep)" + PLAIN,
+    rf"(?:order|buy|have|get|drink|eat) (?:yourself |myself )?(?:a |an |another |some |the |one more )?(?:\w+ )?{FOOD}(?: (?:at|in) the \w+)?",
+    r"(?:wait|rest|relax|sleep|pause)(?: here)?(?: quietly| patiently)?(?: (?:for )?an? (?:little )?(?:while|moment|bit|minute|hour))?", r"look (?:around|about)(?: you| here| the \w+)?",
+    r"(?:check|read|study|look at|open) (?:(?:the|your|my) (?:menu|map|time|news|clock|watch)|(?:your|my) (?:\w+ )?(?:gear|bag|backpack|inventory|equipment|things|notes|weapons?|gun|ammo|money|credits|account|balance|jobs?|quests?))",
+    rf"(?:thank|greet|say (?:hello|hi|goodbye|thanks|thank you)(?: to)?|nod (?:at|to)|smile at|wave (?:at|to)|pay){PLAIN}",
+    r"(?:(?:sich|dich|mich) (?:[\w-]+ ){0,4})?(?:hin)?setzen", r"setze mich(?: [\w-]+){0,4}", r"(?:[\w-]+ ){0,2}platz nehmen",
+    rf"(?:bestelle |kaufe |trinke |esse )?(?:mir |dir |sich )?(?:eine?n? |etwas |noch \w+ )?(?:\w+ )?{FOOD}(?: bestellen| kaufen| trinken)?",
+    r"(?:(?:sich|dich|mich) )?(?:hier |eine weile |einen moment |kurz |etwas )*(?:warten?|ausruhen|umsehen|umschauen|schlafen)", r"(?:sehe|schaue) mich (?:\w+ )?um", r"ruhe mich (?:\w+ )?aus",
+    r"(?:auf )?(?:die|deine?n?|meine?n?) (?:karte|speisekarte|uhr|nachrichten|ausrüstung|tasche|rucksack|sachen|waffen?|notizen|konto|aufträge) (?:lesen|ansehen|anschauen|schauen|prüfen|checken|studieren)",
+    r"(?:[\w-]+ ){0,3}(?:danken|grüßen|begrüßen|zunicken)", r"(?:die )?rechnung (?:be)?zahlen")) + r")\W*", re.I)
+TRICKY = re.compile(r"guard|wache|enem|feind|poison|gift|stolen|gestohlen|secret|geheim|\bfree\b|gratis|umsonst|\bbets?\b|\bless\b|half|hälfte|bribe|bestech", re.I)
+READING = re.compile(r"\W*(?:i |ich )?(?:check|read|open|see|view|look (?:at|through)|go through|lese|prüfe|öffne)\b|\b(?:lesen|checken|prüfen|ansehen|öffnen|durchsehen|abrufen)\W*$", re.I)
+
+
+def everyday(text, sid):
+    """Sitting down, ordering, waiting, looking around, reading one's own things: whatever skill the game master has written behind it, it
+    simply works. Only plain words count: a purpose ("… to distract him") or a second deed makes it something else, and so does a fight."""
+    if sid == "attack" or RISKY.search(text) or TRICKY.search(text) or foes(load_state() or {}):
+        return False
+    own = MESSAGES.search(text) and READING.search(text) and not NOT_MINE.search(text) and not re.search(r"\b(?:and|to|und|um)\b", text, re.I)
+    return bool(own or EVERYDAY.fullmatch(text))
 
 
 def option_check(text):
@@ -1485,6 +1514,9 @@ def quest(args):
         print(f"No quest '{title}'. Active: " + ", ".join(q.get("title", "?") for q in qs if isinstance(q, dict)))
         return
     elif op in ("done", "fail"):
+        if op == "fail" and str(found.get("status")).lower() in ("done", "completed"):  # it is paid: a slip of the game master takes nothing back
+            print(f"Quest '{found['title']}' is done and stays so.")
+            return
         news, p = found.get("status") == "active", state.get("player") or {}
         found["status"] = "done" if op == "done" else "failed"
         lk = (state.get("player") or {}).get("luck")
@@ -1955,7 +1987,7 @@ HERE: <who is with the player now>
 ACTIONS: "<what the player could say next>" | "<something bolder>" [<skill> <DV>] | "<a question>"
 DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
-ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] behind one that could fail (persuade, lie, threaten), e.g. [{talk} {DV_NORMAL}]. {DV_GUIDE}. Skills: {", ".join(names)}.
+ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] only behind one that persuades, lies or threatens, e.g. [{talk} {DV_NORMAL}], never behind small talk or a plain question. {DV_GUIDE}. Skills: {", ".join(names)}.
 {here}
 DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
@@ -1963,9 +1995,9 @@ DO = engine commands separated by |: credits -50 | item add "Keycard" | quest ad
 [<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
 AT: <where the player is at the end of this scene>
 HERE: <who is with the player at the end, or: nobody>
-ACTIONS: <option, 2-6 words> | <option that could fail> [<skill> <DV>] | <option>
+ACTIONS: <option, 2-6 words> | <something bold or risky, if this scene offers it> [<skill> <DV>] | <option>
 DO: <what this scene changes>
-LOG: <one sentence>""", f"""[<skill> <DV>] behind every option that could fail, e.g. [Hacking {DV_NORMAL}]: the player sees the chance on the button, the script rolls when it is pressed. {DV_GUIDE}. Only for what is really uncertain: most options need no roll. Everyday use of the player's own devices never does (read messages, call, look something up): Hacking is for breaking into what belongs to others. Skills: {", ".join(names)}.
+LOG: <one sentence>""", f"""[<skill> <DV>] behind an option that can really fail, e.g. [Hacking {DV_NORMAL}]: the player sees the chance on the button, the script rolls when it is pressed. {DV_GUIDE}. Somebody resists or must not notice, it is dangerous, forbidden or takes real skill: only then. Most options need no roll, and in a quiet scene none of them does. Never behind everyday things: sitting down, ordering, paying, waiting, reading, looking around, a plain question, the player's own devices (messages, calls, maps). Hacking is for breaking into what belongs to others. Skills: {", ".join(names)}.
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)

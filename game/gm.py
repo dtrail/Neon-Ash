@@ -245,7 +245,14 @@ def needless(roll):
     import engine
     check = engine.option_check(roll)
     action = str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "")
-    return bool(check) and (engine.harmless(action, check[0]) or len(action) < 60 and engine.walking(action, str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or "")))
+    last, state = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or ""), rpgpaths.load_dict(rpgpaths.STATE_PATH)
+    if not check or not action:
+        return False
+    if engine.harmless(action, check[0]) or engine.everyday(action, check[0]) or len(action) < 60 and engine.walking(action, last):
+        return True
+    if engine.foes(state) or engine.lucky(state.get("player") or {}) or rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said"):  # these are for the dice
+        return False
+    return decide.easy(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH), action, last)
 
 
 def prompt(text, /, **words):

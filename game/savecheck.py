@@ -145,7 +145,7 @@ def repair(state):
                 fixes.append(f"map {n['id']}: {', '.join(bad)}")
         ids = {n["id"] for n in good}
         edges = m.get("edges") or []
-        ok = [e for e in edges if isinstance(e, list) and len(e) == 2 and e[0] in ids and e[1] in ids]
+        ok = [e for e in edges if isinstance(e, list) and len(e) == 2 and all(isinstance(x, (str, int)) and x in ids for x in e)]
         if len(ok) != len(edges):
             fixes.append(i18n.t("sc_edges", lang, n=len(edges) - len(ok)))
             m["edges"] = ok

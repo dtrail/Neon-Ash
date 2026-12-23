@@ -232,7 +232,7 @@ def kinds(words):
     found = [k for k, names in WORDS.items() if set(re.findall(r"\w+", str(words).lower())) & set(names.split())]
     if found:
         return found
-    return list(ITEMS) if re.search(r"mix|gemischt|all|every", str(words).lower()) else random.sample(list(ITEMS), 2)
+    return list(ITEMS) if re.search(r"mix|gemischt|\ball|every", str(words).lower()) else random.sample(list(ITEMS), 2)
 
 
 def stock(shop_kinds, rich=None, most=7):

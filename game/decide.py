@@ -18,7 +18,7 @@ PROVIDERS = [  # name, address, where to get a key, a model that fits
     ("OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys", "perplexity/pplx-decider-v1.3:free"),
     ("NVIDIA", "https://integrate.api.nvidia.com/v1", "https://build.nvidia.com/", "nvidia/nemotron-3.5-decision-8b"),
 ]
-PATIENCE, REST = 5, 120  # seconds for an answer; so long it is left alone after it has failed
+PATIENCE, REST = 5, 120  # seconds for an answer; so long it is left alone after it has failed twice
 _rest_until = 0.0
 
 
@@ -57,9 +57,42 @@ def ask(conn, state, questions):
     return {k: v for k, v in found["answers"].items() if isinstance(v, dict)}
 
 
+def asked(conn, state, questions):
+    """ask(), and once more if the connection was lost or the provider was busy: a single hiccup must not cost the opinion on this scene."""
+    try:
+        return ask(conn, state, questions)
+    except (OSError, ValueError) as e:
+        if re.match(r"4(?!08|29)\d\d ", str(e)):  # wrong key, no such model: that will not change
+            raise
+        if not isinstance(e, OSError):
+            time.sleep(1)
+        return ask(conn, state, questions)
+
+
 def yes(answer):
     p = (answer or {}).get("noul")
     return p if isinstance(p, (int, float)) and not isinstance(p, bool) else None
+
+
+def dice(what):
+    """Does this take a roll? what = 'The player presses the button "…"'."""
+    return {"type": "noul", "instructions": f"{what}. Would a sensible game master ask for a dice roll here? Yes means: it can really fail and that would matter: somebody resists or must not notice, "
+            "it is dangerous or forbidden, it needs special skill, or it could bring money. No means: anybody can simply do it, like sitting down, ordering, reading, waiting, looking around, "
+            "checking their own things, calling a friend or asking a plain question."}
+
+
+def easy(sett, action, told):
+    """The game master wants dice for something the player has typed. -> True if it is an everyday action after all."""
+    import turn
+    conn = connection(sett)
+    if not conn or time.monotonic() < _rest_until:
+        return False
+    try:
+        p = yes(ask(conn, f"(\"You\" are the player.)\n{told[-3000:]}", {"roll": dice(f"The player does this now: \"{action[:300]}\"")}).get("roll"))
+    except (OSError, ValueError) as e:  # the dice decide, as without a decision model
+        print(f"decide.py: {conn['model']}: {e}")
+        return False
+    return p is not None and p < turn.SURE / 2
 
 
 def questions(player, people, options, places=(), here="", namers=(), near=(), far=()):
@@ -88,9 +121,7 @@ def questions(player, people, options, places=(), here="", namers=(), near=(), f
         out[f"knows{n}"] = noul(f"{who} calls {player} by name. Is there a reason in this scene or in what {player} did why {who} can know it?",
                                 "they were introduced, somebody said the name, or it is explained, like traces of a hack or a wanted poster", "they are strangers and nothing explains it")
     for n, label in enumerate(options):
-        out[f"roll{n}"] = noul(f"The player could do this next: \"{label}\". Is the outcome really uncertain, so that dice should decide?",
-                               "somebody or something works against it, it is dangerous, secret or forbidden, or it could bring money",
-                               "an everyday action that simply works, like walking out, going somewhere, sitting down, asking or looking")
+        out[f"roll{n}"] = dice(f"The player presses the button \"{label}\"")
     return out
 
 
@@ -122,7 +153,7 @@ def scene(sett, raw, state):
     told = f"(\"You\", \"du\" and {', '.join(n for n in mine[:3] if n != name) or name} are {name}, the player.)\nThe player did: " + str(
         rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "–")[:400] + "\n" + text[:6000]
     try:
-        got = ask(conn, told, questions(name, people, labels, [n["name"] for n in nodes], str((loc.get("name") if isinstance(loc, dict) else loc) or "the same place"), namers, near, far))
+        got = asked(conn, told, questions(name, people, labels, [n["name"] for n in nodes], str((loc.get("name") if isinstance(loc, dict) else loc) or "the same place"), namers, near, far))
     except (OSError, ValueError) as e:
         _rest_until = time.monotonic() + REST
         print(f"decide.py: {conn['model']}: {e}")

@@ -74,6 +74,9 @@ KEYS_LEFT = re.compile(r"(?:\s+(?:" + "|".join(KEYS) + r")\b:?)+\s*$")  # 'Pay h
 TAG_RE = re.compile(r"\s*\[([^\[\]]*\d[^\[\]]*)\]")  # a tag with a number, anywhere
 
 
+SURE = 0.5  # the decision model says "this takes a roll" with less than that: no dice. Measured with 53 actions: everyday ones 0.00-0.20, risky ones 0.42-1.00
+
+
 def option(label, scene=""):
     """'Hack the drone [Hacking 10]' -> {"label": "Hack the drone", "event": …, "check": ["Hacking", 10]}."""
     label = KEYS_LEFT.sub("", label).strip()
@@ -85,7 +88,7 @@ def option(label, scene=""):
             break
     if not check:  # '[Love 10]': no skill of this game, so no roll and nothing on the button that looks like one
         label = TAG_RE.sub("", label).strip() or label
-    if check and (engine.harmless(label, check[0]) or engine.walking(label, scene)):
+    if check and (engine.harmless(label, check[0]) or engine.walking(label, scene) or engine.everyday(label, check[0])):
         check = None
     return {"label": label, "event": slug(label)} | ({"check": check} if check else {})
 
@@ -215,7 +218,7 @@ def finish(raw):
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()]
     options, sure = [option(x, text) for x in labels[:4]], (book.get("judged") or {}).get("rolls") or {}
     for o in options:
-        if o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < 0.4 and not engine.foes(engine.load_state()):
+        if o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < SURE and not engine.foes(engine.load_state()):
             o.pop("check")
     now = engine.load_state()
     if rpgpaths.playing(now) or now.get("spots"):  # each place has its own

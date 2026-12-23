@@ -4,8 +4,10 @@ The clock starts with the first entry: as long as nobody does anything, nothing 
 something, or the time is over, each of them gets a normal turn of their own (one request to the model). Outside of a fight whoever was
 first goes first, in a fight the initiative decides. Whoever entered nothing stands still, and in a fight that is no good idea.
 """
+import contextlib
 import hashlib
 import json
+import os
 import sys
 import threading
 import time
@@ -192,15 +194,11 @@ def _stuck(error):
 
 def _finish():
     global _moves, _end, _queue, _now, _running, _trouble, _round
+    with contextlib.suppress(OSError):  # before the round is over for everybody: the next one may begin at once and has a file of its own
+        os.remove(rpgpaths.ROUND_PATH)
     with _lock:
         _moves, _end, _queue, _now, _running, _trouble = {}, None, [], None, False, ""
         _round += 1
-    with rpgpaths.sitting(rpgpaths.HOST):
-        try:
-            import os
-            os.remove(rpgpaths.ROUND_PATH)
-        except OSError:
-            pass
 
 
 def again():

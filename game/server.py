@@ -1458,6 +1458,11 @@ def api_reset_character_voices(data: dict):
         "elevenlabs_voice": ("elevenlabs", {v["voice_id"]: normalize_gender(v.get("gender"), "unknown") for v in voices}),
         "neural_voice": ("edge", providers.neural_voices("edge", game_lang())),
     }
+    installed = providers.local_voices()
+    if installed:  # of the chosen kind only: assign_voice() takes no other
+        now = assign_voice(key, gender, "local", sett, chars, {"local": installed})
+        tables["local_voice"] = ("local", {v: x.get("gender", "unknown") for v, x in installed.items()
+                                           if x.get("lang") == game_lang() and x.get("family") == installed.get(now, {}).get("family")})
     new = {}
     for field, (engine, table) in tables.items():
         now = assign_voice(key, gender, engine, sett, chars, catalog)
