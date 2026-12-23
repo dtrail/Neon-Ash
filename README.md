@@ -19,8 +19,12 @@ Including voices, images, visual-novel-style story telling, etc. All without pay
 - It won't require you to connect your expensive paid API!
 - And the game itself will NEVER charge you anything! (You *can* connect a paid provider if you want to. You just don't need one.)
 - Keep attention to the [model recommendations](#which-model) to make sure it stays free - with all the features we love for a good solo RPG! Or MP, with up to four friends! Lan or online! 
+- The included world is inspired by Cyberpunk RED and its rules set. It comes with an immersive atmosphere, supported by a great soundtrack and sounds. 
 
-***That's why I've built this! I hope you'll enjoy it :-)***
+NOTE: I've done my best to prevent the game master from inventing irrelevant or non-existent stuff. And it works fine in most cases. But it lies within AI's nature to make mistakes occasionally. For such cases there are tools to fix them directly in the game and keep going. 
+
+***I've enjoyed playing Voyage a lot! And while they offer free multiplayer, which is really fair, playing solo with all the nice features gets pretty expensive - fast! That's why I've built this! I hope you'll enjoy it :-)***
+
 ****************************************************************************************
 
 - Runs on Android, Windows, macOS, Linux and a Raspberry Pi. It needs **Python 3.9 or newer and nothing else**.
