@@ -16,7 +16,7 @@
     ::-webkit-scrollbar-thumb { background: #2a3a5a; border-radius: 5px; }
 }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; }  /* only the parts inside scroll, never the page itself */
 body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--mono); display: flex; flex-direction: column; height: 100dvh; }
 h2 { font-size: 1.1rem; margin: 0 0 10px; color: var(--accent); }
 h3 { font-size: 1rem; margin: 18px 0 6px; color: var(--accent); }
@@ -864,6 +864,13 @@ function turnStage(step, byVoice) {
     showStage(); lock();
 }
 $('tab-game').addEventListener('scroll', () => { $('tab-game').scrollTop = 0; });  // older browsers know no clip: the buttons on top would slide out of sight
+// In full screen the page can be a little higher than the screen, and the browser moves it to show what was touched. Not while somebody types: then it makes room for the keyboard
+function stayOnTop() {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+    for (const x of [document.documentElement, document.body]) if (x.scrollTop) x.scrollTop = 0;
+}
+for (const what of ['scroll', 'resize', 'focusout']) window.addEventListener(what, () => requestAnimationFrame(stayOnTop));
+document.addEventListener('fullscreenchange', () => setTimeout(stayOnTop, 300));
 function hideText(on) { bare = on; showStage(); }
 // Any face or picture can be looked at in full size. A dialog: Esc and the back gesture close it too.
 const PICTURES = ['.say img', '.mine img', '#stage-face', '#status img', '.scene img.picture'].join(', ');
