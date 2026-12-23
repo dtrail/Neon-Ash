@@ -272,6 +272,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 <dialog id="rest" aria-labelledby="rest-title">
     <h2 id="rest-title">⏸ {{w_rest}}</h2>
     <p>{{w_rest_text}}</p>
+    <p id="rest-round" hidden>{{w_rest_round}}</p>
     <button class="filled" id="rest-end">▶ {{w_rest_end}}</button>
 </dialog>
 <nav id="tabs">
@@ -1416,7 +1417,7 @@ function showRound() {
     box.hidden = form || !round.together;
     if (box.hidden) return;
     const row = el('div', 'row'), now = (round.players || []).find(p => p.what === 'now');
-    for (const p of round.players || []) row.append(el('span', 'who ' + p.what, p.name + (p.me ? ' (' + T.w_round_you + ')' : '') + ' · ' + T['w_round_' + p.what]
+    for (const p of round.players || []) row.append(el('span', 'who ' + p.what, (p.paused ? '⏸ ' : '') + p.name + (p.me ? ' (' + T.w_round_you + ')' : '') + ' · ' + T['w_round_' + p.what]
         + (p.initiative !== undefined ? ' · ' + fmt(T.w_round_ini, {n: p.initiative}) : '')));
     const small = (label, what) => { const b = el('button', 'small', label); b.onclick = () => play({round: what}); return b; };
     const out = [row];
@@ -1429,6 +1430,11 @@ function showRound() {
         const p = el('p'), left = el('span', '', ''); left.id = 'round-left'; left.setAttribute('aria-live', 'off');
         p.append(left, document.createTextNode(round.mine ? fmt(T.w_round_mine, {text: round.mine}) : round.left === null ? T.w_round_ask : ''));
         out.push(p);
+        const away = (round.players || []).filter(x => x.paused && !x.me).map(x => x.name);
+        if (away.length) {
+            out.push(el('p', 'caption', '⏸ ' + fmt(T.w_round_paused, {name: away.join(', ')})));
+            if (round.host) out.push(small(T.w_round_resume, 'resume'));
+        }
         if (round.mine) out.push(small(T.w_round_back, 'back'));
         else if (!round.down) out.push(small(T.w_round_wait, 'wait'));
     }
@@ -1436,7 +1442,8 @@ function showRound() {
     tick();
 }
 function tick() {
-    const left = $('round-left');
+    const left = $('round-left'), still = (round.players || []).some(p => p.paused);
+    if (left && still) { left.textContent = roundEnd ? fmt(T.w_round_left, {n: round.left}) + ' · ' : ''; return; }
     if (left) left.textContent = roundEnd ? fmt(T.w_round_left, {n: Math.max(0, Math.round((roundEnd - Date.now()) / 1000))}) + ' · ' : '';
 }
 setInterval(tick, 1000);
@@ -1444,6 +1451,7 @@ function takeRound(data) {
     const was = round;
     round = data;
     roundEnd = data.left === null || data.left === undefined ? 0 : Date.now() + data.left * 1000;
+    if (!resting && (data.players || []).some(p => p.me && p.paused)) tellRest(false);  // the page was loaded anew during the pause
     showRound(); lock();
     if (data.turn && !running) follow(data.turn);
     else if (!running && (was.together !== data.together || was.running !== data.running || was.number !== data.number || was.index !== data.index)) refresh();
@@ -1690,6 +1698,9 @@ async function watchScenes() {
 }
 // Pause: no voice, no tone, no questions to the server. Other apps get the sound, the browser may sleep. A turn under way is finished.
 let resting = false, restOver = null;
+function tellRest(on) {  // playing together the clock stands still for everybody
+    if (on ? round.together : true) fetch('/api/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({round: on ? 'rest' : 'rest_end'}), keepalive: true}).catch(() => {});
+}
 function rest() {
     if (resting) return;
     resting = true;
@@ -1697,11 +1708,14 @@ function rest() {
     if (currentAudio) holdVoice();
     if (waiting) waiting.abort();
     keepAwake();
+    tellRest(true);
+    $('rest-round').hidden = !round.together;
     $('rest').showModal();
 }
 async function wake() {
     if (!resting) return;
     resting = false;
+    tellRest(false);
     if (restOver) { restOver(); restOver = null; }
     keepAwake();
     if (narratePending && !narrating) { narratePending = false; playLatest(false); }

@@ -26,6 +26,7 @@ class RoundTests(unittest.TestCase):
     def setUp(self):
         test_party.PartyTests.setUp(self)
         rounds._finish()
+        rounds._rest.clear()
         rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {"round_seconds": 60})
         self.seen, self.answers = [], []
 
@@ -129,6 +130,41 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(len(self.seen), 1)  # standing still costs no request
         self.assertIn("Godis stood still and did nothing", self.request(0))
         self.assertNotIn("idle", self.state())
+
+    def test_a_break_stops_the_clock_for_all(self):
+        left = lambda: self.host.get("/api/round").json()["left"]  # noqa: E731
+        self.host.post("/api/play", {"text": "Ich sehe mich um"})
+        self.assertEqual(self.guest(round="rest")[0], 200)
+        rounds._end = time.monotonic() + 0.6
+        with mock.patch.dict(party._seen, {self.seat: time.monotonic() - 999}):  # its page asks for nothing during the break
+            time.sleep(1.2)
+            now = self.host.get("/api/round").json()
+            self.assertEqual([(p["name"], p["paused"]) for p in now["players"]], [("Godis", False), ("Nova", True)])
+            self.assertEqual((now["running"], self.seen, left() <= 1), (False, [], True))
+        self.guest(text="Ich klettere auf das Dach")  # both are ready, but one of them is still away
+        time.sleep(0.6)
+        self.assertFalse(self.seen)
+        self.assertEqual(self.guest(round="resume")[0], 400)  # only the host
+        self.guest(round="rest_end")
+        self.played()
+        self.assertEqual(len(self.seen), 2)
+
+    def test_the_host_need_not_wait_for_ever(self):
+        self.guest(round="rest")
+        self.host.post("/api/play", {"text": "Ich sehe mich um"})
+        rounds._end = time.monotonic() + 0.3
+        time.sleep(0.8)
+        self.assertFalse(self.seen)
+        self.host.post("/api/play", {"round": "resume"})
+        self.played()
+        self.assertEqual(len(self.seen), 1)
+        self.host.post("/api/play", {"round": "rest"})  # the host's own break holds the others too
+        self.guest(text="Ich klettere auf das Dach")
+        rounds._end = time.monotonic()
+        time.sleep(0.6)
+        self.assertEqual(len(self.seen), 1)
+        self.host.post("/api/play", {"round": "rest_end"})
+        self.played()
 
     def test_without_an_entry_nothing_runs(self):
         self.assertIsNone(self.host.get("/api/round").json()["left"])

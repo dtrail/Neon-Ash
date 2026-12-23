@@ -20,6 +20,7 @@ SECONDS, LEAST, MOST = 90, 30, 300
 _lock = threading.RLock()
 _moves = {}  # seat -> {"args", "text"}, in the order they came
 _end = None  # when the time is over
+_rest = set()  # seats that take a break: the clock stands still for everybody, and their silent device still belongs to the table
 _queue, _order, _done = [], [], []  # of the running round
 _now, _running, _trouble, _initiative, _round = None, False, "", {}, 0
 
@@ -41,12 +42,23 @@ def seats(state=None):
     state = state if state is not None else saved()
     if not party.is_open() or not rpgpaths.player_at(state, rpgpaths.HOST):
         return []
-    here = [s for s in party.guests() if rpgpaths.player_at(state, s) and party.seen(s) < party.AWAY]
+    here = [s for s in party.guests() if rpgpaths.player_at(state, s) and (s in _rest or party.seen(s) < party.AWAY)]
     return [rpgpaths.HOST, *here] if here else []
 
 
 def together():
     return _running or bool(_moves) or len(seats()) > 1
+
+
+def resting(state=None):
+    return [s for s in seats(state) if s in _rest]
+
+
+def rest(on):
+    """The pause button of a page, and its end."""
+    with _lock:
+        (_rest.add if on else _rest.discard)(rpgpaths.seat())
+    return {"changed": True}
 
 
 def busy():
@@ -98,12 +110,17 @@ def _missing(state):
 
 
 def _wait(number):
+    global _end
+    last = time.monotonic()
     while True:
         state = saved()
         with _lock:
             if _running or _end is None or number != _round:
                 return
-            if time.monotonic() >= _end or not _missing(state):
+            now, last, held = time.monotonic(), time.monotonic(), last
+            if resting(state):  # nothing begins, not even when all have entered something
+                _end += now - held
+            elif now >= _end or not _missing(state):
                 _begin()
                 break
         time.sleep(0.2)
@@ -214,6 +231,14 @@ def press(what):
         return drop()
     if what == "drop":
         raise gm.GMError(t("party_host_only"))
+    if what in ("rest", "rest_end"):
+        return rest(what == "rest")
+    if what == "resume" and rpgpaths.seat() == rpgpaths.HOST:  # somebody has paused and does not come back
+        with _lock:
+            _rest.clear()
+        return {"changed": True}
+    if what == "resume":
+        raise gm.GMError(t("party_host_only"))
     if what == "wait":
         return enter([t("round_wait_action")])
     raise gm.GMError(t("gm_err_script", err=f"unknown command {what[:20]}"))
@@ -233,7 +258,7 @@ def view():
             if not p:
                 continue
             what = ("now" if s == _now else "done" if s in _done else "next" if s in _queue else "still") if _running else "in" if s in _moves else "open"
-            rows.append({"name": p.get("name"), "me": s == me, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else what} | (
+            rows.append({"name": p.get("name"), "me": s == me, "paused": s in _rest, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else what} | (
                 {"initiative": _initiative[s]} if _running and s in _initiative else {}))
         return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me),
                 "left": max(0, round(_end - time.monotonic())) if _end is not None and not _running else None, "seconds": seconds(),
