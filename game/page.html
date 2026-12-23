@@ -182,6 +182,7 @@ summary { cursor: pointer; padding: 8px 0; color: var(--accent); }
 #round p { margin: 6px 0 0; overflow-wrap: anywhere; }
 #round .row { gap: 6px; align-items: center; }
 #round .who { border: 1px solid var(--line); padding: 2px 8px; font-size: .82rem; color: var(--dim); }
+#round .who img { width: 28px; height: 28px; object-fit: cover; border-radius: 50%; vertical-align: middle; margin: 0 6px 0 -3px; }
 #round .who.in, #round .who.done { border-color: var(--accent); }
 #round .who.now { background: var(--accent); color: var(--bg); font-weight: bold; }
 #round .who.down { border-color: var(--accent2); color: var(--accent2); }
@@ -232,7 +233,7 @@ ul { margin: 0 0 8px; padding-left: 18px; }
 .voice > select { flex: 0 1 9.5em; min-width: 0; }
 .status-line { font-size: .82rem; color: var(--dim); overflow-wrap: anywhere; white-space: pre-line; }
 /* a picture, large: tap to open, tap to close */
-.say img, .mine img, #stage-face, #status img, .scene img.picture { cursor: zoom-in; }
+.say img, .mine img, #stage-face, #round .who img, #status img, .scene img.picture { cursor: zoom-in; }
 #zoom { max-width: none; max-height: none; width: 100%; height: 100%; padding: 12px; border: 0; background: rgba(4, 6, 12, .9); cursor: zoom-out; }
 #zoom[open] { display: flex; align-items: center; justify-content: center; }
 /* questions outside of the story */
@@ -843,10 +844,11 @@ function setStage(key, lines, live) {
     const seen = !live && key !== stage.key && localStorage.getItem('seen') === String(key);  // read before: the page was opened again, or a turn failed
     if (key !== stage.key) bare = false;
     Object.assign(stage, {key, lines, live, pos: seen ? Math.max(0, lines.length - 1) : more ? Math.min(stage.pos, Math.max(0, lines.length - 1)) : 0});
-    if (more && !seen && end && !stage.pos && lines.length > 1 && lines[0].me) stage.pos = 1;  // own words need no second look
+    if (more && !seen && end && !stage.pos && lines.length > 1 && lines[0].me && !voiced(lines[0])) stage.pos = 1;  // own words need no second look. But if they are voiced, the stage stays with them until then, as it does for the others
     showStage();
     if (fresh && voiceKey === key) sayPart(stage.lines[stage.pos]);  // the recording came before the scene
 }
+const voiced = n => n.part !== undefined && $('auto-narrate').checked && $('audio-toggle').checked && (GUEST ? !!(page.voice || {}).on : $('tts-engine').value !== 'off');  // will be heard by itself
 const stageEnd = () => !stage.live && stage.pos >= stage.lines.length - 1;
 function showStage() {
     const on = staged();
@@ -860,7 +862,7 @@ function showStage() {
     $('stage-place').hidden = $('stage-fill').hidden = !place;
     if (place && drawn.place !== place) { drawn.place = place; $('stage-place').src = local(place); $('stage-fill').style.backgroundImage = 'url("' + local(place) + '")'; }
     if (!on) return;
-    const n = stage.lines[stage.pos] || {}, me = !!n.me, face = me ? page.face : n.face || (n.who && (page.people || []).filter(x => x.name === n.who).map(x => x.face)[0]);
+    const n = stage.lines[stage.pos] || {}, me = !!n.me, face = me ? page.face : n.face || (n.who && (page.party || {})[n.who]) || (n.who && (page.people || []).filter(x => x.name === n.who).map(x => x.face)[0]);
     $('stage-cast').hidden = !face; if (face) $('stage-face').src = local(face);
     $('stage-box').classList.toggle('speech', me || !!n.who);
     $('stage-box').classList.toggle('me', me);
@@ -891,7 +893,7 @@ for (const what of ['scroll', 'resize', 'focusout']) window.addEventListener(wha
 document.addEventListener('fullscreenchange', () => setTimeout(stayOnTop, 300));
 function hideText(on) { bare = on; showStage(); }
 // Any face or picture can be looked at in full size. A dialog: Esc and the back gesture close it too.
-const PICTURES = ['.say img', '.mine img', '#stage-face', '#status img', '.scene img.picture'].join(', ');
+const PICTURES = ['.say img', '.mine img', '#stage-face', '#round .who img', '#status img', '.scene img.picture'].join(', ');
 document.addEventListener('click', e => {
     if (!e.target.matches || !e.target.matches(PICTURES)) return;
     e.stopPropagation();  // the stage must not go on
@@ -1446,8 +1448,13 @@ function showRound() {
     if (form || !round.together) { box.replaceChildren(roundFoot()); return; }  // nobody to play a round with yet, but somebody to talk to
     const writes = p => p.what === 'open' && !p.paused && ((round.talk || {}).writing || []).includes(p.name);
     const row = el('div', 'row'), now = (round.players || []).find(p => p.what === 'now');
-    for (const p of round.players || []) row.append(el('span', 'who ' + p.what, (p.paused ? '⏸ ' : '') + p.name + (p.me ? ' (' + T.w_round_you + ')' : '') + ' · ' + (writes(p) ? T.w_round_writes : T['w_round_' + p.what])
-        + (p.initiative !== undefined ? ' · ' + fmt(T.w_round_ini, {n: p.initiative}) : '')));
+    for (const p of round.players || []) {
+        const chip = el('span', 'who ' + p.what, (p.paused ? '⏸ ' : '') + p.name + (p.me ? ' (' + T.w_round_you + ')' : '') + ' · ' + (writes(p) ? T.w_round_writes : T['w_round_' + p.what])
+            + (p.initiative !== undefined ? ' · ' + fmt(T.w_round_ini, {n: p.initiative}) : ''));
+        const face = (page.party || {})[p.name];
+        if (face) { const i = el('img'); i.alt = ''; i.src = local(face); chip.prepend(i); }
+        row.append(chip);
+    }
     const small = (label, what) => { const b = el('button', 'small', label); b.onclick = () => play({round: what}); return b; };
     const out = [row], foot = [];
     for (const p of round.players || []) if (p.text) { const line = el('p', 'plan'); line.append(el('b', '', p.name + ': '), p.text); out.push(line); }
@@ -2132,6 +2139,11 @@ async function playLatest(manual, id) {
             st.innerText = T.w_talk_ready;
             if (!resting) sayPart(stage.lines[stage.pos]);
             return;
+        }
+        const after = staged() && voiceKey === stage.key && stage.pos && (stage.lines[0] || {}).me && stage.lines.find(n => n.part === 1 && !n.at);
+        if (after) {  // whoever has gone on already does not hear their own words over the next page
+            const skip = () => { if (audio.currentTime < voiceAt(after) * audio.duration) audio.currentTime = voiceAt(after) * audio.duration; };
+            if (audio.duration > 0 && isFinite(audio.duration)) skip(); else audio.addEventListener('loadedmetadata', skip, {once: true});
         }
         if (resting) { heldAudio = audio; currentAudio = null; return; }  // ready for the end of the pause
         try {

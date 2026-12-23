@@ -272,21 +272,37 @@ def portrait_item(name, tag_parts, player=None):
         look = f"{gender}, {look}"
     return {"kind": "portrait", "key": "char:" + key, "prompt": look, "rough": not (vis.get("look") or (player or {}).get("look"))}
 
+def cast(st):
+    """Everybody who plays along, by every name they are called by -> {key: player}. A first name that belongs to somebody of the story stays theirs."""
+    import engine
+    who = [p for p in (st.get("player"), *(p for _, p in rpgpaths.others(st))) if isinstance(p, dict) and p.get("name")]
+    taken = {subject_key(n) for n in (*engine.contacts(st), *(x["name"] for x in engine.present(st)))}
+    out = {subject_key(n): p for x in ("handle", "name") for p in reversed(who) for n in [p.get(x)] if n}
+    for p in who:
+        for n in engine.called(p):
+            if subject_key(n) not in taken:
+                out.setdefault(subject_key(n), p)
+    return out
+
+
 def without_look(st, names):
-    """Who of them, and of the speakers of the last scene, has never been described."""
-    known, me = load_visuals()["characters"], subject_key((st.get("player") or {}).get("name"))
+    """Who of them, and of the speakers of the last scene, has never been described. Players describe their characters themselves."""
+    known, players = load_visuals()["characters"], cast(st)
     last = scene_tags.speakers(str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or ""))
-    return [n for n in dict.fromkeys([*names, *last]) if subject_key(n) not in (me, "narrator") and not (known.get(subject_key(n)) or {}).get("look")]
+    return [n for n in dict.fromkeys([*names, *last]) if subject_key(n) != "narrator" and subject_key(n) not in players and not (known.get(subject_key(n)) or {}).get("look")]
 
 
-def speakers(narration, st):
-    """Pictures of everyone who speaks in this scene."""
-    player, items = st.get("player") if isinstance(st.get("player"), dict) else {}, {}
+def speakers(narration, st, players=None):
+    """Pictures of everyone who speaks in this scene. Whoever plays along has one picture, whatever they are called."""
+    items = {}
+    players = cast(st) if players is None else players
     for tag, _ in scene_tags.parse_segments(narration or ""):
         parts = tag.split("|")
-        key = subject_key(parts[0])
+        p = players.get(subject_key(parts[0]))
+        name = p["name"] if p else parts[0].strip()
+        key = subject_key(name)
         if parts[0].strip().lower() not in NARRATOR_TAGS and key not in items:
-            items[key] = portrait_item(parts[0].strip(), parts, player if key == subject_key(player.get("name")) else None)
+            items[key] = portrait_item(name, [name, *parts[1:]], p)
     return list(items.values())
 
 
@@ -947,24 +963,30 @@ def page(st, paint):
             return [alert(t("tab_error", err=f"{type(e).__name__}: {e}"), severity="warning")]
 
     scenes, player = history(), st.get("player") if isinstance(st.get("player"), dict) else {}
-    faces = {i["key"]: i for s in scenes for i in speakers(s["text"], st)}
+    players = cast(st)
+    faces = {i["key"]: i for s in scenes for i in speakers(s["text"], st, players)}
     places = {"loc:" + str(s["place"]): {"kind": "location", "key": "loc:" + str(s["place"]), "prompt": ""}
               for s in scenes if s.get("arrived") and s.get("place")}
     here = location_item(st)
     if here:
         places[here["key"]] = here
-    if player.get("name"):
-        me = portrait_item(player["name"], [player["name"]], player)
-        faces[me["key"]] = me
     for x in engine.present(st):
-        faces.setdefault("char:" + subject_key(x["name"]), portrait_item(x["name"], [x["name"]]))
+        if subject_key(x["name"]) not in players:
+            faces.setdefault("char:" + subject_key(x["name"]), portrait_item(x["name"], [x["name"]]))
+    for p in players.values():  # last: only the newest faces are painted, and those who play are always among them
+        me = portrait_item(p["name"], [p["name"]], p)
+        faces.pop(me["key"], None)
+        faces[me["key"]] = me
     urls, waiting = paint([*places.values(), *list(faces.values())[-24:]])
+    urls |= {"char:" + k: urls["char:" + subject_key(p["name"])] for k, p in players.items() if "char:" + subject_key(p["name"]) in urls}
     chat = []
     for s in scenes:
         key = "loc:" + str(s.get("place"))
         other = author(s, st)
         said = s.get("said") if not other else None
         action = [{"type": "quote", "text": s["said"]["words"], "source": other}] if other and isinstance(s.get("said"), dict) and s["said"].get("words") else []
+        if action and "char:" + subject_key(other) in urls:
+            action.insert(0, {"type": "avatar", "name": other, "imageUrl": urls["char:" + subject_key(other)], "size": 64})
         chat.append({"id": s.get("id"), "action": "" if action else (f"{other}: " if other and s.get("after") else "") + (s.get("after") or ""), "said": said, "ui": action + [
             *([{"type": "image", "url": urls[key], "aspectRatio": 1.5}] if s.get("arrived") and key in urls else []),
             *part(lambda v, s=s: roll_cards(s.get("rolls"))),
@@ -975,6 +997,7 @@ def page(st, paint):
     actions = [a for a in last.get("actions") if not to_oneself(a, st.get("player") or {})] if isinstance(last.get("actions"), list) else []
     talk = engine.partner(st)
     return {"people": [x | {"face": urls.get("char:" + subject_key(x["name"]))} for x in engine.people(st)], "talk": talk["name"] if talk else None,
+            "party": {n: urls["char:" + subject_key(n)] for p in players.values() for n in engine.called(p) if "char:" + subject_key(n) in urls} if rpgpaths.others(st) else {},
             "reach": [x["name"] for x in engine.reachable(st)], "assistant": assistant(),
             "name": v["name"], "stage": {"background": urls.get(here["key"]) if here else None,
                                          "lines": part(lambda v: stage_lines(scenes[-1], urls, other=author(scenes[-1], st))) if scenes else []},

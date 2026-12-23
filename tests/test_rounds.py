@@ -12,6 +12,7 @@ import test_party
 from test_party import FORM, character, engine, hud, party, rpgpaths
 
 import gm  # noqa: E402
+import providers  # noqa: E402
 import rounds  # noqa: E402
 import scene_tags  # noqa: E402
 import server  # noqa: E402
@@ -562,6 +563,40 @@ class RoundTests(unittest.TestCase):
             r = self.host.post("/api/tts_scene", {"scene": scene, "engine": "gemini"})
             self.assertEqual((r.content, r.headers["X-Kept"], made), (b"RIFFton", "1", ["gemini"]))  # made once
         self.assertEqual(self.kira.ask("POST", "/api/tts_scene", {"scene": "1"})[0], 404)
+
+    def test_everybody_sees_the_faces_of_the_others(self):
+        """2026-12-23: the portrait of another player was never painted for anybody but themselves."""
+        self.answers = ['[Narrator]: Es regnet, und der Schwarzmarkt leert sich langsam, bis nur noch zwei Händler da sind.\n[Mira|f]: "Kommt rein."\nHERE: Mira\nACTIONS: A | B']
+        self.guest(text='Ich rufe "Hallo, ist da jemand?"')
+        self.host.post("/api/play", {"round": "wait"})
+        self.played()
+        self.change(self.seat, handle="Sparks", look="short white hair, green jacket")
+        rpgpaths.save_json(rpgpaths.SETTINGS_PATH, {"images_enabled": True, "image_engine": "pollinations"})
+        with mock.patch.object(providers, "enqueue"):
+            self.host.get("/api/page")
+            index = rpgpaths.load_json(providers.IMAGE_INDEX, {})
+            nova, godis = (next(i for i, x in index.items() if x["key"] == "char:" + n) for n in ("nova", "godis"))
+            self.assertIn("short white hair, green jacket", index[nova]["prompt"])
+            self.assertNotIn("char:sparks", [x["key"] for x in index.values()])
+            for iid in (nova, godis):
+                with open(providers.image_path(iid), "wb") as f:
+                    f.write(b"x")
+                self.addCleanup(os.remove, providers.image_path(iid))
+            host, guest = self.host.get("/api/page").json(), json.loads(self.kira.ask("GET", "/api/page")[1])
+        face, mine = ("/img/" + providers.address(i) for i in (nova, godis))
+        self.assertEqual((host["face"], guest["face"]), (mine, face))
+        for page in (host, guest):
+            self.assertEqual((page["party"]["Nova"], page["party"]["Sparks"], page["party"]["Godis"]), (face, face, mine))
+        told = host["recent"][-2]["lines"]  # the last scene is the one of the host, who only waits
+        self.assertEqual([(x["who"], x["face"]) for x in told if x.get("who")][:1], [("Nova", face)])
+        self.assertEqual([x["key"] for x in hud.speakers('[Sparks|f]: "Hier lang."\n[Nova]: "Los."\n[Mira]: "Ja."', rpgpaths.load_json(rpgpaths.STATE_PATH))], ["char:nova", "char:mira"])  # one picture, whatever they are called
+        scenes = hud.history()
+        scenes[-2]["said"] = {"to": "Mira", "words": "Hallo?"}
+        with mock.patch.object(hud, "history", lambda *a: scenes), mock.patch.object(providers, "enqueue"):
+            self.assertEqual(self.host.get("/api/page").json()["chat"][-2]["ui"][0], {"type": "avatar", "name": "Nova", "imageUrl": face, "size": 64})  # in the log as well
+        self.assertTrue(guest["recent"][-2]["lines"][0]["me"])
+        with rpgpaths.sitting(self.seat):
+            self.assertEqual(hud.without_look(rpgpaths.load_json(rpgpaths.STATE_PATH), ["Godis", "Sparks", "Mira"]), ["Mira"])  # nobody else describes them
 
     def test_the_time_is_the_hosts_choice(self):
         self.assertEqual(self.host.post("/api/party", {"seconds": 5}).json()["seconds"], rounds.LEAST)
