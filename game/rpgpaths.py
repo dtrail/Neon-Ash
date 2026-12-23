@@ -29,7 +29,11 @@ VOICE_CATALOG_PATH = os.path.join(SAVE_DIR, "voice_catalog.json")
 # loads the save with their own character in the player's place, and saving puts everything back where it belongs. So the rest
 # of the game knows only "the player". The seat comes from the server, or for the scripts from the environment.
 HOST = ""
-PERSONAL = ("player", "character_created", "since", "payments")  # belongs to one character, everything else to all of them
+PERSONAL = ("player", "character_created", "since", "payments", "at")  # belongs to one character, everything else to all of them
+# The players can be at different places. What belongs to a place stands at the top of the save for the host and everybody with them; whoever is
+# elsewhere has "at" = the id of their spot, and state["spots"][id] holds the same things of that place. Loading the save as somebody there puts them
+# on top, so again the rest of the game knows only "the place".
+LOCAL = ("location", "present", "fight", "offers", "slip")
 _seat = contextvars.ContextVar("seat", default=os.environ.get("NEON_ASH_SEAT") or HOST)
 
 
@@ -50,19 +54,41 @@ def _party(state):
     return {k: v for k, v in state["party"].items() if isinstance(v, dict)} if isinstance(state.get("party"), dict) else {}
 
 
+def _spots(state):
+    return {k: v for k, v in state["spots"].items() if isinstance(v, dict)} if isinstance(state.get("spots"), dict) else {}
+
+
+def spot_of(state, who):
+    """The id of the place where a seat is: "" = with the host."""
+    full = unseated(state or {})
+    at = (_party(full).get(who) or {}).get("at") if who != HOST else None
+    return at if at in _spots(full) else HOST
+
+
 def seated(state, who):
     """The save as `who` sees it."""
     if who == HOST or not isinstance(state, dict) or state.get("seat"):
         return state
     party, host = _party(state), {k: state[k] for k in PERSONAL if k in state}
     mine = party.pop(who, None) or {"character_created": False}
-    return {k: v for k, v in state.items() if k not in PERSONAL} | mine | {"party": party | {HOST: host}, "seat": who}
+    view = {k: v for k, v in state.items() if k not in PERSONAL} | mine | {"party": party | {HOST: host}, "seat": who}
+    spots = _spots(view)
+    if view.get("at") not in spots:
+        view.pop("at", None)
+        return view
+    there = spots.pop(view["at"])
+    return {k: v for k, v in view.items() if k not in LOCAL} | {k: there[k] for k in LOCAL if k in there} | {"spots": spots | {HOST: {k: view[k] for k in LOCAL if k in view}}}
 
 
 def unseated(state):
     """And as it is stored."""
     if not isinstance(state, dict) or not state.get("seat"):
         return state
+    spots = _spots(state)
+    if state.get("at") and HOST in spots:
+        top = spots.pop(HOST)
+        spots[state["at"]] = {k: state[k] for k in LOCAL if k in state}
+        state = {k: v for k, v in state.items() if k not in LOCAL} | top | {"spots": spots}
     party, mine = _party(state), {k: state[k] for k in PERSONAL if k in state}
     host = party.pop(HOST, {})
     if mine.get("character_created"):
@@ -82,8 +108,20 @@ def others(state):
     return [(s, p) for s in (HOST, *sorted(x for x in _party(unseated(state or {})) if x != HOST)) if s != here for p in [player_at(state, s)] if p]
 
 
+def beside(state):
+    """Those of the others who are at the same place."""
+    here = spot_of(state, (state or {}).get("seat") or HOST)
+    return [(s, p) for s, p in others(state) if spot_of(state, s) == here]
+
+
 def table(state):
-    """Those of them who take part in the running round (rounds.py keeps the list). Alone, or while nobody else is there: []."""
+    """Those who take part in the running round and are at the same place: the ones this player can help, or fight with."""
+    near = {s for s, _ in beside(state)}
+    return [(s, p) for s, p in playing(state) if s in near]
+
+
+def playing(state):
+    """Those of them who take part in the running round (rounds.py keeps the list), wherever they are. Alone, or while nobody else is there: []."""
     there = (state or {}).get("table")
     return [(s, p) for s, p in others(state) if s in there] if isinstance(there, list) else []
 

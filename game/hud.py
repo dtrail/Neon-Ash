@@ -37,7 +37,7 @@ PLAYER_KEYS = {
     "name", "archetype", "gender", "hp", "max_hp", "essence", "essenz", "max_essence", "credits",
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
-    "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
+    "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -337,7 +337,7 @@ def status_card(v, others=()):
     ) if x)
     return {"type": "card", "children": [{"type": "row", "children": badges}, text(line, "caption", color="secondary")] + (
         [text(t("conditions", list=clip(fmt(v["conditions"]), 200)), "caption", color="error")] if v["conditions"] else []) + (
-        [text(t("party_with", list=", ".join(f"{p['name']} (HP {p.get('hp')}/{p.get('max_hp')})" for _, p in others)), "caption")] if others else [])}
+        [text(t("party_with", list=", ".join(f"{p['name']} (HP {p.get('hp')}/{p.get('max_hp')}{', 📍 ' + p['where'] if p.get('where') else ''})" for _, p in others)), "caption")] if others else [])}
 
 def vn_blocks(narration, urls=None, narrator=None):
     """Visual-novel view of a tagged scene: narrator text plain, every spoken line as a quote with the speaker's name,
@@ -831,7 +831,7 @@ def tab_map(v):
 def keep_history(scene, last, new):
     """Adds the scene to the chat. "fix" = the last one once more with a better text: it takes its place."""
     import turn
-    keys = ("id", "after", "text", "rolls", "alerts", "events", "place", "arrived", "said", "by")
+    keys = ("id", "after", "text", "rolls", "alerts", "events", "place", "arrived", "said", "by", "seats")
     entry, first = {k: scene[k] for k in keys if k in scene}, not os.path.exists(rpgpaths.HISTORY_PATH) and last.get("text")
     if not new and last.get("text") and turn.corrected(last["text"], scene["text"]):
         entry["fix"] = True
@@ -861,6 +861,16 @@ def history(most=40):
         out.append(last)
     return out[-most:]
 
+def scenes_of(state, most=40):
+    """The newest scenes this player was in. While all are together that is every scene."""
+    seat = (state or {}).get("seat") or rpgpaths.HOST
+    return [s for s in history(most * 3) if not isinstance(s.get("seats"), list) or seat in s["seats"]][-most:] if (state or {}).get("spots") else history(most)
+
+
+def last_scene(state):
+    return (scenes_of(state, 1) or [{}])[-1] if (state or {}).get("spots") else rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
+
+
 def write_latest_scene(narration, v, actions=(), did=(), alerts=()):
     """-> the saved scene. "arrived" = the player has come to another place of the map: only then it has a picture."""
     tagged = scene_tags.normalize_scene(narration)
@@ -869,7 +879,7 @@ def write_latest_scene(narration, v, actions=(), did=(), alerts=()):
     turn, last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH), rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
     place = place_key(v["state"])
     scene = {
-        "place": place, "arrived": bool(place) and (place != last.get("place") or not turn and bool(last.get("arrived"))),
+        "place": place, "arrived": bool(place) and (place != last_scene(v["state"]).get("place") or not turn and bool(last.get("arrived"))),
         "id": f"{int(time.time() * 1000)}",
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "tick": v["tick"], "location": v["location"],
@@ -884,6 +894,8 @@ def write_latest_scene(narration, v, actions=(), did=(), alerts=()):
     said = turn.get("said") if turn else last.get("said")
     if isinstance(said, dict):
         scene["said"] = said
+    if v["state"].get("spots"):  # they are at different places: who was there
+        scene["seats"] = [rpgpaths.seat(), *(s for s, _ in rpgpaths.beside(v["state"]))]
     if rpgpaths.seat():
         scene["by"] = rpgpaths.seat()  # whose turn it was: a guest's
     os.makedirs(rpgpaths.SAVE_DIR, exist_ok=True)
@@ -952,14 +964,14 @@ def page(st, paint):
             *[alert(e, t("bg_event"), "warning") for e in s.get("events") or []],
             *[a for a in s.get("alerts") or [] if isinstance(a, dict)],
             *part(lambda v, s=s: vn_blocks(s["text"], urls, narrator="") + fallen(s.get("rolls")))]})
-    last = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
+    last = {"actions": st.get("offers") or []} if st.get("spots") else rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH)
     actions = [a for a in last.get("actions") if not to_oneself(a, st.get("player") or {})] if isinstance(last.get("actions"), list) else []
     talk = engine.partner(st)
     return {"people": [x | {"face": urls.get("char:" + subject_key(x["name"]))} for x in engine.people(st)], "talk": talk["name"] if talk else None,
             "reach": [x["name"] for x in engine.reachable(st)], "assistant": assistant(),
             "name": v["name"], "stage": {"background": urls.get(here["key"]) if here else None,
                                          "lines": part(lambda v: stage_lines(scenes[-1], urls, other=author(scenes[-1], st))) if scenes else []},
-            "status": status_card(v, rpgpaths.others(st)), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
+            "status": status_card(v, [(s, p | ({"where": engine.place_of(st, s)} if rpgpaths.spot_of(st, s) != rpgpaths.spot_of(st, st.get("seat") or rpgpaths.HOST) else {})) for s, p in rpgpaths.others(st)]), "face": urls.get("char:" + subject_key(player.get("name"))) if player.get("name") else None,
             "events": [fmt(e) for e in v["pending_events"][-MAX_EVENTS:]],
             "recent": [{"id": s.get("id"), "lines": part(lambda v, s=s: stage_lines(s, urls, other=author(s, st)))} for s in scenes[-RECENT:]] if rpgpaths.others(st) else [],
             "chat": chat, "buttons": part(lambda v: money_rows(v, scenes)) + part(lambda v: choice_row(v, actions)), "painting": waiting, "paused": v["paused"],

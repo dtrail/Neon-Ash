@@ -31,7 +31,7 @@ import mapview  # noqa: E402
 import scene_tags  # noqa: E402
 import ties  # noqa: E402
 
-KEYS = ("ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB")
+KEYS = ("APART", "ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB")
 ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE"}
 MARKUP = r"[*_`#>\s]*"  # models like **ACTIONS:** or "- ACTIONS:"
 KEY_RE = re.compile(rf"\s*(?:-\s+)?{MARKUP}({'|'.join(KEYS + tuple(ALIASES))}){MARKUP}:{MARKUP}(.*)$", re.I)
@@ -145,6 +145,10 @@ def relations(text, judged, did, log):
         engine.save_state(state)
 
 
+def name_of(state):
+    return (state.get("player") or {}).get("name") or "?"
+
+
 def finish(raw):
     """Books the changes, stores the scene. What could not be done is printed (DO failed … / DO skipped …), gm.py reads it."""
     scene, opts = parse(raw)
@@ -166,6 +170,7 @@ def finish(raw):
         state = engine.load_state()
         state["player"]["handed"] = new
         engine.save_state(state)
+    prior = engine.load_state()  # where everybody was before this scene leads somewhere else
     held = engine.foes(before) and engine.missed()  # the dice have said that the player does not get away
     for place in [] if held else opts["AT"][-1:]:
         if engine.may_go(place, text):
@@ -179,6 +184,8 @@ def finish(raw):
         now = engine.load_state()
     if hud.place_key(now) != hud.place_key(before):
         engine.left_behind(before, now)
+    if not repeated:
+        engine.regroup(prior, " ".join(opts["APART"]), " ".join(opts["HERE"][-1:]), book.get("judged") or {})
     rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     end = (scene_tags.parse_segments(text) or [("Narrator", "")])[-1][0].split("|")[0].strip()  # nobody who has the last word has left, unless it came over the radio
@@ -203,12 +210,16 @@ def finish(raw):
     logged = "\n".join(engine.last_log(5)) if repeated else ""
     for x in opts["LOG"]:
         if x not in logged:
-            engine.log(x)
+            here = engine.load_state()
+            engine.log(f"{name_of(here)} at {engine.place_of(here, here.get('seat') or rpgpaths.HOST)}: {x}" if here.get("spots") else x)
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()]
     options, sure = [option(x, text) for x in labels[:4]], (book.get("judged") or {}).get("rolls") or {}
     for o in options:
         if o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < 0.4 and not engine.foes(engine.load_state()):
             o.pop("check")
+    now = engine.load_state()
+    if rpgpaths.playing(now) or now.get("spots"):  # each place has its own
+        engine.save_state(now | {"offers": options})
     hud.save_scene(scene, options, opts["LOOK"], "".join(opts["PLACE"][-1:]), opts["ALERT"], did)
     st, seen = rpgpaths.load_json(rpgpaths.STATE_PATH), before.get("pending_events")
     if isinstance(st, dict) and isinstance(st.get("pending_events"), list) and st["pending_events"]:

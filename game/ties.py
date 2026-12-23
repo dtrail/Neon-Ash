@@ -89,7 +89,7 @@ def walked_out(state, before):
     """Whoever was there and is not any more has been left: with an open bill they do not like that. before = who was there."""
     from engine import present, same
     left, out = [x["name"] for x in before if x.get("how") == "here" and not any(same(x["name"], y["name"]) for y in present(state))], []
-    for p in [state.get("player") or {}, *(q for _, q in rpgpaths.others(state))]:
+    for p in [state.get("player") or {}, *(q for _, q in rpgpaths.beside(state))]:
         for name in left:
             name, t = find(p, name)
             open_ = [d for d in debts(t) if DUE.search(str(d.get("what"))) and not d.get("left")]

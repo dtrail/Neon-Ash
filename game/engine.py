@@ -1493,7 +1493,7 @@ def quest(args):
         msg = f"QUEST {found['status'].upper()}: {found['title']}" + (
             f". The player learned from it: {JOB_XP} XP (booked already)." if op == "done" and news else "")
         if op == "done" and news:
-            group = rpgpaths.table(state)
+            group = rpgpaths.playing(state)
             share = _int(found.get("pay")) // (len(group) + 1)
             for _, x in group:  # they have done it together
                 x["credits"], x["xp"] = _int(x.get("credits")) + share, _int(x.get("xp")) + JOB_XP
@@ -1654,8 +1654,11 @@ def status(most=None, peek=False):
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
           + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
     if group:
-        print(f"THIS IS A GROUP of {len(group) + 1} players, always together at the same place. With {p.get('name')} are: " + "; ".join(comrade(x) for _, x in group)
+        print(f"THIS IS A GROUP of {len(group) + 1} players at the same place. With {p.get('name')} are: " + "; ".join(comrade(x) for _, x in group)
               + ". Each has turns of their own: never tell what they do, decide or say now, only how the scene touches them.")
+    away = [(s, x) for s, x in rpgpaths.playing(state) if s not in {y for y, _ in group}]
+    if away:
+        print("ELSEWHERE, not in this scene: " + "; ".join(f"{x.get('name')} is at {place_of(state, s)}" for s, x in away) + ". Nobody here sees or hears them, and nothing here happens to them.")
     if group and state.get("newcomers"):
         print(f"NEW in the group: {', '.join(map(str, state['newcomers']))}. Let them come into this scene in a natural way, as somebody who belongs to the group.")
     sky = weather.told(state, TICK_MINUTES, most)
@@ -1732,7 +1735,7 @@ def share_out(state):
     goals = fight["targets"] if isinstance(fight.get("targets"), dict) else {}
     fight["targets"] = goals
     busy = {name for names in goals.values() for name in names}
-    left = [s for s in state["table"] if s not in (state.get("acted") or []) and _int((rpgpaths.player_at(state, s) or {}).get("hp")) > 0]
+    left = [s for s in [state.get("seat") or rpgpaths.HOST, *(x for x, _ in rpgpaths.table(state))] if s in state["table"] and s not in (state.get("acted") or []) and _int((rpgpaths.player_at(state, s) or {}).get("hp")) > 0]
     for x in foes(state):
         if left and x["name"] not in busy:
             goals.setdefault(min(left, key=lambda s: (len(goals.get(s) or []), random.random())), []).append(x["name"])
@@ -1741,8 +1744,98 @@ def share_out(state):
 def acted(state):
     """This player has had their turn in the running round. Changes `state`."""
     seat = state.get("seat") or rpgpaths.HOST
-    if rpgpaths.table(state) and seat not in (state.get("acted") or []):
+    if rpgpaths.playing(state) and seat not in (state.get("acted") or []):
         state["acted"] = [*(state.get("acted") or []), seat]
+
+
+def place_of(state, seat):
+    """The name of the place where a seat is."""
+    loc = (rpgpaths.seated(rpgpaths.unseated(state), seat) or {}).get("location")
+    return str((loc.get("name") if isinstance(loc, dict) else loc) or "?")
+
+
+def _tidy_spots(full):
+    """Places where nobody is any more are forgotten. Changes `full`, the save as it is stored."""
+    used = {rpgpaths.spot_of(full, s) for s in full.get("party") or {}}
+    spots = {k: v for k, v in (full.get("spots") or {}).items() if k in used and isinstance(v, dict)} if isinstance(full.get("spots"), dict) else {}
+    for x in (full.get("party") or {}).values():
+        if isinstance(x, dict) and x.get("at") not in spots:
+            x.pop("at", None)
+    full.pop("spots", None)
+    if spots:
+        full["spots"] = spots
+    return full
+
+
+def _move_all(full, old, new, seats=None):
+    for s, x in (full.get("party") or {}).items():
+        if isinstance(x, dict) and rpgpaths.spot_of(full, s) == old and (seats is None or s in seats):
+            x["at"] = new
+            if not new:
+                x.pop("at")
+
+
+def part_ways(state, before, stay):
+    """The player has gone on, the seats in `stay` are still where they were. before = the save before the way -> the save as this player sees it."""
+    old = json.loads(json.dumps({k: before[k] for k in rpgpaths.LOCAL if k in before}))
+    me, full = state.get("seat") or rpgpaths.HOST, rpgpaths.unseated(state)
+    mine, spots = rpgpaths.spot_of(full, me), dict(full.get("spots") or {})
+    new = next(f"s{n}" for n in range(1, 99) if f"s{n}" not in spots)
+    if rpgpaths.HOST in stay:  # the host's place is the one on top
+        full["spots"] = spots | {new: {k: full[k] for k in rpgpaths.LOCAL if k in full}}
+        _move_all(full, mine, new, [s for s in full.get("party") or {} if s not in stay])
+        full = {k: v for k, v in full.items() if k not in rpgpaths.LOCAL} | old
+    else:
+        full["spots"] = spots | {new: old}
+        _move_all(full, mine, new, stay)
+    return rpgpaths.seated(_tidy_spots(full), me)
+
+
+def come_together(state, seat, came):
+    """Two groups are at the same place again. came = this player has come to the others, so it is their place."""
+    me, full = state.get("seat") or rpgpaths.HOST, rpgpaths.unseated(state)
+    a, b = rpgpaths.spot_of(full, me), rpgpaths.spot_of(full, seat)
+    local = lambda x: {k: v for k, v in (full if not x else full["spots"][x]).items() if k in rpgpaths.LOCAL}  # noqa: E731
+    mine, theirs = local(a), local(b)
+    if a == b or foes(mine) and foes(theirs):
+        return state
+    both = mine | {"location": (theirs if came else mine).get("location"), "fight": mine.get("fight") if foes(mine) else theirs.get("fight")}
+    both["present"] = present(mine) + [x for x in present(theirs) if not any(same(x["name"], y["name"]) for y in present(mine))]
+    to, gone = (rpgpaths.HOST, a or b) if rpgpaths.HOST in (a, b) else (a, b)
+    if to:
+        full["spots"][to] = both
+    else:
+        full |= both
+    _move_all(full, gone, to)
+    return rpgpaths.seated(_tidy_spots(full), me)
+
+
+def regroup(before, apart, here, judged):
+    """After a scene of a group: who has come along, who has stayed, who has met again. apart, here = the lines of the game master, judged = the
+    second opinion {"apart": {name: p}, "met": {name: p}}. As long as nobody says otherwise, those who were together stay together."""
+    state = load_state()
+    if not rpgpaths.playing(state):
+        return
+    spot = lambda st: ((st.get("location") or {}).get("node"), (st.get("location") or {}).get("name")) if isinstance(st.get("location"), dict) else (None, st.get("location"))  # noqa: E731
+    named = lambda p, line: any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", line, re.I) for n in called(p))  # noqa: E731
+    moved, changed = spot(state) != spot(before), False
+    sure = lambda kind, p: (judged.get(kind) or {}).get(p.get("name"))  # noqa: E731
+    near = {s for s, _ in rpgpaths.table(state)}
+    if moved and not foes(before) and not foes(state):
+        stay = [s for s, p in rpgpaths.table(state) if sure("apart", p) is not None and sure("apart", p) > 0.9 or named(p, apart) and not (sure("apart", p) is not None and sure("apart", p) < 0.3)]
+        if stay:
+            state, changed = part_ways(state, before, stay), True
+            print(f"APART: {', '.join(str(rpgpaths.player_at(state, s).get('name')) for s in stay)} at {place_of(state, stay[0])}")
+    for s, p in rpgpaths.playing(state):
+        if s in near or rpgpaths.spot_of(state, s) == rpgpaths.spot_of(state, state.get("seat") or rpgpaths.HOST):
+            continue
+        met = sure("met", p)
+        there = rpgpaths.seated(rpgpaths.unseated(state), s)
+        if met is not None and met > 0.9 or not (met is not None and met < 0.3) and (named(p, here) or moved and spot(there) == spot(state)):
+            state, changed = come_together(state, s, moved), True
+            print(f"TOGETHER again: {p.get('name')}")
+    if changed:
+        save_state(state)
 
 
 def begin_round(raw):
@@ -1751,6 +1844,21 @@ def begin_round(raw):
     state = _need_state()
     seats = [s for s in json.loads(raw) if rpgpaths.player_at(state, s)]
     state["table"], state["acted"] = seats, []
+    out, state = {"helped": []}, _tidy_spots(rpgpaths.unseated(state))
+    for spot in dict.fromkeys(rpgpaths.spot_of(state, s) for s in seats):  # each place for itself
+        there = [s for s in seats if rpgpaths.spot_of(state, s) == spot]
+        view = rpgpaths.seated(state, there[0])
+        more = _begin_at(view, there)
+        out["helped"] += more.pop("helped")
+        for k, v in more.items():
+            out[k] = out[k] | v if isinstance(v, dict) and k in out else out[k] + v if k in out else v
+        state = rpgpaths.unseated(view)
+    save_state(state)
+    print(json.dumps(out))
+
+
+def _begin_at(state, seats):
+    """The round for those who are at one place. Changes `state`, the save as the first of them sees it."""
     who = {s: rpgpaths.player_at(state, s) for s in seats}
     helped = help_up(state)
     out = {"helped": helped}
@@ -1766,8 +1874,7 @@ def begin_round(raw):
             if up:
                 goals[up[n % len(up)]].append(x["name"])
         out |= {"initiative": {s: first[s] for s in seats}, "down": [s for s in seats if s not in up]}
-    save_state(state)
-    print(json.dumps(out))
+    return out
 
 
 def idle():
@@ -1818,7 +1925,11 @@ def scene_format():
              "booked. DO: foe gone \"<name>\" when one gives up or runs, fight end when the player has got away or both sides stop." if foes(state) else
              "Someone attacks or is attacked: DO: foe \"<name>\" weak, normal, tough or boss, plus a number if there are several. From then on the script runs the fight. Never invent wounds of opponents.")
     group = """
-In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d6 "<name>" and damage 1d6 "<name>" are for one of them. Everything else in DO is for the player whose turn it is. ACTIONS are for all of them: anybody could take each one next, so none of them is about talking to one of the group by name.""" if rpgpaths.table(state) else ""
+In the group: give "<item>" "<name>" hands a thing to one of the others, heal 1d6 "<name>" and damage 1d6 "<name>" are for one of them. Everything else in DO is for the player whose turn it is. ACTIONS are for all of them: anybody could take each one next, so none of them is about talking to one of the group by name.
+APART: <name> only if this scene leads the player to another place and somebody of the group has clearly not come along. Leave the line out as long as they stay together.""" if rpgpaths.table(state) else ""
+    if any(rpgpaths.spot_of(state, s) != rpgpaths.spot_of(state, state.get("seat") or rpgpaths.HOST) for s, _ in rpgpaths.playing(state)):
+        group += """
+The group has split up: ACTIONS are only for those who are here. Does the player come to where one of the others is, copy that place into AT and add that one's name to HERE."""
     looks = ""
     if rpgpaths.load_dict(rpgpaths.SETTINGS_PATH).get("images_enabled"):
         import hud
@@ -1880,8 +1991,9 @@ def last_log(n):
 def recap(talk=""):
     """The story so far, from the files: the GM remembers nothing between two requests. talk = the running conversation,
     it ends with the last scene."""
+    import hud
     lines = [ln[:200] for ln in last_log(6)]
-    scene = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or "").replace("\n\n", "\n")
+    scene = str(hud.last_scene(load_state() or {}).get("text") or "").replace("\n\n", "\n")
     if talk:
         print("STORY SO FAR:\n" + "\n".join(lines) + "\nTHE CONVERSATION SO FAR (already told, the next words follow on it):\n" + talk)
     elif lines or scene:
@@ -1912,7 +2024,7 @@ def act(args):
         if idle or state.get("acted"):
             save_state(state)
     print(f"PLAYER ACTION: {text}")
-    if rpgpaths.table(state):
+    if rpgpaths.playing(state):
         print(f"It is the turn of {state['player'].get('name')}: \"the player\" below is always this one.")
     for line in idle.get("told") or []:
         print(line)
@@ -2029,7 +2141,8 @@ def button(text, loose):
     """The option of the last scene the player took (loose = quotes or dots may differ) or {}."""
     import difflib
     def plain(x): return re.sub(r"\W+", "", str(x)).lower()
-    options = {plain(a.get("label")): a for f in (rpgpaths.LATEST_SCENE_PATH, rpgpaths.ROUND_PATH) for a in rpgpaths.load_dict(f).get("actions") or [] if isinstance(a, dict)}
+    options = {plain(a.get("label")): a for f in (rpgpaths.LATEST_SCENE_PATH, rpgpaths.ROUND_PATH) for a in rpgpaths.load_dict(f).get("actions") or [] if isinstance(a, dict)
+               for a in [a] if a.get("label")} | {plain(a.get("label")): a for a in (load_state() or {}).get("offers") or [] if isinstance(a, dict)}
     best = difflib.get_close_matches(plain(text), options, 1, 0.75 if loose else 1.0)
     return options[best[0]] if best and plain(text) else {}
 
@@ -2515,7 +2628,8 @@ def meet(lines, spoke, moved, last=""):
 
 def partner(state):
     """Whom the player is talking to since the last scene, as long as they are there -> {"name", "how"} | None."""
-    said = rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("said")
+    import hud
+    said = hud.last_scene(state).get("said")
     return next((x for x in people(state) if isinstance(said, dict) and same(x["name"], said.get("to"))), None)
 
 
@@ -2543,7 +2657,7 @@ def conversation(state, name, most=4):
     """What the two have said since they began to talk: the model remembers nothing of it."""
     import hud
     me, out = (state.get("player") or {}).get("name"), []
-    for s in hud.history(most + 1)[::-1]:
+    for s in hud.scenes_of(state, most + 1)[::-1]:
         said = s.get("said")
         if not isinstance(said, dict) or not same(said.get("to"), name):
             break

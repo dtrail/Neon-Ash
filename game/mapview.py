@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
+import rpgpaths  # noqa: E402
 
 TYPE_STYLE = {  # type -> (emoji, colour, short glyph)
     "safehouse": ("🏠", "#4dd0e1", "H"), "bar": ("🍸", "#ce93d8", "B"), "shop": ("🛒", "#aed581", "S"),
@@ -78,10 +79,20 @@ def hinted(nodes, edges):
     return {n["id"] for n in nodes if not n.get("discovered") and any(x in disc for x in neighbours(edges, n["id"]))}
 
 
+def mates(state):
+    """Playing together: those who are at another place -> [(name, node id)]."""
+    here = rpgpaths.spot_of(state, state.get("seat") or rpgpaths.HOST)
+    out = []
+    for s, p in rpgpaths.others(state):
+        if rpgpaths.spot_of(state, s) != here:
+            out.append((str(p.get("name") or "?"), map_data(rpgpaths.seated(rpgpaths.unseated(state), s))[2]))
+    return out
+
+
 def version(state):
     nodes, edges, here = map_data(state)
     # everything the picture shows: names (language switch, new game), positions, roads, legend language
-    raw = json.dumps([nodes, edges, here, state.get("location"), H, i18n.current(state)], sort_keys=True, default=str)
+    raw = json.dumps([nodes, edges, here, mates(state), state.get("location"), H, i18n.current(state)], sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:5]
 
 
@@ -143,6 +154,10 @@ def svg(state):
         label = escape(str(n.get("name", n["id"])).split(" – ")[0])
         out.append(f'<text x="{x:.0f}" y="{y + 26:.0f}" font-size="9.5" text-anchor="middle" font-family="sans-serif" '
                    f'fill="{"#ffffff" if n["id"] == here else "#b0bec5"}">{label}</text>')
+    for n, (name, node) in enumerate(mates(state)):
+        if node in by_id:
+            x, y = _xy(by_id[node])
+            out.append(f'<circle cx="{x + 15:.0f}" cy="{y - 12 + 16 * n:.0f}" r="7" fill="#ffd54f"/><text x="{x + 25:.0f}" y="{y - 9 + 16 * n:.0f}" font-size="9.5" font-family="sans-serif" fill="#ffd54f">{escape(name[:16])}</text>')
     known = sum(1 for n in nodes if n.get("discovered"))
     out.append(f'<text x="10" y="{H - 10}" font-size="10" font-family="sans-serif" fill="#607d8b">'
                + escape(i18n.t('map_caption', i18n.current(state), known=known, total=len(nodes))) + '</text>')

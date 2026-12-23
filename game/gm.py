@@ -259,6 +259,8 @@ GROUP = ("A GROUP plays, and all of them read and hear every scene: tell each pl
          "whose turn it is, never \"you\". Only that one acts in this scene. The others are there, nobody forgets them: people may look at them, speak to them or "
          "threaten them, but what they do, decide or say is theirs alone. End the scene so that anybody of them could go on.")
 
+SPLIT = (" Right now the group has SPLIT UP and is at different places: the scene is only about those who are here, the others are read about in scenes of their own.")
+
 PACE = {  # Settings → pace: how often trouble comes. The dice and the rules stay the same.
     1: "Calm pace: trouble is rare and never comes out of nowhere, mostly when the player looks for it. After a danger the next "
        "scenes stay quiet: safe places stay safe, there is time to rest, heal, talk, trade and plan.",
@@ -307,8 +309,10 @@ def messages(brief, may_roll, first):
     if may_roll and "RESULT of this action" in brief:
         task += "The RESULT above has happened as well, tell it in the scene.\n\n"
     lang = i18n.name(i18n.current() or i18n.DEFAULT)
-    group = rpgpaths.table(rpgpaths.load_dict(rpgpaths.STATE_PATH))
-    return [{"role": "system", "content": prompt("gm", person=GROUP if group else ALONE, name=here.get("name"), setting=here.get("setting"), language=lang, pace=PACE[pace()],
+    state = rpgpaths.load_dict(rpgpaths.STATE_PATH)
+    group = rpgpaths.playing(state)
+    split = len(rpgpaths.table(state)) < len(group)
+    return [{"role": "system", "content": prompt("gm", person=(GROUP + SPLIT if split else GROUP) if group else ALONE, name=here.get("name"), setting=here.get("setting"), language=lang, pace=PACE[pace()],
                                                  foes=f"\nTypical opponents: {foes}." if foes else "")},
             {"role": "user", "content": f"{brief.strip()}\n\n{task}Your whole answer is the next scene, in {lang}, in these lines:\n{lines}\n\n{meaning}"}]
 
@@ -378,7 +382,7 @@ def act(args, sett):
     import rounds
     if rounds.together():
         return rounds.enter(args)
-    if not busy() and rpgpaths.table(rpgpaths.load_dict(rpgpaths.STATE_PATH)):  # the others have gone: a game for one again
+    if not busy() and rpgpaths.playing(rpgpaths.load_dict(rpgpaths.STATE_PATH)):  # the others have gone: a game for one again
         with _book:
             script("engine.py", "round", json.dumps([rpgpaths.HOST]))
     return {"turn": start(args, sett).id}

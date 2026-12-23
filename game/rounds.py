@@ -69,9 +69,9 @@ def busy():
 def is_down(state, seat):
     """Out of action while the others fight on."""
     import engine
-    p = rpgpaths.player_at(state, seat) or {}
-    others = [rpgpaths.player_at(state, s) or {} for s in seats(state) if s != seat]
-    return engine._int(p.get("hp")) <= 0 and bool(engine.foes(state)) and any(engine._int(x.get("hp")) > 0 for x in others)
+    p, here = rpgpaths.player_at(state, seat) or {}, rpgpaths.spot_of(state, seat)
+    others = [rpgpaths.player_at(state, s) or {} for s in seats(state) if s != seat and rpgpaths.spot_of(state, s) == here]
+    return engine._int(p.get("hp")) <= 0 and bool(engine.foes(rpgpaths.seated(rpgpaths.unseated(state), seat))) and any(engine._int(x.get("hp")) > 0 for x in others)
 
 
 def enter(args):
@@ -141,7 +141,8 @@ def _play():
     try:
         there = seats() or [rpgpaths.HOST]
         there += [s for s in _moves if s not in there]  # entered something and then lost the connection: it still counts
-        rpgpaths.save_json(rpgpaths.ROUND_PATH, {"actions": rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("actions") or []})
+        rpgpaths.save_json(rpgpaths.ROUND_PATH, {"actions": [*(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("actions") or []),
+                                                   *(a for x in (rpgpaths.unseated(saved()).get("spots") or {}).values() for a in x.get("offers") or []), *(saved().get("offers") or [])]})
         with rpgpaths.sitting(rpgpaths.HOST), gm.booking():
             found = json.loads(gm.script("engine.py", "round", json.dumps(there)).strip().splitlines()[-1])
         _initiative = found.get("initiative") or {}

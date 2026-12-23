@@ -61,6 +61,10 @@ class RoundTests(unittest.TestCase):
         for _ in range(600):
             if not rounds._running and not gm.busy():
                 return
+            if rounds._trouble:  # it waits for a decision and would never end
+                error = rounds._trouble
+                rounds._finish()
+                self.fail(f"the round is stuck: {error}")
             time.sleep(0.05)
         self.fail("the round does not end")
 
@@ -337,6 +341,101 @@ class RoundTests(unittest.TestCase):
         self.assertIn('"settle"', self.kira.ask("GET", "/api/page")[1])
         self.assertEqual(self.guest(cmd=["settle", "Juna"])[0], 200)
         self.assertEqual(self.state()["party"][self.seat]["player"]["credits"], 70)
+
+    def both(self, first, second, guest_first=True, texts=("Ich gehe los", "Ich bleibe hier")):
+        """One round: the answers of the model for the one who is first and for the other."""
+        self.answers += [x.replace(".", ". " + f"Der Regen trommelt auf Blech und Beton, Runde {len(self.seen) + n}, und irgendwo heult eine Sirene. ", 1) for n, x in enumerate((first, second))]
+        one, two = ((lambda t: self.guest(text=t)), (lambda t: self.host.post("/api/play", {"text": t})))[::1 if guest_first else -1]
+        one(texts[0])
+        two(texts[1])
+        self.played()
+
+    def seen_by(self, seat=""):
+        return rpgpaths.seated(self.state(), seat)
+
+    def spot(self, seat=""):
+        return self.seen_by(seat)["location"]["name"]
+
+    def test_each_can_be_at_a_place_of_their_own(self):
+        engine.at("datenfluss")
+        bar, seat = self.spot(), self.seat
+        self.both("[Narrator]: Nova läuft allein in den Regen hinaus, die Bar bleibt zurück.\nAT: Dunkle Gasse\nHERE: Dex\nAPART: Godis\nACTIONS: Dex fragen | Weiter",
+                  '[Narrator]: Godis bleibt am Tresen sitzen und dreht das Glas.\n\n[Juna|f|ruhig]: "Noch eins?"\nAT: ' + bar + "\nHERE: Juna\nACTIONS: Bestellen | Zahlen")
+        self.assertEqual((self.spot(), self.spot(seat)), (bar, "Dunkle Gasse"))
+        page, other = self.host.get("/api/page").json(), json.loads(self.kira.ask("GET", "/api/page")[1])
+        self.assertEqual([[x["name"] for x in p["people"]] for p in (page, other)], [["Juna"], ["Dex"]])
+        self.assertTrue("Bestellen" in json.dumps(page["buttons"]) and "Bestellen" not in json.dumps(other["buttons"]) and "Dex fragen" in json.dumps(other["buttons"]))
+        self.assertIn("📍 Dunkle Gasse", json.dumps(page["status"], ensure_ascii=False))
+        self.assertIn("ELSEWHERE, not in this scene: Nova is at Dunkle Gasse", self.request(1))
+        self.assertIn("SPLIT UP", self.seen[1][0]["content"])
+        # another part of the town: only the circle of the one who goes there moves
+        self.both("[Narrator]: Nova steigt am Bahnhof aus dem Schacht.\nAT: Sektor 2 Gassen\nHERE: nobody\nACTIONS: Weiter | Warten", "[Narrator]: In der Bar flackert das Licht, sonst nichts.\nHERE: Juna\nACTIONS: Weiter | Warten")
+        import mapview
+        self.assertEqual([mapview.map_data(self.seen_by(s))[2] for s in ("", seat)], ["datenfluss", "bahnhof"])
+        self.assertIn("Dunkle Gasse", self.request(2).split("STORY SO FAR")[1])  # goes on where this one was, not in the bar
+        self.assertNotIn("Glas", self.request(2).split("Last scene:")[1][:300])
+        self.assertIn("Nova", mapview.svg(self.state()))
+        self.assertIn("Godis", self.kira.ask("GET", "/map.svg")[1])
+        # one of them fights, the other has nothing to do with it
+        with rpgpaths.sitting(seat):
+            engine.main(["foe", "Schläger", "weak"])
+        self.assertEqual([len(engine.foes(self.seen_by(s))) for s in ("", seat)], [0, 1])
+        engine.main(["round", json.dumps(["", seat])])
+        self.assertEqual(list(self.seen_by(seat)["fight"]["initiative"]), [seat])
+        hp = self.state()["player"]["hp"]
+        engine.main(["idle"])
+        self.assertEqual(self.state()["player"]["hp"], hp)
+        self.assertNotIn('"--fight"', json.dumps(self.host.get("/api/page").json()["buttons"]))
+        with rpgpaths.sitting(seat):
+            engine.main(["give", "Stimpack", "Godis"])  # too far away
+            engine.main(["fight", "end"])
+        self.assertTrue(any(i["name"] == "Stimpack" for i in self.state()["party"][seat]["player"]["inventory"]))
+        # and they meet again: the host comes to Nova
+        self.both("[Narrator]: Godis findet Nova im Regen zwischen den Gassen.\nAT: Sektor 2 Gassen\nHERE: Nova\nACTIONS: Reden | Weiter", "[Narrator]: Beide stellen sich unter ein Vordach.\nACTIONS: Reden | Weiter",
+                  guest_first=False, texts=("Ich gehe zu Nova", "Ich winke"))
+        st = self.state()
+        self.assertEqual((self.spot(), self.spot(seat), st.get("spots"), st["party"][seat].get("at")), ("Sektor 2 Gassen", "Sektor 2 Gassen", None, None))
+        self.assertIn("THIS IS A GROUP of 2 players at the same place", self.request(len(self.seen) - 1))
+
+    def test_the_host_goes_and_the_guest_stays(self):
+        engine.at("datenfluss")
+        bar = self.spot()
+        self.both("[Narrator]: Godis verschwindet durch den Hinterausgang, Nova bleibt sitzen.\nAT: Hinterhof\nHERE: nobody\nAPART: Nova\nACTIONS: A | B", "[Narrator]: Nova trinkt aus und lauscht dem Regen.\nACTIONS: C | D", guest_first=False)
+        self.assertEqual((self.spot(), self.spot(self.seat)), ("Hinterhof", bar))
+        self.assertEqual(rpgpaths.unseated(self.seen_by(self.seat)), self.state())  # nothing gets lost on the way
+        self.assertIn("ELSEWHERE", self.request(1))
+        # Nova follows, and says nothing but the name of the place
+        self.both("[Narrator]: Die Tür schlägt hinter Nova zu, der Hof riecht nach Öl.\nAT: Hinterhof\nACTIONS: A | B", "[Narrator]: Zu zweit sieht der Hof gleich kleiner aus.\nACTIONS: A | B")
+        self.assertEqual((self.spot(), self.spot(self.seat), self.state().get("spots")), ("Hinterhof", "Hinterhof", None))
+
+    def test_together_unless_somebody_says_otherwise(self):
+        engine.at("datenfluss")
+        self.both("[Narrator]: Nova tritt in die Gasse, der Regen wird stärker.\nAT: Gasse\nACTIONS: A | B", "[Narrator]: Die Laterne summt über euren Köpfen.\nACTIONS: A | B")
+        self.assertEqual((self.spot(), self.spot(self.seat), self.state().get("spots")), ("Gasse", "Gasse", None))
+        engine.main(["round", json.dumps(["", self.seat])])
+        before = self.state()
+        engine.at("Lager")
+        engine.regroup(before, "Nova", "", {"apart": {"Nova": 0.1}})  # the second opinion knows better
+        self.assertIsNone(self.state().get("spots"))
+        before = self.state()
+        engine.at("Keller")
+        engine.regroup(before, "", "", {"apart": {"Nova": 0.96}})
+        self.assertEqual((self.spot(), self.spot(self.seat)), ("Keller", "Lager"))
+        engine.main(["round", json.dumps([""])])  # the guest has gone home: their place stays, the host plays on
+        engine.at("Dach")
+        self.assertEqual((self.spot(), self.spot(self.seat)), ("Dach", "Lager"))
+        engine.main(["round", json.dumps(["", self.seat])])
+        engine.regroup(self.state(), "", "", {"met": {"Nova": 0.97}})
+        self.assertEqual((self.spot(), self.spot(self.seat), self.state().get("spots")), ("Dach", "Dach", None))
+
+    def test_nobody_is_left_alone_in_a_fight(self):
+        engine.at("datenfluss")
+        engine.main(["round", json.dumps(["", self.seat])])
+        self.fight("Wache weak")
+        before = self.state()
+        engine.at("Gasse")
+        engine.regroup(before, "Nova", "", {"apart": {"Nova": 0.99}})
+        self.assertIsNone(self.state().get("spots"))
 
     def test_guests_pack_their_things(self):
         self.change(self.seat, inventory=[{"name": "Cyberdeck", "type": "tool"}])

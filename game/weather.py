@@ -8,6 +8,7 @@ import re
 
 import i18n
 import mapview
+import rpgpaths
 
 KINDS = {  # what is stored -> other words a game master may use
     "rain": "rainy raining drizzle downpour shower regen regnerisch nieselregen niesel starkregen platzregen schauer",
@@ -103,9 +104,8 @@ SOAKED = 2  # so many scenes out in the wet
 
 
 def characters(state):
-    """Everybody who plays: the guests of a game together stand in the same rain."""
-    party = state.get("party") if isinstance(state.get("party"), dict) else {}
-    return [p for p in [state.get("player"), *(x.get("player") for x in party.values() if isinstance(x, dict))] if isinstance(p, dict)]
+    """Everybody who is at this place: they stand in the same rain."""
+    return [p for p in [state.get("player"), *(p for _, p in rpgpaths.beside(state))] if isinstance(p, dict)]
 
 
 def after_scene(state, new=True):

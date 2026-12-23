@@ -62,7 +62,7 @@ def yes(answer):
     return p if isinstance(p, (int, float)) and not isinstance(p, bool) else None
 
 
-def questions(player, people, options, places=(), here="", namers=()):
+def questions(player, people, options, places=(), here="", namers=(), near=(), far=()):
     """What is asked about a scene. player = the name, people = who may be owed something, options = what the next buttons say, places = where the
     player could be by now, here = where they were, namers = strangers who have said the player's name."""
     noul = lambda text, true, false: {"type": "noul", "instructions": f"{text} Yes means: {true}. No means: {false}."}  # noqa: E731
@@ -76,6 +76,11 @@ def questions(player, people, options, places=(), here="", namers=()):
         out[f"mood{n}"] = {"type": "choice", "instructions": f"How does what {player} did in this scene change what {who} thinks of {player}?", "criteria": {
             "worse": f"{who} is angry, insulted, cheated or disappointed", "same": "no real change: small talk, teasing, ordinary business, usual politeness",
             "better": f"{who} is deeply grateful or impressed, or trusts {player} clearly more"}}
+    for n, who in enumerate(near):
+        out[f"apart{n}"] = noul(f"{who} and {player} were at the same place. Has {who} clearly stayed behind while {player} went to another place?", f"the scene or the plan says that {who} stays or goes somewhere else",
+                                f"{who} comes along or follows, is mentioned as being there, or is not mentioned at all")
+    for n, who in enumerate(far):
+        out[f"met{n}"] = noul(f"{who} was at another place than {player}. Are the two at the same place at the end of this scene?", f"{player} has reached {who} or {who} has come", f"{who} is still elsewhere, only talked about or on the phone")
     if places:
         out["where"] = {"type": "choice", "instructions": f"Where is {player} at the end of this scene? Being on the way or talking about a place is not being there.", "criteria": {
             "same": f"still at {here} or around it, on the way, or the scene does not say", **{f"p{n}": f"{player} has arrived at {x} or in that part of the town" for n, x in enumerate(places)}}}
@@ -106,6 +111,8 @@ def scene(sett, raw, state):
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()][:4]
     labels = [o["label"] for o in map(turn.option, labels) if o.get("check")]
     name = str(player["name"]).split(" ")[0]
+    near = [str(p.get("name")) for _, p in rpgpaths.table(state)][:4]
+    far = [str(p.get("name")) for _, p in rpgpaths.playing(state) if str(p.get("name")) not in near][:4]
     nodes, edges, spot = mapview.map_data(state)
     nodes = [n for n in nodes if n["id"] != spot and (n.get("discovered") or n["id"] in mapview.hinted(nodes, edges))][:10]
     loc = state.get("location")
@@ -115,7 +122,7 @@ def scene(sett, raw, state):
     told = f"(\"You\", \"du\" and {', '.join(n for n in mine[:3] if n != name) or name} are {name}, the player.)\nThe player did: " + str(
         rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("action") or "–")[:400] + "\n" + text[:6000]
     try:
-        got = ask(conn, told, questions(name, people, labels, [n["name"] for n in nodes], str((loc.get("name") if isinstance(loc, dict) else loc) or "the same place"), namers))
+        got = ask(conn, told, questions(name, people, labels, [n["name"] for n in nodes], str((loc.get("name") if isinstance(loc, dict) else loc) or "the same place"), namers, near, far))
     except (OSError, ValueError) as e:
         _rest_until = time.monotonic() + REST
         print(f"decide.py: {conn['model']}: {e}")
@@ -131,6 +138,9 @@ def scene(sett, raw, state):
     ids = {f"p{n}": x["id"] for n, x in enumerate(nodes)}
     if a.get("choice") in ids and isinstance(p, (int, float)):
         more["where"] = [ids[a["choice"]], round(p, 3)]
+    for kind, who in (("apart", near), ("met", far)):
+        if who:
+            more[kind] = {x: yes(got.get(f"{kind}{n}")) for n, x in enumerate(who)}
     if namers:
         more["knows"] = {who: yes(got.get(f"knows{n}")) for n, who in enumerate(namers)}
     return more | {"handed": yes(got.get("handed")), "outside": yes(got.get("outside")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
