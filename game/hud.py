@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
+import flesh  # noqa: E402
 import mapview  # noqa: E402
 import ripperdoc  # noqa: E402
 import rpgpaths  # noqa: E402
@@ -39,11 +40,12 @@ PLAYER_KEYS = {
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
     "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
+    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
     "game_time", "date", "time", "location", "quests", "factions", "pending_events", "log_entries",
-    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather", "party", "seat", "table", "acted", "idle", "newcomers",
+    "available_jobs", "discovered_sectors", "ruleset", "map", "fight", "patrol", "came", "shops", "since", "present", "corrections", "slip", "world", "language", "contacts", "weather", "party", "seat", "table", "acted", "idle", "newcomers",
 }
 
 
@@ -321,10 +323,13 @@ def status_card(v, others=()):
         badges.append(badge(f"SP {sp('head'):g}/{sp('body'):g}"))
     if v["luck"] is not None:
         badges.append(badge(t("badge_luck", v=fmt(v["luck"])), "primary"))
-    if v["humanity"] is not None:
+    if v["humanity"] is not None and not v["lite"]:
         badges.append(badge(t("badge_humanity", v=v["humanity"]), "error" if _num(v["humanity"]) < 20 else "secondary"))
     if v["essence"] is not None:
         badges.append(badge(t("badge_essence", v=fmt(v["essence"]))))
+    me = v["state"].get("player") or {}
+    if v["lite"] and flesh.humanity(me) < flesh.most(me):
+        badges.append(badge(t("badge_humanity", v=flesh.humanity(me)), "error" if flesh.cold(me) else "secondary"))
     if v["credits"] is not None:
         badges.append(badge(world.money(v["credits"])))
     if v["ip"] is not None:
@@ -354,6 +359,7 @@ def status_card(v, others=()):
     ) if x)
     return {"type": "card", "children": [{"type": "row", "children": badges}, text(line, "caption", color="secondary")] + (
         [text(t("conditions", list=clip(fmt(v["conditions"]), 200)), "caption", color="error")] if v["conditions"] else []) + (
+        [text("🩸 " + t("injured", list=", ".join(map(flesh.label, flesh.injuries(me)))), "caption", color="error")] if v["lite"] and flesh.injuries(me) else []) + (
         [text(t("party_with", list=", ".join(f"{p['name']} (HP {p.get('hp')}/{p.get('max_hp')}{', 📍 ' + p['where'] if p.get('where') else ''})" for _, p in others)), "caption")] if others else [])}
 
 def vn_blocks(narration, urls=None, narrator=None):
@@ -497,6 +503,7 @@ def choice_row(v, actions):
     luck = v["luck"] if isinstance(v["luck"], dict) else {}
     extra = [button(f"🍀 {t('luck_on' if engine.lucky(v['state']['player']) else 'luck_off')} ({luck.get('cur')}/{luck.get('max')})",
                     "tonal" if luck.get("on") else "outlined", cmd=["luck"])] if risky and _num(luck.get("cur")) > 0 else []
+    extra = (ability_buttons(v) if v["lite"] else []) + extra
     extra += [button(f"🛒 {s['name']}", tab="shop") for s in engine.shops_here(v["state"])]
     talk = engine.partner(v["state"]) if not fight else None
     if talk:
@@ -542,12 +549,21 @@ def patrol_buttons(v):
     return out
 
 
+def ability_buttons(v):
+    """The active abilities that can be used at this moment."""
+    import engine
+    from abilities import ACTIVE, label, of
+    st = v["state"]
+    return [button(f"✴ {label(x)}", cmd=["act", "--do", x] if ACTIVE[x][3] else ["ability", x], hint=t(f"ability_{x}_info")) for x in of(st["player"]) if engine.ability_left(st, x)]
+
+
 def talent_line(r):
     """'✦ Riposte (Karl: −2 HP)': a talent that has just worked."""
     what = (f"{r['foe']}: −{r['hurt']} HP" + (" " + t("foe_down") if r.get("down") else "") if "hurt" in r else f"+{r['hp']} HP" if "hp" in r else
             f"+{world.money(r['money'])}" if "money" in r else t("foe_runs", foe=r["gone"]) if "gone" in r else
             t("foe_yields", foe=r["yields"]) if "yields" in r else "")
-    return f"✦ {t('talent_' + r['talent'])}" + (f" ({what})" if what else "")
+    import engine
+    return f"{'✴' if r['talent'] in engine.abilities.ACTIVE else '✦'} {engine.gift(r['talent'])}" + (f" ({what})" if what else "")
 
 
 def _others_fight_on():
@@ -598,6 +614,15 @@ def _roll_cards(rolls):
             cards.append(alert(t("woke_text", h=r["woke"], v=world.money(r["lost"])) + (" " + t("woke_late") if r.get("late") else "") + (
                 " " + t("woke_luck", n=r["luck"]) if r.get("luck") else ""), t("woke_title"), "warning"))
             continue
+        if "injury" in r:
+            cards.append(alert(t("injury_text", what=flesh.label(r["injury"]), list=", ".join(map(skill, flesh.INJURIES.get(r["injury"], ())))), t("injury_title"), "error"))
+            continue
+        if "wear" in r:
+            cards.append(alert(t("wear_text", name=r["wear"]), t("wear_title"), "warning"))
+            continue
+        if "rep" in r:
+            cards.append(alert(t("rep_text", n=r["now"], max=flesh.REP_MAX), t("rep_title", n=signed(r["rep"])), "success" if r["rep"] > 0 else "warning"))
+            continue
         if "fine" in r:
             cards.append(alert(t("fine_bribe" if r.get("bribe") else "fine_paid", v=world.money(r["fine"])) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("law_title"), "warning"))
             continue
@@ -609,7 +634,7 @@ def _roll_cards(rolls):
             continue
         ok, dv = r.get("ok"), r.get("dv")
         plus = [(t("stat_" + r["stat"]), r["attr"]), (t("roll_skill"), r["level"]), (clip(r["gear"][1], 40), r["gear"][0]),
-                (t("roll_hurt"), r["hurt"]), (t("roll_mod"), r["mod"]), (t("roll_ease"), r.get("ease") or 0)]
+                *([(t(what), n) for what, n in r["why"]] if "why" in r else [(t("roll_hurt"), r["hurt"])]), (t("roll_mod"), r["mod"]), (t("roll_ease"), r.get("ease") or 0)]
         name = t("stat_" + r["on"]) if r["on"] == r["stat"] else skill(r["on"])
         result = t({"crit": "roll_crit", "fumble": "roll_fumble"}.get(r.get("crit"), "roll_ok" if ok else "roll_open" if ok is None else "roll_fail"))
         line = " ".join([t("roll_dice", a=r["dice"][0], b=r["dice"][1])] + ([t("roll_luck", n=r["luck"])] if "luck" in r else []) + [f"{signed(n)} {what}" for what, n in plus if n])
@@ -675,14 +700,31 @@ def lite_character(v):
     mine = [tid for info in table.values() for tid in info["talents"] if engine.has(p, tid)]
     ch.append(text(t("talents"), "title"))
     ch += [text(f"✦ {t('talent_' + tid)}: {t(f'talent_{tid}_info')}" + (" " + t("talent_used") if tid in (p.get("used") or {}) else "")) for tid in mine]
-    return ch + [text(t("talents_hint", lvl=engine.TALENT_LEVEL), "caption", color="secondary")]
+    ch.append(text(t("talents_hint", lvl=engine.TALENT_LEVEL), "caption", color="secondary"))
+    return ch + ability_page(p, xp) + [text(t("person"), "title"), text(t("humanity_now", n=flesh.humanity(p), max=flesh.most(p)), color="error" if flesh.cold(p) else None),
+                                       text(t("rep_now", n=flesh.rep(p), max=flesh.REP_MAX)), text(t("person_hint"), "caption", color="secondary")]
+
+
+def ability_page(p, xp):
+    """Abilities: what is there, and what could be learned."""
+    from abilities import ACTIVE, SKILL_NEEDED, cost, every, label, of, open_to, skill_of
+    import engine
+    line = lambda x: f"{'✴' if x in ACTIVE else '✦'} {label(x)}: {t(f'ability_{x}_info')}" + (f" ({t('per_' + ACTIVE[x][1])})" if x in ACTIVE else "")  # noqa: E731
+    ch = [text(t("abilities"), "title"), *(text(line(x) + (" " + t("talent_used") if x in (p.get("used") or {}) else "")) for x in of(p))]
+    ch.append(text(t("abilities_hint", lvl=SKILL_NEEDED), "caption", color="secondary"))
+    price = cost(p)
+    for x in open_to(p):
+        ch.append({"type": "card", "children": [text(f"{line(x)} [{engine.skill_label(skill_of(x))}]"),
+                                                button(f"{t('learn')} · " + (f"{price} XP" if price else t("for_free")), "small", cmd=["learn", x], enabled=xp >= price, hint=f"{t('learn')}: {label(x)}")]})
+    later = [x for x in every() if x not in of(p) and x not in open_to(p)]
+    return ch + ([text(t("abilities_later", lvl=SKILL_NEEDED, list=", ".join(f"{label(x)} ({engine.skill_label(skill_of(x))})" for x in later)), "caption", color="secondary")] if later else [])
 
 
 def news(v):
     """Tabs where something waits for the player."""
     import engine
     p = v["state"].get("player") or {}
-    return ["character"] if v["lite"] and (engine.points_left(p) or engine.open_talents(p)) else []
+    return ["character"] if v["lite"] and (engine.points_left(p) or engine.open_talents(p) or engine.abilities.open_to(p) and not engine.abilities.of(p)) else []
 
 
 def dice(spec):
@@ -694,6 +736,8 @@ def item_effect(it):
     """What the rules do with a thing: damage, armor, healing, bonus."""
     import engine
     bonus = it.get("bonus") if isinstance(it.get("bonus"), dict) else {}
+    if it.get("wear"):
+        it = it | {"armor": f"{it.get('armor')} (−{it['wear']})"}
     out = [t(key, v=dice(it[field])) for field, key in (("damage", "fx_damage"), ("armor", "badge_armor"), ("heal", "fx_heal")) if it.get(field)]
     return " • ".join(out + [f"{engine.skill_label(k)} {signed(n)}" for k, n in bonus.items() if _num(n)] + ([t("fx_military")] if it.get("military") else []))
 
@@ -728,10 +772,30 @@ def build_in_button(v, it, doctor, full):
     import engine
     if not doctor:
         return {"enabled": False, "hint": needs_doctor(v)}
-    if full >= engine.IMPLANTS_MAX:
-        return {"enabled": False, "hint": t("build_in_full", n=engine.IMPLANTS_MAX)}
-    price = ripperdoc.fee(it, doctor)
-    return {"ask": t("build_in_ask", name=it["name"], v=world.money(price)), "enabled": _num(v["credits"]) >= price}
+    p = v["state"]["player"]
+    if full >= engine.implants_max(p):
+        return {"enabled": False, "hint": t("build_in_full", n=engine.implants_max(p))}
+    if flesh.humanity(p) < flesh.BRINK and not doctor.get("black"):
+        return {"enabled": False, "hint": t("build_in_cold")}
+    price, n = ripperdoc.fee(it, doctor), flesh.loss_dice(it)
+    return {"ask": t("build_in_ask", name=it["name"], v=world.money(price)) + " " + t("build_in_loss", dice=dice(f"{n}d6") + ("/2" if engine.has(p, "coolhead") else ""), n=flesh.humanity(p)),
+            "enabled": _num(v["credits"]) >= price}
+
+
+def services(v, s):
+    """What else is done here for money: treating injuries, therapy, mending armor."""
+    import engine
+    p, money, ch = v["state"]["player"], _num(v["credits"]), []
+    offer = lambda key, price, **kw: ch.append(button(f"{t(key, **kw)} · {world.money(price)}", "tonal", cmd=[key], enabled=money >= price))  # noqa: E731
+    if s is engine.healer_here(v["state"]):
+        if flesh.injuries(p):
+            offer("treat", flesh.TREAT_COST * len(flesh.injuries(p)), list=", ".join(map(flesh.label, flesh.injuries(p))))
+        if flesh.humanity(p) < flesh.most(p):
+            offer("therapy", flesh.THERAPY_COST, dice=dice(f"{flesh.THERAPY}d6"), n=flesh.humanity(p), max=flesh.most(p))
+    worn = sum(int(_num(x.get("wear"))) for x in p.get("inventory") or [] if isinstance(x, dict))
+    if worn and "armor" in (s.get("kinds") or []):
+        offer("repair", flesh.REPAIR_COST * worn, n=worn)
+    return ch
 
 
 def tab_doctor(v, doctor):
@@ -745,7 +809,7 @@ def tab_doctor(v, doctor):
     for c in inside:
         ch.append(button(f"{t('cut_out')}: {c['name']} · {world.money(ripperdoc.FEE_MIN)}", cmd=["unequip", c["name"]], enabled=_num(v["credits"]) >= ripperdoc.FEE_MIN)
                   | {"ask": t("cut_out_ask", name=c["name"], v=world.money(ripperdoc.FEE_MIN))})
-    return [text(t("doctor_title"), "title"), text(t("doctor_hint", n=len(inside), max=engine.IMPLANTS_MAX), "caption")] + ch
+    return [text(t("doctor_title"), "title"), text(t("doctor_hint", n=len(inside), max=engine.implants_max(p)), "caption")] + ch
 
 
 def gear_node(v):
@@ -859,6 +923,7 @@ def tab_shop(v):
                 text(" • ".join(x for x in (t("kind_" + world._kind(it)), item_effect(it), str(it.get("effect") or "")) if x), "caption"),
                 button(t("shop_buy", v=world.money(engine.buy_price(p, r))), "tonal", cmd=["buy", it["name"], s["name"]],
                        enabled=_num(v["credits"]) >= engine.buy_price(p, r))]})
+        ch += services(v, s)
         if s is engine.doctor_here(st):
             ch += tab_doctor(v, s)
         if not s.get("stock"):

@@ -49,14 +49,14 @@ def here(state):
     return next((n.get("type") for n in mapview.map_data(state)[0] if n["id"] == spot), None)
 
 
-def test(state, move):
-    """The roll for a move -> [skill, DV]."""
+def test(state, move, easier=0):
+    """The roll for a move -> [skill, DV]. easier = for somebody nobody notices."""
     skill, mod = MOVES[move]
-    return [skill, (12 if here(state) in STRICT else 10) + mod]
+    return [skill, (12 if here(state) in STRICT else 10) + mod - (easier if move == "slip" else 0)]
 
 
-def comes(state, carrying):
+def comes(state, carrying, unseen=False):
     """Does a patrol stand there on this arrival? Without anything to find it is only a bit of colour, so half as often."""
     if int(state.get("world_tick") or 0) - int(state.get("patrol") or -PAUSE) < PAUSE:
         return False
-    return random.random() * 100 < PATROLS.get(here(state), 0) / (1 if carrying else 2)
+    return random.random() * 100 < PATROLS.get(here(state), 0) / (1 if carrying and not unseen else 2)

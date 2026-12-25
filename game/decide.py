@@ -103,6 +103,10 @@ def questions(player, people, options, places=(), here="", namers=(), near=(), f
                           "nothing is handed over, only shown or offered for a price, or it is food, a drink or a gesture")}
     out["outside"] = noul(f"Is {player} out in the open at the end of this scene, so that rain would fall on them?", "a street, an alley, a roof, a yard or a square",
                           "they are inside a building, a vehicle or a tunnel, or under a roof")
+    out["cruel"] = noul(f"Does {player} do something cruel in this scene to somebody who is helpless or innocent?", "torture, killing somebody who has given up, or letting somebody die for no reason",
+                        "a fair fight, defending themselves, threats, theft, hard words, or it is done by somebody else")
+    out["warm"] = noul(f"Does {player} share a calm, warm moment with somebody in this scene?", "comfort, real closeness, laughing together, helping somebody without wanting anything for it",
+                       f"business, small talk, danger, or {player} is alone")
     for n, who in enumerate(people):
         out[f"owes{n}"] = noul(f"Does {player} owe {who} money or a favour after this scene that is not settled?", "a concrete unpaid bill, loan, damage or promised favour is named",
                                "nothing is owed, or it was paid")
@@ -174,5 +178,5 @@ def scene(sett, raw, state):
             more[kind] = {x: yes(got.get(f"{kind}{n}")) for n, x in enumerate(who)}
     if namers:
         more["knows"] = {who: yes(got.get(f"knows{n}")) for n, who in enumerate(namers)}
-    return more | {"handed": yes(got.get("handed")), "outside": yes(got.get("outside")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
+    return more | {"handed": yes(got.get("handed")), "outside": yes(got.get("outside")), "cruel": yes(got.get("cruel")), "warm": yes(got.get("warm")), "owes": {w: yes(got.get(f"owes{n}")) for n, w in enumerate(people)}, "mood": mood,
             "rolls": {x: yes(got.get(f"roll{n}")) for n, x in enumerate(labels)}}

@@ -204,7 +204,7 @@ class PoliceTests(Base):
 
     def test_now_and_then_by_chance(self):
         with NEVER:
-            self.assertNotIn("Kontrolle", json.dumps(self.go("bahnhof"), ensure_ascii=False))
+            self.assertNotIn("Eine Streife", json.dumps(self.go("bahnhof"), ensure_ascii=False))
         self.assertFalse(engine.controlled(self.state()))
         self.put(patrol=100, world_tick=101)
         with ALWAYS:  # not at every corner

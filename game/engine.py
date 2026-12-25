@@ -4,6 +4,7 @@
     act --pick "<option>"              the same for a button of the last scene; rolls by itself if the option has a chance
     act --use "<item>"                 the same, uses the item as well
     act --fight attack "<foe>" | cover | flee     the moves of a fight
+    act --do <ability>                            an active ability as the action of a turn (abilities.py)
     act --law hold | slip | talk | bribe          what to do when a patrol has found something (police.py)
     act --say "<name>" "<words>"       the player speaks to somebody; typed words in quotes are the same
     try "<skill> <DV>"                 the roll the game master asks for after a typed action
@@ -24,6 +25,8 @@
     weather rain|storm|snow|fog|clear  two scenes out in the wet: electronics get wet, 1 less until dried indoors
     quest add "<title>" ["notes"] [pay <n>] | pay "<title>" <n> | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
+    learn <ability> | ability <id>     bought with XP; the active ones that take no turn
+    therapy | treat | repair           at a ripperdoc or clinic, armor where armor is sold (flesh.py)
     xp <n> | upgrade "<skill>" | talent <id> | at "<place>" | discover "<place>" | event "<text>" | log "<text>"
     pause | unpause | toggle | roll <dice> | newgame
     give "<item>" "<player>" | heal <dice> "<player>" | damage <dice> "<player>"     playing together: to one of the others
@@ -46,6 +49,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import abilities  # noqa: E402
+import flesh  # noqa: E402
 import i18n  # noqa: E402
 import mapview  # noqa: E402
 import police  # noqa: E402
@@ -228,7 +233,16 @@ def skill_label(sid, lang=None):
 
 
 def has(p, talent):
-    return talent in p["talents"] if isinstance(p.get("talents"), list) else False
+    """A talent, or an ability."""
+    return any(isinstance(p.get(k), list) and talent in p[k] for k in ("talents", "abilities"))
+
+
+def luck_max(p):
+    return LUCK_MAX + has(p, "fortune")
+
+
+def implants_max(p):
+    return IMPLANTS_MAX + has(p, "chromed")
 
 
 def ready(p, talent):
@@ -303,7 +317,7 @@ def upgrade_cost(p, sid):
 
 def armor_value(p):
     worn = _int(p.get("armor"))
-    return worn + 1 if worn and has(p, "plating") else worn
+    return worn + has(p, "plating") + ("fieldrepair" in (p.get("used") or {})) if worn else worn
 
 
 def gear_bonus(p, sid):
@@ -330,12 +344,21 @@ def _hurt(p):
     return 0 < _int(p.get("hp")) <= _int(p.get("max_hp")) // 3
 
 
+def weights(p, kind, sid):
+    """Everything about somebody's state that counts in a check -> [(key of the text, number)]."""
+    out = [("roll_hurt", -1)] if _hurt(p) and not has(p, "ironwill") else []
+    if kind != "skill":
+        return out
+    focus = _int((p.get("focus") if isinstance(p.get("focus"), dict) else {}).get(sid))
+    return out + flesh.weight(p, sid, has(p, "streetname")) + ([("ability_masterkey", focus)] if focus else [])
+
+
 def boni(p, kind, sid):
-    """What is added to 2d6 -> (attribute, its value, skill level, gear bonus, [tools], -1 when badly hurt)."""
+    """What is added to 2d6 -> (attribute, its value, skill level, gear bonus, [tools], what the state of the character adds or takes)."""
     stat = sid if kind == "stat" else load_skills()[sid]["stat"]
     gear, tools = gear_bonus(p, sid) if kind == "skill" else (0, [])
     return (stat, _int((p.get("stats") or {}).get(stat)), _int((p.get("skills") or {}).get(sid)) if kind == "skill" else 0,
-            gear, tools, -1 if _hurt(p) else 0)
+            gear, tools, sum(n for _, n in weights(p, kind, sid)))
 
 
 def weapon_at_hand(p):
@@ -450,6 +473,7 @@ def check(name, dv=None, mod=0, quiet=False):
         print(f"ALREADY ROLLED for this action, this result counts: {turn.get('result')}")
         return None
     stat, attr, lvl, gear, tools, hurt = boni(p, kind, sid)
+    why = weights(p, kind, sid)
     count = 3 if lucky(p) and not quiet else 2
     easy = ease()
     plus = attr + lvl + gear + hurt + mod + easy
@@ -464,11 +488,12 @@ def check(name, dv=None, mod=0, quiet=False):
     if count == 3:
         p["luck"] |= {"cur": _int(p["luck"]["cur"]) - 1, "on": False}
     out = take_out(p, tools)
-    if count == 3 or again or out:
+    focused = isinstance(p.get("focus"), dict) and p["focus"].pop(sid, None)
+    if count == 3 or again or out or focused:
         save_state(state)
     total = d1 + d2 + plus
     parts = [f"{stat} {attr:+d}"] + ([f"skill {lvl}"] if kind == "skill" else []) \
-        + ([f"gear +{gear} ({', '.join(tools)})"] if gear else []) + (["badly hurt -1"] if hurt else []) \
+        + ([f"gear +{gear} ({', '.join(tools)})"] if gear else []) + [f"{i18n.t(what, 'en')} {n:+d}" for what, n in why] \
         + ([f"mod {mod:+d}"] if mod else []) + ([f"difficulty setting {easy:+d}"] if easy else [])
     head = f"CHECK {sid} ({', '.join(parts)}): 2d6 [{d1}, {d2}]{' with luck' if len(dice) == 3 else ''} → {total}"
     crit = "crit" if d1 == d2 == 6 else "fumble" if d1 == d2 == 1 else None
@@ -485,7 +510,7 @@ def check(name, dv=None, mod=0, quiet=False):
                                                               if foes(state) else "fail forward – it goes wrong or succeeds at a cost as small as the action: time, noise, a scratch, a worse spot. Never the loss of important gear or of a job for a small slip, and never money or valuables"), False
     if not quiet:
         remember_roll({"on": sid, "dice": [d1, d2], "stat": stat, "attr": attr, "level": lvl, "gear": [gear, ", ".join(map(str, tools))],
-                       "hurt": hurt, "mod": mod, "ease": easy, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
+                       "hurt": hurt, "why": [list(x) for x in why], "mod": mod, "ease": easy, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
         if again:
             remember_roll({"talent": REROLL[sid]})
         hidden = next((n for n in mapview.map_data(state)[0] if n.get("type") == "blackdoc" and not n.get("discovered")), None) if ok and sid == "Streetwise" else None
@@ -558,7 +583,7 @@ def find_foe(state, name):
 
 def attack_mod(state, p, x):
     """What helps against this opponent: the aim taken in cover, and knowing their kind."""
-    return (AIM if mine(state).get("aim") else 0) + (2 if has(p, "knowfoe") and x["level"] in ("tough", "boss") else 0)
+    return (AIM if mine(state).get("aim") else 0) + (2 if state["fight"].get("analysed") else 0) + (2 if has(p, "knowfoe") and x["level"] in ("tough", "boss") else 0)
 
 
 def way_out(p):
@@ -642,6 +667,39 @@ def foe(args):
     print(f"FIGHT: {', '.join(x['name'] for x in up) or 'nobody dares'}")
 
 
+def gift(tid):
+    """The name of a talent or an ability."""
+    return abilities.label(tid) if tid in abilities.every() else i18n.t("talent_" + tid)
+
+
+def wear_down(p):
+    """A heavy hit: the piece of armor that protects best is one point weaker. Changes `p`."""
+    eq = [(p.get("equipped") or {}).get(s) for s in world.SLOTS]
+    worn = [x for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") in eq and _int(x.get("armor")) > _int(x.get("wear"))]
+    if worn:
+        best = max(worn, key=lambda x: _int(x.get("armor")) - _int(x.get("wear")))
+        best["wear"] = _int(best.get("wear")) + 1
+        dress(p)
+        remember_roll({"wear": best["name"]})
+
+
+def injured(state, p):
+    """A critical injury -> what the game master is told. Saves."""
+    new = flesh.injure(p)
+    save_state(state)
+    if not new:
+        return ""
+    remember_roll({"injury": new})
+    return f"CRITICAL INJURY of the player: {flesh.label(new, 'en')} (booked already, tell it). It stays until it is treated."
+
+
+def famous(state, n):
+    """The whole group is talked about. Changes `state` -> did it change for this player?"""
+    changed = [flesh.fame(p, n) for p in everybody(state)]
+    if changed[0]:
+        remember_roll({"rep": changed[0], "now": flesh.rep(state["player"])})
+
+
 def settle_fight(state, told=True):
     """Nobody left standing: the fight is won -> what it brought ('' while it goes on). Saves."""
     fight = state.get("fight") or {}
@@ -660,6 +718,8 @@ def settle_fight(state, told=True):
     patched = min(_int(p.get("max_hp")) - _int(p.get("hp")), roll("1d6")[0]) if has(p, "patchup") and _int(p.get("hp")) > 0 else 0
     p["credits"], p["xp"], p["hp"] = _int(p.get("credits")) + loot, _int(p.get("xp")) + points, _int(p.get("hp")) + patched
     state["fight"] = None
+    if "boss" in levels:
+        famous(state, 1)
     helped = help_up(state) if group else []
     save_state(state)
     if told:
@@ -729,6 +789,8 @@ def strike(w, name, skill, target, res, aimed):
         used.append("sniper")
     if x and not _int(mine(state).get("round")) and spend(state, "ambush"):
         used.append("ambush")
+    if x and mine(state).pop("hidden", None):
+        used.append("vanish")
     for why in extra + used:
         bonus, btxt = roll("1d6")
         txt, total = f"{txt} + {why} {btxt} = {total + bonus}", total + bonus
@@ -763,7 +825,8 @@ def foes_act(cover=False):
             print("NOBODY STRIKES at this player in this round.")
     if not up or _int(p.get("hp")) <= 0:
         return
-    first, strikers, told = not _int(mine(state).get("round")), min(ATTACKERS_MAX, len(up)), []
+    helped = _int(mine(state).get("ally"))
+    first, strikers, told, broken = not _int(mine(state).get("round")), min(ATTACKERS_MAX, len(up)), [], 0
     defence = 10 + _int((p.get("stats") or {}).get("REF")) + ((COVER + (2 if has(p, "shadow") else 0)) if cover else 0) \
         + (1 if has(p, "dodge") else 0) + (2 if first and has(p, "sixthsense") else 0)
 
@@ -771,8 +834,13 @@ def foes_act(cover=False):
         n = roll(spec)[0]
         x["hp"] = max(0, x["hp"] - n)
         told.append({"talent": tid, "hurt": n, "foe": x["name"], "down": not x["hp"]})
-        print(f"{i18n.t('talent_' + tid)}: {x['name']} takes {n}" + (" and is DOWN." if not x["hp"] else "."))
-    if cover and spend(state, "trapper"):
+        print(f"{gift(tid)}: {x['name']} takes {n}" + (" and is DOWN." if not x["hp"] else "."))
+    if helped:
+        mine(state)["ally"] = helped - 1
+        wound("favour", min(up, key=lambda x: x["hp"]), "1d6")
+        up = [x for x in up if _int(x.get("hp")) > 0]
+        strikers = min(strikers, len(up))
+    if up and cover and spend(state, "trapper"):
         wound("trapper", random.choice(up), "1d6")
         up = [x for x in up if _int(x.get("hp")) > 0]
         strikers = min(strikers, len(up))
@@ -785,6 +853,9 @@ def foes_act(cover=False):
         taken = max(1, roll(f["damage"])[0] - armor_value(p)) if dice == 12 or dice > 2 and dice + f["hit"] >= defence else 0
         blows.append([x["name"], taken])
         lost += taken
+        broken += dice == 12
+        if taken >= flesh.WEAR_FROM:
+            wear_down(p)
     if has(p, "riposte") and weapon_at_hand(p)[1] == "Melee":
         missed = next((n for n, taken in blows if not taken), None)
         if missed:
@@ -797,6 +868,8 @@ def foes_act(cover=False):
         remember_roll(entry)
     print("THEY STRIKE BACK (booked already, no damage in DO): " + ", ".join(f"{n} {'hits for ' + str(d) if d else 'misses'}" for n, d in blows) + "."
           if blows else "NOBODY STRIKES BACK in this round.")
+    if broken and not (has(p, "rollwith") and random.random() < 0.5):
+        print(injured(state, p))
     if lost:
         damage(str(lost), True)
         if _int(load_state()["player"]["hp"]) <= 0 and standing(state):
@@ -913,7 +986,7 @@ def patrol():
     group, who = everybody(state), police.word()
     found = [(p, [x["name"] for x, _ in police.forbidden(p)]) for p in group if _int(p.get("hp")) > 0 and police.forbidden(p)]
     out = []
-    if not foes(state) and police.comes(state, bool(found)):
+    if not foes(state) and police.comes(state, bool(found), any(has(p, "ghost") for p, _ in found)):
         state["patrol"] = _int(state.get("world_tick"))
         for p, _ in found:
             p["control"] = {"node": mapview.map_data(state)[2]}
@@ -963,7 +1036,7 @@ def face_patrol(move, test=None):
         return
     if move == "hold":
         return let_off(state, p, False)
-    ok = check(*(test or police.test(state, move)))
+    ok = check(*(test or police.test(state, move, 2 * has(p, "ghost"))))
     state, p = _need_char()
     if not (ok and ok[0]):
         return let_off(state, p, True)
@@ -1009,14 +1082,17 @@ def come_round(state, action=""):
         if _int(x.get("hp")) <= 0:
             x |= {"hp": max(1, _int(x.get("max_hp")) // 3), "credits": _int(x.get("credits")) * 3 // 4}
             awake({"player": x})
+    broken = flesh.injure(p)
     late = bool(action) and action != i18n.t("wake_up")  # typed all the same: it must not vanish without a word
     state["fight"] = None
     advance(state, 8)
     save_state(state)
+    if broken:
+        remember_roll({"injury": broken})
     remember_roll({"woke": hours, "lost": price, "late": late} | ({"luck": p["luck"]["cur"]} if late and lucky(p) else {}))
     place = state["location"].get("name") if isinstance(state.get("location"), dict) else state.get("location")
     print("" + ("The action above did NOT happen, the player was unconscious already. " if late else "")
-          + f"{hours} HOURS LATER the player comes round, badly hurt, {world.money(price)} poorer (booked already, no credits or damage in DO). "
+          + f"{hours} HOURS LATER the player comes round, badly hurt, {world.money(price)} poorer{' and with an injury: ' + flesh.label(broken, 'en') if broken else ''} (booked already, no credits or damage in DO). "
           f"Begin with one sentence on how it ended before everything went black. The player wakes up where they fell: {place}. Do not take them "
           "to another place. Tell who robbed or helped them meanwhile, and why. It has consequences.")
 
@@ -1064,7 +1140,7 @@ def heal(spec, times=1, extra=None):
 def luck():
     """Switches luck on or off for the next check. The point is gone when the dice fall."""
     state, p = _need_char()
-    lk = p["luck"] = p["luck"] if isinstance(p.get("luck"), dict) else {"cur": LUCK_MAX, "max": LUCK_MAX}
+    lk = p["luck"] = p["luck"] if isinstance(p.get("luck"), dict) else {"cur": luck_max(p), "max": luck_max(p)}
     if _int(lk.get("cur")) <= 0:
         print("No luck left. It comes back after a night's rest, and with a finished job.")
         return
@@ -1079,15 +1155,219 @@ def rest():
     if foes(state):
         print("NOT DONE: no rest in the middle of a fight.")
         return
-    p["luck"], p["used"] = {"cur": LUCK_MAX, "max": LUCK_MAX}, {}
-    p["hp"] = min(_int(p.get("max_hp")), max(0, _int(p.get("hp"))) + (_int(p.get("max_hp")) + 1) // 2)
+    healed = sleep(p)
     p["conditions"] = [c for c in p.get("conditions") or [] if c != i18n.t("cond_down")]
     for _, x in rpgpaths.table(state):  # the group sleeps at the same place
-        x |= {"luck": {"cur": LUCK_MAX, "max": LUCK_MAX}, "used": {}, "hp": min(_int(x.get("max_hp")), max(0, _int(x.get("hp"))) + (_int(x.get("max_hp")) + 1) // 2)}
+        sleep(x)
         awake({"player": x})
     advance(state, 16)
     save_state(state)
-    print(f"RESTED: HP {p['hp']}/{p.get('max_hp')}, luck {LUCK_MAX}, 8 hours later")
+    print(f"RESTED: HP {p['hp']}/{p.get('max_hp')}, luck {luck_max(p)}, 8 hours later" + (f", healed: {', '.join(map(flesh.label, healed))}" if healed else ""))
+
+
+def sleep(p):
+    """What a night in safety does to one of them -> [injuries that are gone]. Changes `p`."""
+    p["luck"], p["used"] = {"cur": luck_max(p), "max": luck_max(p)}, {}
+    whole = _int(p.get("max_hp"))
+    p["hp"] = whole if has(p, "fastheal") else min(whole, max(0, _int(p.get("hp"))) + (whole + 1) // 2)
+    old = flesh.injuries(p)
+    healed = old if has(p, "fastheal") else old[:1]
+    if healed:
+        p["injuries"] = old[len(healed):]
+    if flesh.humanity(p) < flesh.most(p):
+        flesh.change(p, flesh.REST)
+    if _int((p.get("skills") or {}).get("Tech")) > 0:
+        mend(p)
+    return healed
+
+
+def mend(p):
+    """The armor is as good as new. Changes `p` -> how many points that were."""
+    worn = [x for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("wear")]
+    n = sum(_int(x.pop("wear")) for x in worn)
+    if n:
+        dress(p)
+    return n
+
+
+def healer_here(state):
+    """Somebody who treats bodies: a ripperdoc, or a clinic."""
+    return doctor_here(state) or next((s for s in shops_here(state) if s.get("fixed") and "implant" in (s.get("kinds") or []) and len(s["kinds"]) <= 3), None)
+
+
+def service(what):
+    """therapy, treat, repair: paid on the shop page, without a turn."""
+    state, p = _need_char()
+    s = next((x for x in shops_here(state) if "armor" in (x.get("kinds") or [])), None) if what == "repair" else healer_here(state)
+    n = sum(_int(x.get("wear")) for x in p.get("inventory") or [] if isinstance(x, dict)) if what == "repair" else len(flesh.injuries(p)) if what == "treat" else flesh.most(p) - flesh.humanity(p)
+    if not s or not n:
+        print("NOT DONE: " + ("nobody here does that." if not s else "there is nothing to do."))
+        return
+    price = {"repair": flesh.REPAIR_COST * n, "treat": flesh.TREAT_COST * n, "therapy": flesh.THERAPY_COST}[what]
+    if _int(p.get("credits")) < price:
+        print(f"NOT ENOUGH MONEY: that costs {world.money(price)}. Nothing changed.")
+        return
+    p["credits"] = _int(p.get("credits")) - price
+    if what == "repair":
+        mend(p)
+        done = "had the armor repaired"
+    elif what == "treat":
+        done = "had treated: " + ", ".join(map(flesh.label, flesh.injuries(p)))
+        p["injuries"] = []
+    else:
+        got = flesh.change(p, flesh.d6(flesh.THERAPY))
+        advance(state, flesh.THERAPY_TICKS)
+        done = f"spent hours in therapy (humanity +{got})"
+    note(state, f"{done} at {s['name']} for {world.money(price)}")
+    save_state(state)
+    print(f"DONE: {done}, {world.money(p['credits'])} left")
+
+
+def feelings(judged):
+    """What the second opinion says about the heart of a scene, once a day each -> (title, text, kind) for the screen | None. Saves."""
+    state = load_state()
+    p, day = state.get("player") or {}, _int(state.get("world_tick"))
+    seen = p.get("heart") if isinstance(p.get("heart"), dict) else {}
+    for kind, sign, need in (("cruel", -1, 0.95), ("warm", 1, 0.9)):
+        if (judged.get(kind) or 0) > need and (kind not in seen or day - _int(seen[kind]) >= A_DAY):
+            n = flesh.change(p, sign * flesh.d6(1))
+            if n:
+                p["heart"] = seen | {kind: day}
+                save_state(state)
+                return i18n.t("humanity_title", n=f"{n:+d}"), i18n.t("humanity_" + kind), "success" if n > 0 else "warning"
+    return None
+
+
+# --------------------------------------------------------------------------
+# Abilities
+# --------------------------------------------------------------------------
+def learn(aid):
+    state, p = _need_char()
+    if aid not in abilities.open_to(p):
+        print(f"NOT DONE: '{aid}' can't be learned now. It takes level {abilities.SKILL_NEEDED} of its skill.")
+        return
+    price = abilities.cost(p)
+    if _int(p.get("xp")) < price:
+        print(f"Not enough XP: that costs {price} XP, has {_int(p.get('xp'))}.")
+        return
+    p["xp"], p["abilities"] = _int(p.get("xp")) - price, [*abilities.of(p), aid]
+    if aid == "fortune":
+        lk = p["luck"] if isinstance(p.get("luck"), dict) else {"cur": LUCK_MAX}
+        p["luck"] = lk | {"cur": _int(lk.get("cur")) + 1, "max": luck_max(p)}
+    save_state(state)
+    print(f"LEARNED: {abilities.label(aid)} (-{price} XP, {p['xp']} left)")
+
+
+def ability_left(state, aid):
+    """Can this active ability be used right now?"""
+    p = state["player"]
+    if aid not in abilities.ACTIVE or not has(p, aid) or not abilities.fitting(aid, bool(foes(state))) or _int(p.get("hp")) <= 0 or controlled(state):
+        return False
+    return ready(p, aid) if abilities.ACTIVE[aid][1] == abilities.DAY else aid not in (mine(state).get("used") or [])
+
+
+def use_ability(aid):
+    """An active ability -> did it take the opponents' chance to strike? Those that are the action of a turn print what the game master tells."""
+    state, p = _need_char()
+    if not ability_left(state, aid):
+        print(f"NOT DONE: '{aid}' can't be used now.")
+        return False
+    spend(state, aid, abilities.ACTIVE[aid][1])
+    save_state(state)
+    up, name = foes(state), abilities.label(aid)
+    print(f"ABILITY {name}:")
+    if aid == "whirl":
+        w, skill = weapon_at_hand(p)
+        blade = w["name"] if w and skill == "Melee" else other_weapon(p, "Melee")
+        for x in sorted(up, key=lambda x: x["hp"])[:3]:
+            if find_foe(load_state(), x["name"]):
+                attack(blade, target=x["name"])
+        return False
+    if aid == "breakaway":
+        get_away()
+        return True
+    if aid in ("suppress", "vanish"):
+        if aid == "suppress":
+            res = check("Shooting", DV_NORMAL)
+            if not (res and res[0]):
+                return False
+            state = load_state()
+            if isinstance(state["fight"].get("targets"), dict):  # it keeps all of them down, not only those who aim at this player
+                state["fight"]["targets"] = {}
+        else:
+            mine(state)["hidden"] = True
+        mine(state)["aim"] = True
+        save_state(state)
+        print("Nobody strikes at the player in this round, the next attack is aimed." if aid == "vanish" else "The opponents keep their heads down, nobody strikes in this round. The next attack is aimed.")
+        return True
+    if aid == "overload":
+        x, (n, txt) = max(up, key=lambda x: x["hp"]), roll("2d6")
+        x["hp"] = max(0, x["hp"] - n)
+        remember_roll({"talent": aid, "hurt": n, "foe": x["name"], "down": not x["hp"]})
+        print(f"{x['name']} takes {n}, armor does not help" + (" and is DOWN, out of the fight." if not x["hp"] else ", still standing."))
+        print(settle_fight(state))
+        return False
+    if aid == "ceasefire":
+        res = check("Persuasion", flee_dv(state) + 1)
+        if not (res and res[0]):
+            return False
+        state = load_state()
+        state["fight"] = None
+        save_state(state)
+        print("The fight is over: both sides lower their weapons and nobody has won (no loot). Tell what the opponents want for it or what they have understood.")
+        return True
+    if aid == "facedown":
+        x = max((x for x in up if x["level"] != "boss"), key=lambda x: (list(FOES).index(x["level"]), x["hp"]), default=None)
+        res = check("Intimidation", foe_stats(x)["dv"] if x else 14)
+        if not (res and res[0]):
+            return False
+        state = load_state()
+        if x:
+            state["fight"]["foes"] = [y for y in state["fight"]["foes"] if y["name"] != x["name"]]
+            if not foes(state):
+                state["fight"] = None
+            save_state(state)
+            remember_roll({"talent": aid, "gone": x["name"]})
+        print((f"{x['name']} backs off and is gone, not beaten. " if x else "") + "The others hesitate, nobody strikes in this round.")
+        return True
+    if aid == "insight":
+        remember_roll({"talent": aid})
+        print("In this scene the player understands something nobody has told them: give them ONE true, concrete and useful clue for what they are after right now (a quest, somebody's secret, a way in). "
+              "It is really so from now on. No roll.")
+        return False
+    told = instant(state, p, aid)
+    note(state, f"used {name}: {told}")
+    save_state(state)
+    print(told)
+    return False
+
+
+def instant(state, p, aid):
+    """Those that work at once, without a turn. Changes `state` -> what came of it."""
+    if aid in ("secondwind", "surgery"):
+        who = min(everybody(state), key=lambda x: _int(x.get("hp")) / max(1, _int(x.get("max_hp")))) if aid == "surgery" else p
+        n = roll("2d6" if aid == "surgery" else "1d6+2")[0]
+        before = max(0, _int(who.get("hp")))
+        who["hp"] = min(_int(who.get("max_hp")), before + n)
+        awake({"player": who})
+        gone = [flesh.label(x) for x in flesh.injuries(who)] if aid == "surgery" else []
+        if gone:
+            who["injuries"] = []
+        return f"{who.get('name')} heals {who['hp'] - before} HP" + (f", treated: {', '.join(gone)}" if gone else "")
+    if aid == "analyse":
+        state["fight"]["analysed"] = True
+        return "the weak points of the opponents are known, +2 on attacks in this fight"
+    if aid == "favour":
+        mine(state)["ally"] = 3
+        return "somebody who owed the player a favour has come and fights on their side for three rounds"
+    if aid == "fieldrepair":
+        mend(p)
+        return "the armor is as good as new and protects better for a day"
+    if aid == "masterkey":
+        p["focus"] = {"Security": 4}
+        return "full concentration, +4 on the next lock, alarm or trap"
+    p["shortcut"] = True
+    return "knows a way without patrols that takes no time, for the next trip"
 
 
 # --------------------------------------------------------------------------
@@ -1390,7 +1670,7 @@ FULL_SET = 3  # so many pieces with armor protect better than the best of them a
 def dress(p):
     """What the clothes are worth together: the best piece counts, +1 for a set."""
     eq = p.get("equipped") or {}
-    worn = [_int(x.get("armor")) for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") in [eq.get(s) for s in world.SLOTS]]
+    worn = [_int(x.get("armor")) - _int(x.get("wear")) for x in p.get("inventory") or [] if isinstance(x, dict) and x.get("name") in [eq.get(s) for s in world.SLOTS]]
     worn = [n for n in worn if n > 0]
     p["armor"] = max(worn, default=0) + (len(worn) >= FULL_SET)
 
@@ -1445,15 +1725,21 @@ def build_in(state, p, it):
     if not doctor:
         print(f"NOT DONE: only a {ripperdoc.word()} can build '{it['name']}' in, and there is none here. Known: {', '.join(ripperdoc.known(state)) or 'none yet'}. Nothing changed.")
         return
-    if sum(bool(c.get("bonus")) for c in ripperdoc.built_in(p)) >= IMPLANTS_MAX:
-        print(f"NO ROOM: the body takes {IMPLANTS_MAX} of these, no more. Nothing changed.")
+    if sum(bool(c.get("bonus")) for c in ripperdoc.built_in(p)) >= implants_max(p):
+        print(f"NO ROOM: the body takes {implants_max(p)} of these, no more. Nothing changed.")
+        return
+    if flesh.humanity(p) < flesh.BRINK and not doctor.get("black"):
+        print(f"NOT DONE: {doctor['name']} refuses, with so little humanity left ({flesh.humanity(p)}). Therapy first. Nothing changed.")
         return
     if not pay_doctor(state, p, ripperdoc.fee(it, doctor), f"had {it['name']} built in by {doctor['name']}"):
         return
     one_less(p, it)
     p["cyberware"] = [*(p.get("cyberware") or []), ripperdoc.bare(it)]
+    lost = flesh.d6(flesh.loss_dice(it))
+    lost = -flesh.change(p, -((lost + 1) // 2 if has(p, "coolhead") else lost))
+    note(state, f"lost {lost} humanity by it ({flesh.humanity(p)}/{flesh.most(p)} left)")
     save_state(state)
-    print(f"BUILT IN: {it['name']}, {world.money(p['credits'])} left")
+    print(f"BUILT IN: {it['name']}, humanity -{lost}, {world.money(p['credits'])} left")
 
 
 def take_out_of_body(state, p, c):
@@ -1698,6 +1984,11 @@ def quest(args):
             lk["cur"] = min(_int(lk.get("max"), LUCK_MAX), _int(lk.get("cur")) + 1)
         msg = f"QUEST {found['status'].upper()}: {found['title']}" + (
             f". The player learned from it: {JOB_XP} XP (booked already)." if op == "done" and news else "")
+        if news and _int(found.get("pay")) >= flesh.REP_JOB:  # people talk about it
+            for x in [p, *(x for _, x in rpgpaths.playing(state))]:
+                changed = flesh.fame(x, 1 if op == "done" else -1)
+                if x is p and changed:
+                    remember_roll({"rep": changed, "now": flesh.rep(p)})
         if op == "done" and news:
             group = rpgpaths.playing(state)
             share = _int(found.get("pay")) // (len(group) + 1)
@@ -1859,6 +2150,8 @@ def status(most=None, peek=False):
         inv += f"; only carried and of no use until a {ripperdoc.word()} builds it in: " + ", ".join(str(x.get("name")) for x in ripperdoc.loose(p))
     if p.get("talents"):
         inv += "; known for: " + ", ".join(i18n.t(f"talent_{x}") for x in p["talents"])
+    if abilities.of(p):
+        inv += "; has learned: " + ", ".join(map(abilities.label, abilities.of(p)))
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
           + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
@@ -1884,6 +2177,8 @@ def status(most=None, peek=False):
         print(f"Since the last scene the player has: {'; '.join(map(str, state['since']))} (booked already).")
     if shops_here(state):
         print(f"Can trade here with: {', '.join(s['name'] for s in shops_here(state))} (on the shop page, by themselves{', and have implants built in there' if doctor_here(state) else ''}).")
+    if flesh.told(p):
+        print(". ".join(flesh.told(p)) + ".")
     if controlled(state):
         print(f"A PATROL ({police.word()}) has just scanned the player and found forbidden military hardware: {', '.join(x['name'] for x, _ in police.forbidden(p))}. It stands in front of them "
               "and waits. The screen has buttons for giving in, slipping away, talking and a bribe: your ACTIONS are other ideas, and nothing is decided in this scene.")
@@ -2220,11 +2515,11 @@ def act(args):
     state = _need_state()
     if not rpgpaths.has_character(state):
         return status()
-    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--law"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
+    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--law"], ["--do"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
     words = args[1:] if how else args
     said = speech(state, args)
     what = said["words"] if said else " ".join(words).strip()
-    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words), "--law": law_text(words)}.get(how, what)
+    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words), "--law": law_text(words), "--do": do_text(words)}.get(how, what)
     last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
     seat = state.get("seat") or rpgpaths.HOST
     again = last.get("action") == text and last.get("seat", rpgpaths.HOST) == seat
@@ -2277,8 +2572,12 @@ def law_text(words):
 
 def action_text(args):
     """What the player has pressed or typed, as they read it."""
-    how = {"--fight": fight_text, "--law": law_text}.get(args[0] if args else None)
+    how = {"--fight": fight_text, "--law": law_text, "--do": do_text}.get(args[0] if args else None)
     return how(args[1:]) if how else " ".join(a for a in args if a not in ("--pick", "--use", "--say"))
+
+
+def do_text(words):
+    return abilities.label(words[0]) if words and words[0] in abilities.ACTIVE else " ".join(words)
 
 
 DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight; "=" = the whole word
@@ -2340,6 +2639,8 @@ def resolve_action(how, words, what):
                 remember_done(["item", "use", what])
         elif how == "--fight":
             quiet = fight_move(words[0] if words else "", " ".join(words[1:]))
+        elif how == "--do" or how is None and not option and ability_left(state, abilities.named(state["player"], what)):
+            quiet = use_ability(words[0] if how == "--do" and words else abilities.named(state["player"], what))
         elif how == "--law":
             face_patrol(words[0] if words and words[0] in police.MOVES else None)
         elif controlled(state):
@@ -2679,6 +2980,9 @@ def at(place, near=None):
             ticks = cost * (len(mapview.route(state, here, node["id"]) or [0, 0]) - 1)
             state["came"] = True
         state["location"] = {"name": node["name"], "node": node["id"], "danger_level": _int(node.get("danger"), 1), "notes": ""}
+    if ticks and (state.get("player") or {}).pop("shortcut", None):
+        ticks = 0
+        state.pop("came", None)
     advance(state, ticks)
     save_state(state)
     print(f"NOW AT: {state['location']['name']}" + (f" (+{ticks} ticks)" if ticks else ""))
@@ -2876,7 +3180,7 @@ def speech(state, args):
         quoted = QUOTED.fullmatch(words)
         words = quoted[1].strip() if quoted else words
     else:
-        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"], ["--law"]) else None
+        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"], ["--law"], ["--do"]) else None
         if not m or re.search(r'["„“”»«]', m[1]):  # '"No!" I shout and run. "Never!"' is more than words
             return None
         words, around = m[1].strip(), people(state)
@@ -3216,6 +3520,12 @@ def _main(args):
         upgrade(" ".join(a))
     elif cmd == "talent" and a:
         talent(a[0])
+    elif cmd == "learn" and a:
+        learn(a[0])
+    elif cmd == "ability" and a and not abilities.ACTIVE.get(a[0], (0, 0, 0, True))[3]:
+        use_ability(a[0])
+    elif cmd in ("therapy", "treat", "repair"):
+        service(cmd)
     elif cmd == "status":
         status()
     elif cmd == "facts":

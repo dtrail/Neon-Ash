@@ -71,6 +71,8 @@ class SkillTests(Base):
         self.run_engine("upgrade", "Wissen")
         self.assertEqual((self.p()["skills"], self.p()["points"], self.p()["xp"]), ({"Shooting": 2, "Driving": 2, "Knowledge": 1}, 0, 0))
         self.assertIn("Not enough XP", self.run_engine("upgrade", "Wissen"))
+        self.assertEqual(self.page()["news"], ["character"])  # the first ability is free
+        self.run_engine("learn", "suppress")
         self.assertEqual(self.page()["news"], [])
 
     def test_free_points_in_the_form(self):

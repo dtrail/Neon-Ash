@@ -133,7 +133,7 @@ class TiesTests(test_world.Base):
             return {"handed": {"noul": 0.2}, "owes0": {"noul": 0.95}, "mood0": {"choice": "worse", "probabilities": {"worse": 0.93}}, "roll0": {"noul": 0.1}}
         raw = '[Narrator]: Juna schaut auf.\n[Juna|f|kalt]: "Und wer zahlt?"\nACTIONS: Rausgehen | Klettern [Athletics 10]'
         with mock.patch.object(decide, "ask", ask), mock.patch.object(decide, "_rest_until", 0.0):
-            self.assertEqual(decide.scene(sett, raw, engine.load_state()), {"handed": 0.2, "outside": None, "owes": {"Juna": 0.95}, "mood": {"Juna": ["worse", 0.93]}, "rolls": {"Klettern": 0.1}})
+            self.assertEqual(decide.scene(sett, raw, engine.load_state()), {"handed": 0.2, "outside": None, "cruel": None, "warm": None, "owes": {"Juna": 0.95}, "mood": {"Juna": ["worse", 0.93]}, "rolls": {"Klettern": 0.1}})
             self.assertEqual(decide.scene({}, raw, engine.load_state()), {})
         self.assertEqual(len(seen), 1)
         with mock.patch.object(decide, "ask", side_effect=OSError("gone")) as down, mock.patch.object(decide, "_rest_until", 0.0):

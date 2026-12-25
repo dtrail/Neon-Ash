@@ -52,6 +52,35 @@ in the tab "Character". Characters from before this rule have them too.
 | Intimidation | **Terrifying:** Weak opponents often run before the fight begins (50 %). | **Give up!:** Badly hurt opponents give up after your hit (bosses never). |
 | Streetwise | **Friends everywhere:** Everything in the shops costs 10 % less. | **Scavenger:** Fights you win bring half as much loot again. |
 
+**Abilities:** what you learn in the course of the game, in the tab "Character". It takes level 2 of the skill. The first one is free, the second costs 3 XP, and each
+further one 1 XP more. ✴ is active: a button below the scene that shows up when it fits. Typing its name works too. ✦ is passive and always works.
+
+| Skill | Ability | What it does |
+|---|---|---|
+| Melee | ✴ **Whirlwind** (once per fight) | You attack up to three opponents at once in close combat, each with a roll of its own. |
+| Shooting | ✴ **Suppressive fire** (once per fight) | A check on Shooting (10): nobody strikes in this round, and your next attack is aimed. |
+| Athletics | ✴ **Breakaway** (once a day) | You get away from a fight without a roll. |
+| Toughness | ✴ **Second wind** (once per fight) | You get 1d6+2 hit points back at once. Takes no turn. |
+| Stealth | ✴ **Vanish** (once per fight) | They lose sight of you: nobody strikes at you in this round, your next attack is aimed and does 1d6 more damage. |
+| Driving | ✴ **Fast lane** (once a day) | Your next trip on the map takes no time, and no patrol stops you. Takes no turn. |
+| Hacking | ✴ **Overload** (once per fight) | The strongest opponent takes 2d6 damage without a roll, armor does not help. |
+| Tech | ✴ **Field repair** (once a day) | Your armor is as good as new and protects 1 better for a day. Takes no turn. |
+| Security | ✴ **Steady fingers** (once a day) | +4 on your next check on this skill. Takes no turn. |
+| Medicine | ✴ **Field surgery** (once a day) | Treats all injuries and heals 2d6, in a group for whoever is worst off. Takes no turn. |
+| Perception | ✴ **Analysis** (once per fight) | +2 on all attacks in this fight, for the whole group. Takes no turn. |
+| Knowledge | ✴ **Flash of insight** (once a day) | You understand something nobody has told you: a true clue for what you are after. |
+| Persuasion | ✴ **Ceasefire** (once a day) | A check on Persuasion: the fight ends, nobody wins. |
+| Intimidation | ✴ **Facedown** (once per fight) | A check on Intimidation: the strongest opponent who is no boss backs off, and nobody strikes in this round. |
+| Streetwise | ✴ **Backup** (once a day) | Somebody who owes you comes along: 1d6 damage to an opponent, three rounds long. Takes no turn. |
+| Toughness | ✦ **Iron will** | Being badly hurt does not slow you down. |
+| Athletics | ✦ **Roll with it** | Every other critical injury misses you. |
+| Stealth | ✦ **Unremarkable** | Patrols stop you half as often, and slipping away from them is easier by 2. |
+| Tech | ✦ **Room for more** | Your body takes 4 implants instead of 3. |
+| Medicine | ✦ **Tough constitution** | A night in safety heals all hit points and all injuries. |
+| Perception | ✦ **Lucky devil** | You have one point of luck more. |
+| Persuasion | ✦ **Grounded** | Implants cost you only half the humanity. |
+| Streetwise | ✦ **Big name** | Your reputation counts for 1 more. |
+
 ## 4. Roles
 In Neon Ash: hacker, mercenary, mechanic, street medic, broker, drifter. Each one brings skills, gear and money.
 Other worlds have roles of their own, and other names for the skills. The rules are the same everywhere.
@@ -76,6 +105,10 @@ The game runs the fight, the game master tells it. You see who still stands, and
 - A failed roll never ends a fight: nobody gets away, and nobody drops out.
 - **At 0** you are out of action. Hours later you come round, badly hurt and poorer by a quarter of your money.
 - Healing: medicine, or a night in safety (half of your hit points, all of your luck).
+- **Critical injuries:** an opponent's double six breaks something, and so does a lost fight. Arm, leg, head, eye, ribs, hand or jaw: −1 on three skills until it is
+  treated. A ripperdoc or a clinic does that for 60 each, a night in safety heals one.
+- **Armor wears down:** a hit that gets 5 or more damage through leaves your best piece 1 weaker. Whoever sells armor repairs it for 40 per point. With at least level 1 in
+  Tech you do it yourself during a night in safety.
 
 ## 6. Luck
 You have 3 points of luck. The button 🍀 is for the next check: you roll three dice, the best two count. The point is gone when the
@@ -104,9 +137,15 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
   a second time within six scenes, unless you tap *Pay it anyway*.
 - The game refuses what can't be done: not enough money, item not there. Jobs and contacts are in the tab "Quests".
 
+- **Humanity:** you have 50 + 10 × Presence. An implant costs 1d6 to 3d6 of it, a military one 5d6. Below half you get −1 on Persuasion and Streetwise, below a quarter
+  −2, and below 10 only the secret surgery still builds something in. A night in safety brings 2 back, therapy (ripperdoc or clinic, 150, 8 hours) 2d6. With a decision
+  model, a warm moment in the story brings back 1d6, and cruelty costs 1d6, each once a day at most.
+
 ## 8. Experience
 2 XP for a finished job, 1 for a fight against opponents who are not weak (or more than two weak ones), 2 for a boss.
-Raising a skill to level N costs N XP (tab "Character").
+Raising a skill to level N costs N XP (tab "Character"). Abilities cost XP as well (see 3).
+
+**Reputation** goes from 0 to 10: +1 for a job that pays 600 or more and for a beaten boss, −1 if you fail such a job. Every 3 points give +1 on Intimidation and Streetwise.
 
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).

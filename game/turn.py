@@ -205,6 +205,8 @@ def finish(raw):
     if not repeated:
         opts["ALERT"] += [f"{title}|{what}|{kind}" for title, what, kind in engine.patrol()]
         relations(text, book.get("judged") or {}, did, opts["LOG"])
+        felt = engine.feelings(book.get("judged") or {})
+        opts["ALERT"] += ["|".join(felt)] if felt else []
         now = engine.load_state()
         if ties.walked_out(now, engine.present(before)):
             engine.save_state(now)

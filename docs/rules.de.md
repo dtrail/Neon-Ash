@@ -50,6 +50,35 @@ später im Tab „Charakter“. Auch Charaktere aus der Zeit vor dieser Regel be
 | Einschüchtern | **Furchteinflößend:** Schwache Gegner laufen oft davon, bevor der Kampf beginnt (50 %). | **Gib auf!:** Schwer verletzte Gegner geben nach deinem Treffer auf (Bosse nie). |
 | Straßenwissen | **Freundschaftspreis:** Alles im Laden kostet 10 % weniger. | **Plünderer:** Gewonnene Kämpfe bringen die Hälfte mehr Beute. |
 
+**Fähigkeiten:** Die lernst du im Lauf des Spiels, im Tab „Charakter“. Nötig ist Stufe 2 der Fertigkeit. Die erste ist kostenlos, die zweite kostet 3 XP, jede weitere
+1 XP mehr. ✴ ist aktiv: ein Knopf unter der Szene, der auftaucht, wenn er passt. Den Namen zu tippen geht auch. ✦ ist passiv und wirkt immer.
+
+| Fertigkeit | Fähigkeit | Was sie tut |
+|---|---|---|
+| Nahkampf | ✴ **Rundumschlag** (einmal pro Kampf) | Du greifst im Nahkampf bis zu drei Gegner auf einmal an, jeden mit eigenem Wurf. |
+| Schießen | ✴ **Sperrfeuer** (einmal pro Kampf) | Eine Probe auf Schießen (10): In dieser Runde schlägt niemand zu, und dein nächster Angriff ist gezielt. |
+| Athletik | ✴ **Ausbruch** (einmal am Tag) | Du entkommst einem Kampf ohne Wurf. |
+| Zähigkeit | ✴ **Zweite Luft** (einmal pro Kampf) | Du bekommst sofort 1W6+2 Trefferpunkte zurück. Kostet keinen Zug. |
+| Schleichen | ✴ **Abtauchen** (einmal pro Kampf) | Sie verlieren dich aus den Augen: In dieser Runde schlägt niemand nach dir, dein nächster Angriff ist gezielt und macht 1W6 mehr Schaden. |
+| Fahren | ✴ **Schleichweg** (einmal am Tag) | Dein nächster Weg auf der Karte kostet keine Zeit, und keine Kontrolle hält dich auf. Kostet keinen Zug. |
+| Hacken | ✴ **Überlasten** (einmal pro Kampf) | Der stärkste Gegner nimmt ohne Wurf 2W6 Schaden, Rüstung hilft nicht. |
+| Technik | ✴ **Feldreparatur** (einmal am Tag) | Deine Rüstung ist wie neu und schützt einen Tag lang 1 besser. Kostet keinen Zug. |
+| Sicherheit | ✴ **Ruhige Finger** (einmal am Tag) | +4 auf deine nächste Probe auf diese Fertigkeit. Kostet keinen Zug. |
+| Medizin | ✴ **Notoperation** (einmal am Tag) | Behandelt alle Verletzungen und heilt 2W6, in der Gruppe bei dem, den es am schlimmsten erwischt hat. Kostet keinen Zug. |
+| Wahrnehmung | ✴ **Analyse** (einmal pro Kampf) | +2 auf alle Angriffe in diesem Kampf, für die ganze Gruppe. Kostet keinen Zug. |
+| Wissen | ✴ **Geistesblitz** (einmal am Tag) | Du verstehst etwas, das dir niemand gesagt hat: ein wahrer Hinweis auf das, was du suchst. |
+| Überreden | ✴ **Waffenruhe** (einmal am Tag) | Eine Probe auf Überreden: Der Kampf endet, niemand gewinnt. |
+| Einschüchtern | ✴ **Blickduell** (einmal pro Kampf) | Eine Probe auf Einschüchtern: Der stärkste Gegner, der kein Boss ist, gibt auf und geht, und in dieser Runde schlägt niemand zu. |
+| Straßenwissen | ✴ **Verstärkung** (einmal am Tag) | Jemand, der dir etwas schuldet, kommt dazu: 1W6 Schaden bei einem Gegner, drei Runden lang. Kostet keinen Zug. |
+| Zähigkeit | ✦ **Eiserner Wille** | Schwer verletzt zu sein bremst dich nicht. |
+| Athletik | ✦ **Abrollen** | Jede zweite kritische Verletzung bleibt dir erspart. |
+| Schleichen | ✦ **Unscheinbar** | Kontrollen halten dich nur halb so oft auf, und dich vor ihnen zu verdrücken ist um 2 leichter. |
+| Technik | ✦ **Platz für mehr** | Dein Körper verträgt 4 Implantate statt 3. |
+| Medizin | ✦ **Rossnatur** | Eine Nacht in Sicherheit heilt alle Trefferpunkte und alle Verletzungen. |
+| Wahrnehmung | ✦ **Glückspilz** | Du hast einen Punkt Glück mehr. |
+| Überreden | ✦ **Geerdet** | Implantate kosten dich nur die halbe Menschlichkeit. |
+| Straßenwissen | ✦ **Großer Name** | Dein Ruf zählt für 1 mehr. |
+
 ## 4. Rollen
 In Neon Ash: Hacker, Söldner, Schrauber, Straßenarzt, Vermittler, Drifter. Jede bringt Fertigkeiten, Ausrüstung und Geld mit.
 Andere Welten haben ihre eigenen Rollen, und die Fertigkeiten heißen dort anders. Die Regeln sind überall dieselben.
@@ -74,6 +103,10 @@ Das Spiel führt den Kampf, der Spielleiter erzählt ihn. Du siehst, wer noch st
 - Ein Fehlwurf beendet nie einen Kampf: Niemand entkommt, und niemand scheidet aus.
 - **Bei 0** bist du außer Gefecht. Stunden später kommst du zu dir, schwer verletzt und um ein Viertel deines Geldes ärmer.
 - Heilen: Medizin, oder eine Nacht in Sicherheit (halbe Trefferpunkte, volles Glück).
+- **Kritische Verletzungen:** Bei einer Doppelsechs des Gegners geht etwas kaputt, ebenso nach einem verlorenen Kampf. Arm, Bein, Kopf, Auge, Rippen, Hand oder Kiefer: −1 auf
+  drei Fertigkeiten, bis es behandelt ist. Ein Ripperdoc oder eine Klinik macht das für je 60, eine Nacht in Sicherheit heilt eine.
+- **Rüstung nutzt sich ab:** Ein Treffer, bei dem 5 oder mehr Schaden durchkommt, macht dein bestes Teil um 1 schwächer. Wer Rüstung verkauft, repariert sie für 40 pro
+  Punkt. Mit mindestens Stufe 1 in Technik machst du das in einer Nacht in Sicherheit selbst.
 
 ## 6. Glück
 Du hast 3 Glückspunkte. Der Knopf 🍀 gilt für die nächste Probe: Du würfelst drei Würfel, die besten zwei zählen. Der Punkt ist weg,
@@ -102,9 +135,16 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
   Denselben Betrag zieht das Spiel innerhalb von sechs Szenen nicht noch einmal ab, außer du tippst auf „Trotzdem bezahlen“.
 - Das Spiel lehnt ab, was nicht geht: zu wenig Geld, Gegenstand nicht vorhanden. Aufträge und Kontakte stehen im Tab „Quests“.
 
+- **Menschlichkeit:** Du hast 50 + 10 × Präsenz. Ein Implantat kostet davon 1W6 bis 3W6, ein militärisches 5W6. Unter der Hälfte gibt es −1 auf Überreden und
+  Straßenwissen, unter einem Viertel −2, und unter 10 baut dir nur noch die geheime Klinik etwas ein. Eine Nacht in Sicherheit bringt 2 zurück, eine Therapie (Ripperdoc oder
+  Klinik, 150, 8 Stunden) 2W6. Mit einem Entscheidungsmodell bringt ein warmer Moment in der Geschichte 1W6 zurück, Grausamkeit kostet 1W6, beides höchstens einmal am Tag.
+
 ## 8. Erfahrung
 2 XP für einen erledigten Auftrag, 1 für einen Kampf gegen Gegner, die nicht schwach sind (oder gegen mehr als zwei schwache), 2 für einen Boss.
-Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
+Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“). Auch Fähigkeiten kosten XP (siehe 3).
+
+**Ruf** geht von 0 bis 10: +1 für einen Auftrag, der 600 oder mehr bringt, und für einen besiegten Boss, −1, wenn du so einen Auftrag verpatzt. Je 3 Punkte geben +1 auf
+Einschüchtern und Straßenwissen.
 
 ## 9. Zeit und Reisen
 - Jede Strecke kostet 2 Ticks zu Fuß, 1 mit Fahrzeug (1 Tick = 30 Minuten).

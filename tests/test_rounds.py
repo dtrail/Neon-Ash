@@ -1,4 +1,6 @@
 """Playing together in rounds: who acts when, what the clock does, one fight for all, and the voices for the guests."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -368,6 +370,22 @@ class RoundTests(unittest.TestCase):
         engine.do(['damage 2 "Nova" | damage 5'])
         self.assertEqual(self.state()["party"][self.seat]["player"]["hp"], 7)
         self.assertEqual(self.state()["player"]["hp"], self.state()["player"]["max_hp"])  # those hits are booked already
+
+    def test_an_ability_of_one_helps_all(self):
+        self.change(self.seat, abilities=["suppress", "surgery"], hp=12, max_hp=12, stats={"REF": 3}, skills={"Shooting": 4})
+        self.change(hp=2, max_hp=12, injuries=["arm"])
+        engine.main(["round", json.dumps(["", self.seat])])
+        self.fight("Wache tough 2")
+        engine.main(["round", json.dumps(["", self.seat])])
+        self.assertEqual(self.guest(cmd=["ability", "surgery"])[0], 200)  # no turn, for whoever is worst off
+        self.assertGreater(self.state()["player"]["hp"], 2)
+        self.assertEqual(self.state()["player"]["injuries"], [])
+        with rpgpaths.sitting(self.seat), mock.patch("random.randint", side_effect=[5, 5]):
+            engine.main(["act", "--do", "suppress"])
+        self.assertEqual(self.state()["fight"]["targets"], {})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            engine.main(["act", "--fight", "cover"])
+        self.assertIn("NOBODY STRIKES at this player", out.getvalue())
 
     def test_a_patrol_wants_only_the_one_with_the_hardware(self):
         servos = {"name": "Sturm-Servos", "bonus": {"Melee": 3}, "value": 3600, "military": True}
