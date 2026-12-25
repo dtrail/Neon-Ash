@@ -1823,14 +1823,14 @@ def open_shops(state):
     sells, black = world.SHOP_KINDS.get((node or {}).get("type")), (node or {}).get("type") == "blackdoc"
     if sells and not any(s.get("node") == node["id"] and s.get("fixed") for s in shops):
         shops.append({"name": short_name(node), "kinds": list(sells), "node": node["id"], "place": node["name"], "fixed": True,
-                      "stock": world.stock(sells, most=10 if len(sells) > 3 else 7, military=3 * black), "tick": now} | ({"black": True} if black else {}))
+                      "stock": world.stock(world.shelf(sells, black)), "tick": now} | ({"black": True} if black else {}))
     for s in shops:
         if not s.get("place"):
             s |= {"place": loc.get("name"), "node": None if loc.get("area") else loc.get("node")}
     for s in shops_here(state | {"shops": shops}):
         if now - _int(s.get("tick")) >= RESTOCK:
             old = s.get("stock") or []
-            s |= {"stock": random.sample(old, len(old) // 2) + world.stock(s["kinds"], most=4, military=2 * bool(s.get("black"))), "tick": now, "haggled": None}
+            s |= {"stock": world.stock(world.shelf(s["kinds"], s.get("black")), keep=random.sample(old, len(old) // 2)), "tick": now, "haggled": None}
     if shops:
         state["shops"] = shops[-SHOPS_MAX:]
     return json.dumps(state.get("shops"), sort_keys=True) != before
@@ -1852,7 +1852,7 @@ def shop(args):
     doctor = {"doctor": True} if ripperdoc.WORDS.search(" ".join(args)) or ripperdoc.word().lower() in " ".join(args).lower() else {}
     if doctor:
         sells = list(world.SHOP_KINDS["ripperdoc"])
-    shops.append({"name": name, "kinds": sells, "stock": world.stock(sells), "tick": _int(state.get("world_tick"))} | doctor)
+    shops.append({"name": name, "kinds": sells, "stock": world.stock(world.shelf(sells)), "tick": _int(state.get("world_tick"))} | doctor)
     save_state(state)
     print(f"SHOP OPEN: {name} ({', '.join(sells)}). The screen shows the goods.")
 

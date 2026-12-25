@@ -121,11 +121,13 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 - Vier Stufen, von billig bis Spitze: Waffen 1W6 bis 2W6+2 Schaden, Rüstung 1 bis 4, Medizin 1W6 bis 4W6.
 - Du trägst Dinge an sechs Plätzen: Kopf, Oberkörper, Waffe, Hände, Beine, Füße. Von der Rüstung am Körper zählt das beste Teil, ab drei Teilen
   gibt es +1. Kleidung ohne Rüstung ist nur fürs Aussehen.
-- Werkzeug hilft, wenn du es dabeihast. Es zählt nur das beste Werkzeug, das beste Implantat und das beste Addon für eine Fertigkeit, zusammen höchstens +4.
+- Werkzeug hilft, wenn du es dabeihast. Es zählt nur das beste Werkzeug, das beste Implantat und das beste Modul für eine Fertigkeit, zusammen höchstens +4.
 - **Implantate** (in anderen Welten Runen, Tattoos …) wirken nur im Körper, höchstens 3, und nur ein **Ripperdoc** setzt sie ein: ein Ort auf der Karte 💉 oder
   jemand, den die Geschichte bringt. Was du dort kaufst, wird kostenlos eingebaut, alles andere kostet 15 % vom Wert (mindestens 50). Dabei vergeht eine Stunde.
   Ein Ripperdoc baut Implantate auch wieder aus, für 50. Du bekommst sie zurück.
-- **Addons** sind die Ausnahme: Du steckst sie selbst in ein eingebautes Implantat, egal wo du bist, eins in jedes, und nimmst sie auch wieder heraus.
+- **Module** sind die Ausnahme: Du steckst sie selbst in ein eingebautes Implantat, egal wo du bist, eins in jedes, und nimmst sie auch wieder heraus. Die besseren helfen bei zwei Fertigkeiten.
+- **Jede Ladenart hat ihr eigenes Sortiment.** Laden: Medizin, Werkzeug, Ausrüstung. Waffenladen: Schusswaffen, Nahkampfwaffen, Rüstung. Klinik: Medizin, wenige Implantate. Ripperdoc:
+  Implantate, Module, etwas Medizin. Markt: ein oder zwei Dinge von allem. Jede Sorte ist immer da, was genau, entscheidet der Zufall.
 - **Verbotene Hardware:** Irgendwo im Verborgenen ☣️ gibt es Militär-Implantate, +3 auf eine Fertigkeit und +2 auf eine zweite. Sonst hat sie niemand. Der Ort steht
   auf keinem Schild: Eine gelungene Probe auf Straßenwissen bringt ihn auf deine Karte, oder die Geschichte führt dich hin.
 - **Geld wird verdient.** Ein Auftrag hat einen festen Lohn (höchstens 1000), den das Spiel beim Abschluss bucht. Mehr gibt es nur mit einer

@@ -362,7 +362,7 @@ class ShopTests(Base):
         self.assertTrue(all(b["enabled"] is False for x, b in self.buttons(self.page()["tabs"]["shop"]).items() if x.startswith("Kaufen")))
 
     def test_shops_differ_and_numbers_come_from_the_table(self):
-        stocks = [tuple(r["item"]["name"] for r in world.stock(("gun", "armor", "gear", "tool"))) for _ in range(12)]
+        stocks = [tuple(r["item"]["name"] for r in world.stock(world.shelf(("gun", "armor", "gear", "tool")))) for _ in range(12)]
         self.assertGreater(len(set(stocks)), 6)
         for kind, rows in world.ITEMS.items():
             values = [world.make_item(kind, n, "x")["value"] for n in range(1, 5)]

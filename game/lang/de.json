@@ -688,7 +688,7 @@
   "police": "Wache",
   "plug_in": "Einstecken",
   "unplug": "Herausnehmen",
-  "plug_in_none": "Braucht ein eingebautes Implantat, das noch kein Addon hat.",
+  "plug_in_none": "Braucht ein eingebautes Implantat, das noch kein Modul hat.",
   "needs_doctor": "Muss eingebaut werden ({who}).",
   "needs_doctor_at": "Du kennst: {list}.",
   "for_free": "kostenlos",
@@ -696,7 +696,7 @@
   "cut_out_ask": "{name} für {v} ausbauen lassen? Du bekommst es zurück.",
   "doctor_title": "Auf dem OP-Tisch",
   "doctor_hint": "{n} von {max} Implantaten eingebaut. Ein Eingriff dauert eine Stunde. Was du hier kaufst, wird kostenlos eingebaut.",
-  "kind_addon": "Addon",
+  "kind_addon": "Modul",
   "fx_military": "⚠ Militär, verboten",
   "military_plain": "Militär-Implantat: {skill}",
   "law_title": "Kontrolle",
@@ -793,5 +793,14 @@
   "ability_coolhead": "Geerdet",
   "ability_coolhead_info": "Implantate kosten dich nur die halbe Menschlichkeit.",
   "ability_streetname": "Großer Name",
-  "ability_streetname_info": "Dein Ruf zählt für 1 mehr."
+  "ability_streetname_info": "Dein Ruf zählt für 1 mehr.",
+  "shelf_gun": "Schusswaffen",
+  "shelf_blade": "Nahkampfwaffen",
+  "shelf_armor": "Rüstung",
+  "shelf_medicine": "Medizin",
+  "shelf_tool": "Werkzeug",
+  "shelf_implant": "Implantate",
+  "shelf_addon": "Module für Implantate",
+  "shelf_gear": "Ausrüstung",
+  "shelf_military": "⚠ Militär-Hardware"
 }

@@ -51,8 +51,11 @@ WORDS = {"gun": "gun guns firearm ranged schusswaffe schusswaffen fernkampf weap
 
 # type of a place -> what its shop sells (no entry = no shop)
 PLACE_TYPES = ("home", "bar", "shop", "weapons", "clinic", "market", "transit", "power", "gang", "temple", "nature", "ruin", "danger", "place", "ripperdoc", "blackdoc")
-SHOP_KINDS = {"shop": ("medicine", "gear", "tool"), "weapons": ("gun", "blade", "armor"), "clinic": ("medicine", "implant"),
-              "ripperdoc": ("medicine", "implant", "addon"), "blackdoc": ("medicine", "implant", "addon"), "market": tuple(ITEMS)}
+SHELVES = {  # what each kind of shop has, and how much of it: every category is always there, which goods it is the dice decide
+    "shop": {"medicine": (2, 3), "tool": (2, 2), "gear": (2, 3)}, "weapons": {"gun": (2, 3), "blade": (2, 2), "armor": (2, 3)},
+    "clinic": {"medicine": (3, 4), "implant": (1, 2)}, "ripperdoc": {"implant": (3, 4), "addon": (3, 4), "medicine": (1, 2)},
+    "blackdoc": {"military": (3, 3), "implant": (1, 2), "addon": (2, 3), "medicine": (1, 1)}, "market": {k: (1, 2) for k in ITEMS}}
+SHOP_KINDS = {shop: tuple(k for k in shelf if k in ITEMS) for shop, shelf in SHELVES.items()}
 LEVELS = ("weak", "normal", "tough", "boss")
 
 
@@ -211,9 +214,15 @@ def thing(g):
     if g.get("military") and g["kind"] == "implant":
         value, first, second = MILITARY
         main = next(iter(it["bonus"]))
-        also = g.get("second") if g.get("second") in SKILLS and g.get("second") != main else SKILLS[(SKILLS.index(main) + 1) % len(SKILLS)]
-        it |= {"value": value, "bonus": {main: first, also: second}, "military": True}
+        it |= {"value": value, "bonus": {main: first, _second(g, main): second}, "military": True}
+    elif g["kind"] == "addon" and g.get("tier", 1) > 2:  # the better modules help with a second skill as well
+        main = next(iter(it["bonus"]))
+        it["bonus"][_second(g, main)] = 1
     return it
+
+
+def _second(g, main):
+    return g["second"] if g.get("second") in SKILLS and g["second"] != main else SKILLS[(SKILLS.index(main) + 1) % len(SKILLS)]
 
 
 def known(name):
@@ -269,28 +278,34 @@ def kinds(words):
     return list(ITEMS) if re.search(r"mix|gemischt|\ball|every", str(words).lower()) else random.sample(list(ITEMS), 2)
 
 
-def stock(shop_kinds, rich=None, most=7, military=0):
-    """Random goods of these kinds -> [{item, price, qty}]. rich 0-2: a poor stall has cheap things, a good house the best.
-    military = so many things on top that nobody else has."""
+def shelf(shop_kinds, black=False):
+    """The categories of a shop and how much of each -> {category: (least, most)}. A trader of the story has more of the little they deal in."""
+    if black:
+        return SHELVES["blackdoc"]
+    n = max(1, 6 // max(1, len(shop_kinds)))
+    return next((SHELVES[x] for x, kinds_ in SHOP_KINDS.items() if x != "blackdoc" and set(kinds_) == set(shop_kinds)), {k: (n, n + 1) for k in shop_kinds})
+
+
+def stock(plan, rich=None, keep=()):
+    """Fills the shelves with random goods of this world -> [{item, price, qty}]. plan = shelf(), keep = what is left of the last delivery.
+    rich 0-2: a poor stall has cheap things, a good house the best."""
     rich = random.choice((0, 0, 1, 1, 2)) if rich is None else rich
     weight = ((6, 3, 1, 0), (3, 5, 3, 1), (1, 3, 5, 3))[rich]
-    level, picked = random.uniform(0.85, 1.2), []
-    special = [g for g in goods() if g.get("military")] if military else []
-    for g in random.sample(special, min(military, len(special))):
-        it = thing(g)
-        picked.append({"item": it, "price": round(it["value"] * level / 50) * 50, "qty": 1})
-    pool = [g for g in goods() if g.get("kind") in shop_kinds and weight[g["tier"] - 1] and not g.get("military")]
-    for _ in range(random.randint(min(5, most), most)):
-        if not pool:
-            break
-        kind = random.choice(sorted({g["kind"] for g in pool}))  # first the kind, so that a long list of one kind fills no shop
-        mine = [g for g in pool if g["kind"] == kind]
-        g = random.choices(mine, [weight[x["tier"] - 1] for x in mine])[0]
-        pool.remove(g)
-        it = thing(g)
-        picked.append({"item": it, "price": max(5, round(it["value"] * level / 5) * 5),
-                       "qty": random.randint(2, 5) if g["kind"] in ("medicine", "gear") else 1})
-    return sorted(picked, key=lambda x: (list(ITEMS).index(_kind(x["item"])), x["price"]))
+    level, picked = random.uniform(0.85, 1.2), list(keep)
+    category = lambda g: "military" if g.get("military") else g.get("kind")  # noqa: E731
+    for kind, (least, most) in plan.items():
+        there = {r["item"]["name"] for r in picked}
+        have = sum(kind == ("military" if r["item"].get("military") else _kind(r["item"])) for r in picked)
+        pool = [g for g in goods() if category(g) == kind and g["name"] not in there]
+        for _ in range(random.randint(least, most) - have):
+            if not pool:
+                break
+            g = random.choices(pool, [weight[g["tier"] - 1] or 0.1 for g in pool])[0]  # 0.1: a list with nothing cheap in it
+            pool.remove(g)
+            it = thing(g)
+            step = 50 if g.get("military") else 5
+            picked.append({"item": it, "price": max(5, round(it["value"] * level / step) * step), "qty": random.randint(2, 5) if kind in ("medicine", "gear") else 1})
+    return sorted(picked, key=lambda x: (not x["item"].get("military"), list(ITEMS).index(_kind(x["item"])), x["price"]))
 
 
 def _kind(it):
@@ -352,7 +367,9 @@ def check_goods(raw, labels=None):
         if kind in ("tool", "implant", "addon"):
             g["skill"] = skill_id(x.get("skill"), labels) or SKILLS[len(out) % len(SKILLS)]
         if kind == "implant" and x.get("military") in (True, "true", 1):
-            g |= {"military": True, "second": skill_id(x.get("second"), labels) or ""}
+            g["military"] = True
+        if (kind == "addon" or g.get("military")) and skill_id(x.get("second"), labels):
+            g["second"] = skill_id(x.get("second"), labels)
         part = {"body": "armor"}.get(slot := _text(x.get("slot"), 10).lower(), slot)
         if kind in ("armor", "gear") and part in SLOTS:
             g["slot"] = part

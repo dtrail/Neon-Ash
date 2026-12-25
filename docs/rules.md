@@ -123,11 +123,13 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 - Four levels, from cheap to top: weapons 1d6 to 2d6+2 damage, armor 1 to 4, medicine 1d6 to 4d6.
 - You wear things on six places: head, upper body, weapon, hands, legs, feet. Of the armor you wear the best piece counts, three pieces or more
   give +1. Clothes without armor are only for the looks.
-- A tool helps when you carry it. Only the best tool, the best implant and the best add-on for a skill count, +4 together at most.
+- A tool helps when you carry it. Only the best tool, the best implant and the best module for a skill count, +4 together at most.
 - **Implants** (in other worlds runes, tattoos …) work only in the body, 3 at most, and only a **ripperdoc** gets them there: a place on the map 💉, or
   somebody the story brings. What you buy there is built in for free, anything else costs 15 % of its value (at least 50). An hour passes.
   A ripperdoc also takes implants out again, for 50. You get them back.
-- **Add-ons** are the exception: you plug them into a built-in implant yourself, wherever you are, one into each, and take them out again.
+- **Modules** are the exception: you plug them into a built-in implant yourself, wherever you are, one into each, and take them out again. The better ones help with two skills.
+- **Every kind of shop has its own shelves.** Shop: medicine, tools, supplies. Weapons: ranged, melee, armor. Clinic: medicine, a few implants. Ripperdoc: implants, modules, some medicine.
+  Market: one or two of everything. Each category is always there, what lies in it is chance.
 - **Forbidden hardware:** somewhere in secret ☣️ military implants are for sale, +3 for one skill and +2 for a second. Nobody else has them. That place is on
   no sign: a successful check on Streetwise puts it on your map, or the story leads you there.
 - **Money is earned.** A job has a fixed pay (up to 1000), which the game books when it is done. Asking for more takes a successful check.

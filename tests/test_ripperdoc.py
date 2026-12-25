@@ -140,6 +140,32 @@ class RipperdocTests(Base):
         self.stand("untergrund")  # new goods, still something special
         self.assertTrue([r for s in self.state()["shops"] if s.get("node") == "untergrund" for r in s["stock"] if r["item"].get("military")])
 
+    def test_every_kind_of_shop_has_its_own_shelves(self):
+        for shop, plan in world.SHELVES.items():
+            for _ in range(40):
+                got = [("military" if r["item"].get("military") else world._kind(r["item"])) for r in world.stock(world.shelf(world.SHOP_KINDS[shop], shop == "blackdoc"))]
+                self.assertEqual(set(got), set(plan), shop)
+                for kind, (least, most) in plan.items():
+                    self.assertTrue(least <= got.count(kind) <= most, (shop, kind, got))
+        self.assertEqual(set(world.shelf(["gun"])), {"gun"})  # somebody the story brings
+
+    def test_a_new_delivery(self):
+        plan = world.shelf(world.SHOP_KINDS["ripperdoc"])
+        old = world.stock(plan)
+        new = world.stock(plan, keep=old[:4])
+        names = [r["item"]["name"] for r in new]
+        self.assertLessEqual({r["item"]["name"] for r in old[:4]}, set(names))
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual({world._kind(r["item"]) for r in new}, set(plan))
+        ui = json.dumps(self.stand("ripperdoc")["tabs"]["shop"], ensure_ascii=False)
+        self.assertLess(ui.index('"Implantate"'), ui.index("Module für Implantate"))
+
+    def test_better_modules_help_twice(self):
+        g = {"kind": "addon", "tier": 3, "name": "Schockpuffer", "skill": "Toughness", "second": "Melee"}
+        self.assertEqual(world.thing(g)["bonus"], {"Toughness": 1, "Melee": 1})
+        self.assertEqual(world.thing(g | {"tier": 4})["bonus"], {"Toughness": 2, "Melee": 1})
+        self.assertEqual(world.thing(g | {"tier": 1})["bonus"], {"Toughness": 1})
+
     def test_one_hears_of_it_by_asking_around(self):
         self.assertNotIn("untergrund", {n["id"] for n in self.state()["map"]["nodes"] if n["discovered"]})
         self.run_engine("act", "Ich höre mich um")

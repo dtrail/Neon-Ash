@@ -916,11 +916,16 @@ def tab_shop(v):
     st, p, ch = v["state"], v["state"].get("player") or {}, []
     for s in engine.shops_here(st):
         ch += [text(s["name"], "headline"), text(t("shop_purse", v=world.money(_num(v["credits"]))), "caption")]
+        shown = None
         for r in s.get("stock") or []:
             it = r["item"]
+            kind = "military" if it.get("military") else world._kind(it)
+            if kind != shown:
+                shown = kind
+                ch.append(text(t("shelf_" + kind), "title"))
             ch.append({"type": "card", "children": [
                 text(it["name"] + (f" ({r['qty']}x)" if r["qty"] > 1 else ""), bold=True),
-                text(" • ".join(x for x in (t("kind_" + world._kind(it)), item_effect(it), str(it.get("effect") or "")) if x), "caption"),
+                text(" • ".join(x for x in (item_effect(it), str(it.get("effect") or "")) if x), "caption"),
                 button(t("shop_buy", v=world.money(engine.buy_price(p, r))), "tonal", cmd=["buy", it["name"], s["name"]],
                        enabled=_num(v["credits"]) >= engine.buy_price(p, r))]})
         ch += services(v, s)

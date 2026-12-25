@@ -688,7 +688,7 @@
   "police": "guards",
   "plug_in": "Plug in",
   "unplug": "Unplug",
-  "plug_in_none": "Needs a built-in implant that has no add-on yet.",
+  "plug_in_none": "Needs a built-in implant that has no module yet.",
   "needs_doctor": "Has to be built in ({who}).",
   "needs_doctor_at": "You know: {list}.",
   "for_free": "free",
@@ -696,7 +696,7 @@
   "cut_out_ask": "Have {name} taken out for {v}? You get it back.",
   "doctor_title": "On the table",
   "doctor_hint": "{n} of {max} implants built in. An operation takes an hour. What you buy here is built in for free.",
-  "kind_addon": "Add-on",
+  "kind_addon": "Module",
   "fx_military": "⚠ military, forbidden",
   "military_plain": "Military implant: {skill}",
   "law_title": "Patrol",
@@ -793,5 +793,14 @@
   "ability_coolhead": "Grounded",
   "ability_coolhead_info": "Implants cost you only half the humanity.",
   "ability_streetname": "Big name",
-  "ability_streetname_info": "Your reputation counts for 1 more."
+  "ability_streetname_info": "Your reputation counts for 1 more.",
+  "shelf_gun": "Ranged weapons",
+  "shelf_blade": "Melee weapons",
+  "shelf_armor": "Armor",
+  "shelf_medicine": "Medicine",
+  "shelf_tool": "Tools",
+  "shelf_implant": "Implants",
+  "shelf_addon": "Modules for implants",
+  "shelf_gear": "Supplies",
+  "shelf_military": "⚠ Military hardware"
 }
