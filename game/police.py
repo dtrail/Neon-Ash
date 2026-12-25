@@ -7,6 +7,7 @@ import random
 import re
 
 import i18n
+import jail
 import law
 import mapview
 import world
@@ -49,6 +50,11 @@ def reasons(p, lang=None):
 def fine(p, worse=False):
     n = sum(int(x.get("value") or 0) * max(1, int(x.get("qty") or 1)) for x, _ in forbidden(p)) * FINE // 100 + law.FINE * law.stars(p)
     return round((n * 3 // 2 if worse else n) / 10) * 10
+
+
+def arrests(p, worse=False):
+    """Is it the cell instead of a fine?"""
+    return bool(law.stars(p)) and (law.stars(p) >= jail.ALWAYS_FROM or int(p.get("credits") or 0) < fine(p, worse))
 
 
 def bribe(p):

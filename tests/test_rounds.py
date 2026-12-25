@@ -423,6 +423,99 @@ class RoundTests(unittest.TestCase):
         self.assertEqual((guest["credits"], guest.get("witness"), self.state()["player"]["credits"]), (900, None, 1000))
         self.assertIn("has seen nothing", self.request(0))
 
+    def jailed(self, seat, stars=2, at="datenfluss"):
+        engine.main(["round", json.dumps(["", self.seat])])
+        engine.main(["at", at])
+        self.change(seat, wanted={"stars": stars, "for": ["theft"], "tick": 0})
+        with rpgpaths.sitting(seat):
+            engine.lock_up(engine.load_state())
+            engine.serve()  # the turn of the arrest is over
+
+    def cell(self, seat=""):
+        return engine.jail.of(self.seen_by(seat)["player"])
+
+    def test_one_sits_in_a_cell_and_watches(self):
+        self.jailed(self.seat)
+        bar = self.spot()
+        self.assertNotEqual(bar, self.spot(self.seat))
+        self.assertEqual(self.cell(self.seat)["left"], 3)
+        guest = json.dumps(json.loads(self.kira.ask("GET", "/api/page")[1])["buttons"])
+        self.assertIn('"jail", "sit"', guest)
+        self.assertNotIn("--jail", json.dumps(self.host.get("/api/page").json()["buttons"]))
+        self.assertEqual(self.guest(cmd=["jail", "sit"])[0], 200)
+        self.assertNotIn("--jail", json.dumps(json.loads(self.kira.ask("GET", "/api/page")[1])["buttons"]))
+        self.assertEqual([p["what"] for p in self.host.get("/api/round").json()["players"]], ["open", "jail"])
+        self.assertNotEqual(self.guest(text="Ich rufe um Hilfe")[0], 200)  # the decision holds until it is taken back
+        for left in (3, 2):
+            self.assertEqual(self.cell(self.seat)["left"], left)
+            asked = len(self.seen)
+            self.host.post("/api/play", {"text": "Ich sehe mich um"})  # nobody waits for the one in the cell
+            self.played()
+            self.assertEqual(len(self.seen), asked + 1)
+        self.assertIsNotNone(self.cell(self.seat))
+        self.host.post("/api/play", {"text": "Ich trinke aus"})
+        self.played()
+        self.assertEqual((self.cell(self.seat), self.spot(self.seat), self.state().get("spots")), (None, bar, None))  # free, and with the others again
+        self.assertNotIn("wanted", self.state()["party"][self.seat]["player"])
+
+    def test_trying_something_after_all(self):
+        self.jailed(self.seat)
+        self.guest(cmd=["jail", "sit"])
+        self.assertTrue(json.loads(self.kira.ask("GET", "/api/round")[1])["sits"])
+        self.assertEqual(self.guest(round="try")[0], 200)
+        self.assertFalse(json.loads(self.kira.ask("GET", "/api/round")[1])["sits"])
+        self.assertEqual(self.guest(cmd=["act", "--jail", "crack"])[0], 200)
+        self.assertEqual(rounds._moves[self.seat]["text"], "Am Schloss arbeiten")
+
+    def test_all_of_them_sit(self):
+        self.jailed(self.seat)
+        with rpgpaths.sitting(""):
+            self.change(wanted={"stars": 3, "for": ["assault"], "tick": 0})
+            engine.lock_up(engine.load_state())
+        self.assertEqual(self.spot(), self.spot(self.seat))  # the same cell
+        self.assertIsNone(self.state().get("spots"))
+        self.guest(cmd=["jail", "sit"])
+        self.assertIsNotNone(self.cell())
+        self.host.post("/api/play", {"cmd": ["jail", "sit"]})
+        self.assertEqual((self.cell(), self.cell(self.seat), self.spot(), self.state().get("spots")), (None, None, self.spot(self.seat), None))
+
+    def test_an_escape_takes_the_cellmate_along(self):
+        self.jailed(self.seat)
+        self.change(wanted={"stars": 1, "for": ["theft"], "tick": 0})
+        engine.lock_up(engine.load_state())
+        state = engine.set_free(engine.load_state(), "escape")
+        engine.save_state(state)
+        self.assertEqual((self.cell(), self.cell(self.seat)), (None, None))
+        self.assertEqual([p["wanted"]["stars"] for p in (self.state()["player"], self.state()["party"][self.seat]["player"])], [2, 3])
+
+    def test_the_way_of_the_law_is_for_one(self):
+        self.jailed(self.seat)
+        self.change(wanted={"stars": 1, "for": ["theft"], "tick": 0})
+        engine.lock_up(engine.load_state())
+        engine.save_state(engine.set_free(engine.load_state(), "talk"))
+        self.assertEqual((self.cell(), bool(self.cell(self.seat)), self.spot() == self.spot(self.seat)), (None, True, False))
+
+    def test_the_others_pay_the_bail(self):
+        self.jailed(self.seat)
+        self.change(credits=599)
+        self.assertIn('"bail"', json.dumps(self.host.get("/api/page").json()["buttons"]))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            engine.main(["bail", "Nova"])
+        self.assertIn("NOT ENOUGH", out.getvalue())
+        self.change(credits=1000)
+        self.assertEqual(self.host.post("/api/play", {"cmd": ["bail", "Nova"]}).status_code, 200)
+        self.assertEqual((self.cell(self.seat), self.state()["player"]["credits"], self.spot(self.seat)), (None, 400, self.spot()))
+
+    def test_the_others_break_in(self):
+        self.jailed(self.seat)
+        turn_ = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+        for rolls, out in (([], False), ([{"ok": True, "dv": 10}], False), ([{"ok": False, "dv": 14}], False), ([{"ok": True, "dv": 13}], True)):
+            rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, turn_ | {"rolls": rolls})
+            engine.main(["free", "Nova"])
+            self.assertEqual(self.cell(self.seat) is None, out, rolls)
+        self.assertEqual((self.spot(self.seat), self.state().get("spots")), (self.spot(), None))
+        self.assertEqual(self.state()["party"][self.seat]["player"]["wanted"]["stars"], 3)
+
     def test_nobody_is_offered_to_talk_to_themselves(self):
         """The options come with the scene of one of them, but everybody sees them."""
         me, other = (self.state()["player"]["name"].split()[0], self.state()["party"][self.seat]["player"]["name"].split()[0])

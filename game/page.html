@@ -185,7 +185,7 @@ summary { cursor: pointer; padding: 8px 0; color: var(--accent); }
 #round .who img { width: 28px; height: 28px; object-fit: cover; border-radius: 50%; vertical-align: middle; margin: 0 6px 0 -3px; }
 #round .who.in, #round .who.done { border-color: var(--accent); }
 #round .who.now { background: var(--accent); color: var(--bg); font-weight: bold; }
-#round .who.down { border-color: var(--accent2); color: var(--accent2); }
+#round .who.down, #round .who.jail { border-color: var(--accent2); color: var(--accent2); }
 #round-left { color: var(--accent); font-weight: bold; }
 #round .plan { margin-top: 4px; font-size: .88rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #round .plan b, .picked { color: var(--accent2); }
@@ -1473,6 +1473,7 @@ function showRound() {
             if (round.host) out.push(small(T.w_round_resume, 'resume'));
         }
         if (round.mine) foot.push(small(T.w_round_back, 'back'));
+        else if (round.sits) foot.push(small(T.w_round_try, 'try'));
         else if (!round.down) foot.push(small(T.w_round_wait, 'wait'));
     }
     box.replaceChildren(...out, roundFoot(...foot));

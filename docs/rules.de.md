@@ -163,8 +163,19 @@ Einschüchtern und Straßenwissen.
   Wildnis ruft niemand die Polizei.
 - **Zeugen** zögern zwei Züge lang. Rede mit ihnen (Überreden), drohe ihnen (Einschüchtern), zahle (100, 300 oder 800) oder halte sie mit Gewalt auf (Nahkampf, eine weitere Tat).
   Geht der Wurf schief, ignorierst du sie oder gehst du weg, rufen sie die Polizei. Sieht es ein Polizist, steht er schon vor dir.
-- **Gesucht ★ bis ★★★★★:** Jeder Stern bringt mehr Streifen und kostet 150, wenn du bei einer die Strafe zahlst, zusätzlich zur Strafe für Hardware. Danach bist du frei davon. Reicht das
-  Geld nicht, bleibt die Hälfte der Sterne. Bleibst du am Tatort, kann die Polizei dorthin kommen. Mit jedem Tag ohne neue Tat verschwindet ein Stern. Ein Angriff auf eine Streife bringt 2.
+- **Gesucht ★ bis ★★★★★:** Jeder Stern bringt mehr Streifen und kostet 150, wenn du bei einer die Strafe zahlst, zusätzlich zur Strafe für Hardware. Danach bist du frei davon.
+  Bleibst du am Tatort, kann die Polizei dorthin kommen. Mit jedem Tag ohne neue Tat verschwindet ein Stern. Ein Angriff auf eine Streife bringt 2.
+- **Die Zelle:** Du sitzt, wenn du die Strafe nicht zahlen kannst, ab 4 Sternen oder wenn du einen Kampf gegen die Polizei verlierst. Ein Stern sind 2 Runden, dann 3, 4, 6 und 8.
+  Deine Sachen sind weggeschlossen, Implantate wirken weiter. Wege hinaus:
+  - *Absitzen.* Allein vergeht die Zeit sofort. In der Gruppe wartest du und siehst nur den anderen zu, keine Runde wartet auf dich, und du kannst es dir jederzeit anders überlegen.
+    Danach liegt nichts mehr gegen dich vor.
+  - *Die Knöpfe:* am Schloss arbeiten (Sicherheit 14), beim Wachwechsel hinausschleichen (Schleichen 14), die Wachen überreden (Überreden 15) oder eine bestechen
+    (Straßenwissen 13, 150 pro Stern). Ab 4 Sternen ist alles um 1 schwerer.
+  - *Eigene Ideen,* am besten mit dem, was die Szenen in der Zelle hergeben: ein Zellennachbar, eine nachlässige Wache, ein Stromausfall. Sie sind nie leichter als 13. Zwei gelungene
+    bringen dich raus, und nach der ersten sind die Knöpfe um 2 leichter. Findet der Spielleiter einen Plan besonders kreativ, wird gegen 12 gewürfelt, ein Erfolg genügt, und ein
+    Fehlschlag kostet nichts extra. Auch eine Doppelsechs öffnet die Tür sofort.
+  - *Die anderen* können von überall deine Kaution zahlen (300 pro Stern) oder dich mit einem Wurf ab 13 herausholen.
+  - Was schiefgeht, kostet eine Runde mehr, eine Doppeleins zwei. Wer sich herausredet oder zahlt, ist die Sterne los. Ein Ausbruch bringt einen dazu und nimmt alle in der Zelle mit.
 - **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
   Nassen bist und etwas Empfindliches offen trägst: Elektronik wie ein Cyberdeck, nicht aber Dietriche oder ein Werkzeugkoffer. *Einpacken* im Inventar hält es
   trocken. Wer damit würfelt, holt es wieder heraus. Nach zwei Szenen offen im Nassen ist es nass 💧: Sein Bonus ist um 1

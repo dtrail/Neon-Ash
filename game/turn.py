@@ -174,7 +174,7 @@ def finish(raw):
         state["player"]["handed"] = new
         engine.save_state(state)
     prior = engine.load_state()  # where everybody was before this scene leads somewhere else
-    held = engine.foes(before) and engine.missed() or engine.controlled(prior)  # the dice have said that the player does not get away, or a patrol waits
+    held = engine.foes(before) and engine.missed() or engine.controlled(prior) or engine.jail.of(prior["player"])  # the dice have said that the player does not get away, a patrol waits, or they are in a cell
     for place in [] if held else opts["AT"][-1:]:
         if engine.may_go(place, text):
             engine.at(place)
@@ -222,8 +222,11 @@ def finish(raw):
             engine.log(f"{name_of(here)} at {engine.place_of(here, here.get('seat') or rpgpaths.HOST)}: {x}" if here.get("spots") else x)
     labels = [x.strip() for line in opts["ACTIONS"] for x in line.split("|") if x.strip()]
     options, sure = [option(x, text) for x in labels[:4]], (book.get("judged") or {}).get("rolls") or {}
+    inside = engine.jail.of((engine.load_state() or {}).get("player"))
     for o in options:
-        if o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < SURE and not engine.foes(engine.load_state()):
+        if inside and o.get("check"):
+            o["check"] = [o["check"][0], engine.jail.bounded(o["check"][1])]
+        elif o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < SURE and not engine.foes(engine.load_state()):
             o.pop("check")
     now = engine.load_state()
     if rpgpaths.playing(now) or now.get("spots"):  # each place has its own

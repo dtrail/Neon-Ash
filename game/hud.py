@@ -13,6 +13,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import flesh  # noqa: E402
+import jail  # noqa: E402
 import law  # noqa: E402
 import mapview  # noqa: E402
 import ripperdoc  # noqa: E402
@@ -41,7 +42,7 @@ PLAYER_KEYS = {
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
     "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
-    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names", "witness", "wanted",
+    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names", "witness", "wanted", "jail",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -331,7 +332,9 @@ def status_card(v, others=()):
     me = v["state"].get("player") or {}
     if v["lite"] and flesh.humanity(me) < flesh.most(me):
         badges.append(badge(t("badge_humanity", v=flesh.humanity(me)), "error" if flesh.cold(me) else "secondary"))
-    if v["lite"] and law.stars(me):
+    if v["lite"] and jail.of(me):
+        badges.append(badge(t("badge_jail", n=jail.of(me)["left"]), "error"))
+    elif v["lite"] and law.stars(me):
         badges.append(badge(t("badge_wanted", v="★" * law.stars(me)), "error"))
     if v["credits"] is not None:
         badges.append(badge(world.money(v["credits"])))
@@ -501,7 +504,10 @@ def choice_row(v, actions):
         return [button(t("wake_up"), "filled", cmd=["act", t("wake_up")])]
     fight = fight_buttons(v)
     actions = [a for a in actions if not (fight and is_attack(v, a))]
-    police = patrol_buttons(v) or witness_buttons(v)
+    locked = jail_buttons(v)
+    if locked and _sits():
+        return locked[:1] + [text(t("jail_waits"), "body")]
+    police = locked or patrol_buttons(v) or witness_buttons(v)
     risky = fight or police or any(isinstance(a, dict) and a.get("check") for a in actions)
     luck = v["luck"] if isinstance(v["luck"], dict) else {}
     extra = [button(f"🍀 {t('luck_on' if engine.lucky(v['state']['player']) else 'luck_off')} ({luck.get('cur')}/{luck.get('max')})",
@@ -515,6 +521,9 @@ def choice_row(v, actions):
         name, tie = engine.ties.find(v["state"]["player"], x["name"])
         if engine.ties.money(tie):
             extra.append(button(t("debt_pay", name=name, v=world.money(engine.ties.money(tie))), cmd=["settle", name], enabled=_num(v["credits"]) >= engine.ties.money(tie)))
+    for _, x in rpgpaths.others(v["state"]) if v["lite"] else []:
+        if jail.of(x):
+            extra.append(button(t("jail_bail", name=x.get("name"), v=world.money(jail.bail(x))), cmd=["bail", str(x.get("name"))], enabled=_num(v["credits"]) >= jail.bail(x)))
     return (fight + police + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
@@ -536,15 +545,40 @@ def money_rows(v, scenes):
     return rows
 
 
+def _sits():
+    """In a cell, and only watches the others."""
+    import rounds
+    return rounds.sits(rounds.saved(), rpgpaths.seat())
+
+
+def jail_buttons(v):
+    """The cell: how long it takes, the ways out that always exist, and sitting it out."""
+    import engine
+    import rounds
+    st, p = v["state"], v["state"]["player"]
+    j = jail.of(p)
+    if not v["lite"] or not j or engine.foes(st):
+        return []
+    group = len(rounds.seats(rounds.saved())) > 1
+    out = [{"type": "card", "children": [text(t("jail_title"), "title"), text(t("jail_text", n=j["left"]) + (" " + t("jail_edge") if jail.edge(p) else "")), text(t("jail_hint"), "caption", color="secondary")]}]
+    for move in jail.MOVES:
+        odds, price = mark(engine.chance(p, *jail.test(p, move))[1]), jail.bribe(p) if move == "bribe" else 0
+        out.append(button(" · ".join(x for x in (t("jail_" + move), world.money(price) if price else "", odds) if x), "tonal", cmd=["act", "--jail", move], enabled=_num(v["credits"]) >= price))
+    return out + [button(t("jail_sit_group" if group else "jail_sit"), cmd=["jail", "sit"] if group else ["act", "--jail", "sit"])]
+
+
 def patrol_buttons(v):
     """A patrol has found something and waits: the four ways that always exist, each with what it costs or how likely it is."""
     import engine
-    from police import MOVES, bribe, fine, reasons, test
+    from police import MOVES, arrests, bribe, fine, reasons, test
     st, p = v["state"], v["state"]["player"]
     if not engine.controlled(st):
         return []
     out = [{"type": "card", "children": [text(t("law_title"), "title"), text(t("law_found", list=", ".join(reasons(p))))]}]
     for n, move in enumerate(MOVES):
+        if move == "hold" and arrests(p):
+            out.append(button(t("law_arrest", n=jail.sentence(p)), "filled", cmd=["act", "--law", move]))
+            continue
         cost = {"hold": min(fine(p), _num(v["credits"])), "bribe": bribe(p)}.get(move)
         odds = mark(engine.chance(p, *test(st, move))[1]) if MOVES[move] else None
         out.append(button(" · ".join(str(x) for x in (t("law_" + move), world.money(cost) if cost is not None else None, odds) if x), "tonal" if n else "filled",
@@ -647,6 +681,14 @@ def _roll_cards(rolls):
         if "fine" in r:
             cards.append(alert(t("fine_bribe" if r.get("bribe") else "fine_paid", v=world.money(r["fine"])) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("law_title"), "warning"))
             continue
+        if "arrested" in r:
+            cards.append(alert(t("arrested_text", n=r["arrested"]) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("arrested_title"), "error"))
+            continue
+        if "cell" in r:
+            kind = r["cell"]
+            cards.append(alert(t("cell_out_legal" if r.get("how") in jail.LEGAL else "cell_out") if kind == "out" else t("cell_freed", name=r.get("whom")) if kind == "freed" else
+                               t("cell_failed", n=r["left"]) if kind == "failed" else t("cell_" + kind), t("jail_title"), "error" if kind == "failed" else "success"))
+            continue
         if "crime" in r:
             title = t("crime_title", what=law.label(r["crime"]))
             cards.append(alert(t("crime_caught", who=r["caught"]), title, "error") if "caught" in r else alert(
@@ -745,7 +787,7 @@ def law_page(p):
     """What is forbidden in this world, and what the police know."""
     kinds = [f"{law.label(k)} {'★' * law.weight(k)}" for k in law.LAWS if law.weight(k)]
     n = law.stars(p)
-    return [text(t("law_page"), "title"), text(t("wanted_now", stars="★" * n, list=", ".join(law.wanted_for(p)), v=world.money(law.FINE * n)) if n else t("wanted_not"), color="error" if n else None),
+    return [text(t("law_page"), "title"), text(t("wanted_now", stars="★" * n, list=", ".join(law.wanted_for(p)), v=world.money(law.FINE * n) if n < jail.ALWAYS_FROM else t("wanted_cell")) if n else t("wanted_not"), color="error" if n else None),
             text(t("law_list", list=", ".join(kinds)), "caption"), text(t("law_hint", v=world.money(law.FINE)), "caption", color="secondary")]
 
 

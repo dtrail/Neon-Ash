@@ -154,7 +154,7 @@ anywhere, no roll needed. In Neon Ash you know two people from the start.
 
 **Fights** have buttons for attack, cover and flight. Opponents have hit points and strike back. 🍀 uses a point of luck for the next roll.
 
-**Your character** starts with 15 skills and 3 free points, and learns talents (30) and abilities (23, active and passive) later. You spend the experience yourself. Implants take a ripperdoc, and they cost humanity. Crimes have witnesses, and witnesses call the police.
+**Your character** starts with 15 skills and 3 free points, and learns talents (30) and abilities (23, active and passive) later. You spend the experience yourself. Implants take a ripperdoc, and they cost humanity. Crimes have witnesses, witnesses call the police, and whoever is caught sits in a cell until they serve their time or find a way out.
 Quests, character, inventory and map have their own tabs, and so does every shop, each with other goods. The map lifts its fog where the
 story takes you.
 

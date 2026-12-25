@@ -77,6 +77,12 @@ def is_down(state, seat):
     return engine._int(p.get("hp")) <= 0 and bool(engine.foes(rpgpaths.seated(rpgpaths.unseated(state), seat))) and any(engine._int(x.get("hp")) > 0 for x in others)
 
 
+def sits(state, seat):
+    """In a cell, and has decided to wait and watch the others: no round waits for them."""
+    import jail
+    return jail.sits(rpgpaths.player_at(state, seat)) and len(seats(state)) > 1
+
+
 def enter(args):
     """The seat that asks says what it does in this round."""
     global _end, _looked
@@ -88,6 +94,8 @@ def enter(args):
         raise gm.GMError(t("gm_none"))
     if is_down(state, seat):
         raise gm.GMError(t("down_wait"))
+    if sits(state, seat):
+        raise gm.GMError(t("jail_waits"))
     with _lock:
         if _running or gm.busy():
             raise gm.GMError(t("gm_busy"))
@@ -112,7 +120,7 @@ def take_back():
 
 
 def _missing(state):
-    return [s for s in seats(state) if s not in _moves and not is_down(state, s)]
+    return [s for s in seats(state) if s not in _moves and not is_down(state, s) and not sits(state, s)]
 
 
 def _wait(number):
@@ -242,6 +250,10 @@ def press(what):
         return {"changed": True}
     if what == "resume":
         raise gm.GMError(t("party_host_only"))
+    if what == "try":  # out of the corner of the cell
+        with gm.booking():
+            gm.script("engine.py", "jail", "act")
+        return {"changed": True}
     if what == "wait":
         return enter([t("round_wait_action")])
     raise gm.GMError(t("gm_err_script", err=f"unknown command {what[:20]}"))
@@ -262,10 +274,10 @@ def view():
             if not p:
                 continue
             what = ("now" if s == _now else "done" if s in _done else "next" if s in _queue else "still") if _running else "in" if s in _moves else "open"
-            rows.append({"name": p.get("name"), "me": s == me, "paused": s in _rest, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else what} | (
+            rows.append({"name": p.get("name"), "me": s == me, "paused": s in _rest, "what": "down" if what in ("open", "still", "next") and is_down(state, s) else "jail" if what in ("open", "still") and sits(state, s) else what} | (
                 {"initiative": _initiative[s]} if _running and s in _initiative else {}) | (  # what the others have chosen: that is how a group finds a plan
                 {"text": _moves[s]["text"], "pick": _moves[s]["args"] if rpgpaths.spot_of(state, s) == my_spot else None} if s in _moves and s != me and not _running else {}))
-        return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me),
+        return {"together": True, "running": _running, "players": rows, "mine": (_moves.get(me) or {}).get("text"), "down": is_down(state, me) or sits(state, me), "sits": sits(state, me),
                 "left": max(0, round(_end - time.monotonic())) if _end is not None and not _running else None, "seconds": seconds(),
                 "turn": gm.current.id if _running and gm.busy() else None, "index": len(_done), "trouble": _trouble, "host": me == rpgpaths.HOST, "host_rests": rpgpaths.HOST in _rest, "number": _round, "talk": talk}
 

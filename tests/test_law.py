@@ -204,13 +204,6 @@ class WitnessTests(test_ripperdoc.Base):
         self.run_engine("act", "--law", "hold")
         self.assertEqual((money - self.player()["credits"], law.stars(self.player())), (300, 0))
 
-    def test_too_poor_to_be_free(self):
-        self.change(wanted={"stars": 4, "for": ["murder"], "tick": 0}, credits=100)
-        with ALWAYS:
-            self.go("bahnhof")
-        self.run_engine("act", "--law", "hold")
-        self.assertEqual((self.player()["credits"], law.stars(self.player())), (0, 2))
-
     def test_they_come_to_the_place_of_the_crime(self):
         self.steal()
         self.do("--witness", "talk", faces=(1, 2))

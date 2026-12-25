@@ -11,7 +11,7 @@ import re
 import i18n
 import world
 
-LAWS = {"theft": 1, "burglary": 1, "hacking": 1, "threat": 1, "assault": 2, "murder": 3}  # what each is worth in stars. A world may have its own: "laws"
+LAWS = {"theft": 1, "burglary": 1, "hacking": 1, "threat": 1, "assault": 2, "murder": 3, "jailbreak": 1}  # what each is worth in stars. A world may have its own: "laws"
 MOST = 5
 FINE = 150  # for each star
 HUSH = {1: 100, 2: 300, 3: 800}  # what a witness takes to forget it

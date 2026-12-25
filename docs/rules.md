@@ -163,8 +163,18 @@ Raising a skill to level N costs N XP (tab "Character"). Abilities can be bought
   often if your roll worked, never with a double six and always with a double one. Friends keep quiet. In the turf of a gang and in the wild nobody calls the police.
 - **Witnesses** hesitate for two turns. Talk to them (Persuasion), threaten them (Intimidation), pay (100, 300 or 800) or stop them by force (Melee, another crime). If the roll
   fails, or if you ignore them or leave, they call the police. If a police officer sees it, the officer is standing in front of you already.
-- **Wanted ★ to ★★★★★:** each star brings more patrols and costs 150 when you pay your fine to one, on top of the fine for hardware. Then you are free of it. If the money is short,
-  half of the stars stay. If you stay at the place of the crime, the police may come there. One star goes with every day without a new crime. Attacking a patrol brings 2.
+- **Wanted ★ to ★★★★★:** each star brings more patrols and costs 150 when you pay your fine to one, on top of the fine for hardware. Then you are free of it. If you stay
+  at the place of the crime, the police may come there. One star goes with every day without a new crime. Attacking a patrol brings 2.
+- **The cell:** you sit if you can't pay the fine, if you have 4 stars or more, or if you lose a fight against the police. One star is 2 rounds, then 3, 4, 6 and 8.
+  Your things are locked away, implants still work. Ways out:
+  - *Serve it.* Alone, the time passes at once. In a group you wait and only watch the others, no round waits for you, and you can change your mind at any time.
+    Afterwards nothing is held against you.
+  - *The buttons:* work on the lock (Security 14), slip out when the guards change (Stealth 14), talk the guards round (Persuasion 15) or bribe one (Streetwise 13,
+    150 per star). With 4 stars or more each is 1 harder.
+  - *Your own ideas,* best with what the scenes in the cell bring up: a cellmate, a careless guard, a power cut. They are never easier than 13. Two that work get you
+    out, and the first one makes the buttons 2 easier. If the game master finds a plan especially creative, it is rolled against 12, one success is enough and a failure adds nothing. So does a double six.
+  - *The others* can pay your bail (300 per star) from anywhere, or come and get you out with a roll of 13 or more.
+  - Whatever fails costs a round on top, a double one costs two. Talking and paying your way out clears the stars. Breaking out adds one, and takes everybody in the cell along.
 - **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
   something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
   it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.

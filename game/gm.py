@@ -250,6 +250,8 @@ def needless(roll):
         return False
     if engine.harmless(action, check[0]) or engine.everyday(action, check[0]) or len(action) < 60 and engine.walking(action, last):
         return True
+    if engine.jail.of(state.get("player")):  # nothing that is tried in a cell simply works
+        return False
     if engine.foes(state) or engine.lucky(state.get("player") or {}) or rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said"):  # these are for the dice
         return False
     return decide.easy(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH), action, last)
@@ -299,6 +301,10 @@ def messages(brief, may_roll, first):
         task = "This is the FIRST scene of a new game: a calm arrival and one quiet hook.\n\n"
     elif "ROLLED for this action" in brief or "RESULT of this action" in brief and not may_roll:
         task = "Tell exactly the outcome that was ROLLED or is the RESULT, all of it.\n\n"
+    elif may_roll and engine.jail.of(rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player")) and not engine.foes(rpgpaths.load_dict(rpgpaths.STATE_PATH)):
+        task = (f"The player is in a cell. FIRST decide: do they try something to get out, or to gain an advantage for it? Then answer ONLY with this one line, the script rolls and asks you again:\n"
+                f"ROLL: <skill> <DV>\nDV: {engine.jail.LEAST + 1} for an ordinary plan, {engine.jail.HARDEST - 1} for a desperate one. Only for a plan that is truly clever and uses something the story has shown: "
+                f"ROLL: <skill> {engine.jail.CREATIVE} CREATIVE. Be sparing with that, and never give it for a mere claim.\nAnything else (waiting, talking, looking around): write the scene, they stay in the cell.\n\n")
     elif may_roll and engine.lucky(rpgpaths.load_dict(rpgpaths.STATE_PATH).get("player") or {}):
         task = ("The player has switched on LUCK for this action, so it is decided by the dice. Answer ONLY with this one line, the script rolls "
                 "and asks you again:\nROLL: <skill> <DV>\n\n")
@@ -748,7 +754,7 @@ def pass_on(entry_id):
 
 
 # commands of the page that are no story turn
-MENU = ("equip", "unequip", "pack", "unpack", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment", "settle", "learn", "ability", "therapy", "treat", "repair")
+MENU = ("equip", "unequip", "pack", "unpack", "upgrade", "talent", "toggle", "language", "newgame", "world", "luck", "buy", "sell", "haggle", "payment", "settle", "learn", "ability", "therapy", "treat", "repair", "jail", "bail")
 
 
 def press(data, sett):
@@ -792,7 +798,7 @@ def press(data, sett):
     return {"changed": True}
 
 
-GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment", "pack", "unpack", "settle", "learn", "ability", "therapy", "treat", "repair")
+GUEST_MENU = ("equip", "unequip", "upgrade", "talent", "luck", "buy", "sell", "haggle", "payment", "pack", "unpack", "settle", "learn", "ability", "therapy", "treat", "repair", "jail", "bail")
 
 
 def press_guest(data):
