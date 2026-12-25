@@ -759,7 +759,7 @@ def ability_page(p, xp):
     for x in of(p):
         ch.append(text(line(x) + (" " + t("talent_used") if x in (p.get("used") or {}) else " " + t("cool_now", n=waits(p, x)) if waits(p, x) else "")))
         if own(p, x):
-            ch.append(text(f"„{label(x, p)}“ {own(p, x).get('look') or ''}".strip(), "caption", color="secondary"))
+            ch.append(text(": ".join(filter(None, (label(x, p), own(p, x).get("look")))), "caption", color="secondary"))
     ch.append(text(t("abilities_hint", lvl=SKILL_NEEDED, n=DEEDS), "caption", color="secondary"))
     under_way = [(engine.skill_label(sid), x) for sid in engine.load_skills() for x in [next_deed(p, sid)] if x and x[1]]
     if under_way:

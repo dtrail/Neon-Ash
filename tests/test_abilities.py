@@ -195,7 +195,7 @@ class AbilityTests(Base):
         self.assertIn("Neue Fähigkeit: Geisterstrom (Überlasten)", json.dumps(ui, ensure_ascii=False))
         self.assertNotIn("ABILITY", json.dumps(ui))
         page = json.dumps(self.page()["tabs"]["character"], ensure_ascii=False)
-        self.assertIn("„Geisterstrom“ Blaue Funken", page)
+        self.assertIn("Geisterstrom: Blaue Funken", page)
         self.fight()
         self.assertIn("✴ Geisterstrom", self.buttons(self.page()["buttons"]))
         with dice(6, 6):

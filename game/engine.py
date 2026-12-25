@@ -992,8 +992,17 @@ def patrol():
     if not rpgpaths.has_character(state):
         return []
     group, who, spot, came = everybody(state), police.word(), mapview.map_data(state)[2], state.pop("came", None)
+    gone = False
+    for p in group:  # whoever has left a place, by whatever way, has left its patrol behind, and nobody waits there for days
+        if p.get("control") and (came or not isinstance(p["control"], dict) or p["control"].get("node") != spot or not police.trouble(p)):
+            gone = bool(p.pop("control"))
+        if law.stars(p) and "node" in p["wanted"] and p["wanted"]["node"] != spot:
+            del p["wanted"]["node"]
+            gone = True
     called = [p for p in group if law.stars(p) and spot and p["wanted"].get("node") == spot and not p.get("control")]
     if not came and not called:
+        if gone:
+            save_state(state)
         return []
     found = [(p, police.reasons(p)) for p in group if _int(p.get("hp")) > 0 and police.trouble(p)]
     out = []
@@ -1138,7 +1147,7 @@ def witness_move(state, text, said=None, test=None):
     """What an action means for the witness -> one of law.MOVES | None: it has nothing to do with them."""
     name = str(law.witness(state["player"]).get("name") or "")
     if said:
-        if said.get("to") and not same(said["to"], name):
+        if not same(said.get("to") or "", name):  # to somebody else, or to nobody
             return None
         return "pay" if police.BRIBE.search(text) else "scare" if law.WORDS["threat"].search(text) or law.WORDS["murder"].search(text) else "talk"
     if not (law.WITNESS.search(text) or name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I)):
@@ -1180,7 +1189,7 @@ def face_witness(move, test=None, text=""):
         remember_roll({"reported": who, "stars": n})
         print(f"{who} GETS AWAY AND CALLS THE POLICE ({police.word()}): the player is wanted now (booked already). Nobody has arrived yet. Tell it.")
         return
-    if move == "scare":
+    if move == "scare" and who != i18n.t("eye_somebody"):  # the next nameless one is somebody else
         ties.feel(p, who, False, "was threatened to keep quiet")
     save_state(state)
     remember_roll({"quiet": who})
@@ -1320,7 +1329,8 @@ def rest():
 
 def sleep(p):
     """What a night in safety does to one of them -> [injuries that are gone]. Changes `p`."""
-    p["luck"], p["used"], p["cool"] = {"cur": luck_max(p), "max": luck_max(p)}, {}, {}
+    p["luck"], p["used"] = {"cur": luck_max(p), "max": luck_max(p)}, {}
+    p.pop("cool", None)
     whole = _int(p.get("max_hp"))
     p["hp"] = whole if has(p, "fastheal") else min(whole, max(0, _int(p.get("hp"))) + (whole + 1) // 2)
     old = flesh.injuries(p)
@@ -1459,9 +1469,11 @@ def breathe():
     state = load_state()
     p = state.get("player") or {}
     calmer = law.fade(p, _int(state.get("world_tick")), A_DAY) if law.stars(p) else False
-    if p.get("cool"):
-        p["cool"] = {x: abilities.waits(p, x) - 1 for x in p["cool"] if abilities.waits(p, x) > 1} if isinstance(p["cool"], dict) else {}
-    if calmer or "cool" in p:
+    cool = p.pop("cool", None)
+    left = {x: abilities.waits({"cool": cool}, x) - 1 for x in cool if abilities.waits({"cool": cool}, x) > 1} if isinstance(cool, dict) else {}
+    if left:
+        p["cool"] = left
+    if calmer or cool is not None:
         save_state(state)
 
 
@@ -2814,7 +2826,7 @@ DEEDS = {  # beginnings of words that tell what somebody tries, for typed action
     "Security": "schloss schlöss knack alarm falle =lock =trap", "Driving": "=fahre =fahren lenk drive steer ride",
     "Medicine": "verbind heil behandel verarzt bandag treat heal", "Perception": "suche beobacht lausch spür search listen look",
     "Knowledge": "erinner analys remember", "Toughness": "aushalt ertrag endure",
-    "Intimidation": "droh bedroh schach einschüchter brüll threat intimidat scare", "Persuasion": "schach überred überzeug lüg bluff verhandel beruhig =lie convince persuade negotiat",
+    "Intimidation": "droh(?!ne) bedroh schach einschüchter brüll threat intimidat scare", "Persuasion": "schach überred überzeug lüg bluff verhandel beruhig =lie convince persuade negotiat",
     "Streetwise": "bestech bribe"}
 NO_DEED = re.compile(r"\b(?:warte|wart\b|nichts|sag|frag|red(?:e|en|et)\b|ruf|sprech|wait|nothing|say|ask|talk|tell)", re.I)
 GIVING_UP = re.compile(r"\b(?:ergeb|ergib|aufgeb|kapitul|geb\w* (?:\w+ )?auf\b|surrender|give up)", re.I)

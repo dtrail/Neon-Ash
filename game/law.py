@@ -24,13 +24,14 @@ ARMED = ("Shooting", "Melee")
 WORDS = {k: re.compile(rf"(?<!\w)(?:{v})", re.I) for k, v in {
     "murder": r"kill\w*|murder\w*|assassinat\w*|execute\w*|slit\w* \w+ throat|finish (?:him|her|them) off|töte\w*|erschlag\w*|ermord\w*|umbring\w*|bring\w* (?:\S+ ){1,4}um\b|hinricht\w*|erschieß\w*|erstech\w*|erstich\w*",
     "theft": r"steal\w*|stole\b|robs? (?:the|a|an|him|her|them|his|their|this|that|some)\b|robbing|pickpocket\w*|shoplift\w*|pick \w+ pockets?|snatch\w*|stehl\w*|stiehl\w*|klau\w*|beklau\w*|bestehl\w*|bestiehl\w*|raub\w*|beraub\w*|ausraub\w*|entwend\w*",
-    "threat": r"threat\w*|blackmail\w*|extort\w*|bedroh\w*|droh\w*|erpress\w*|(?:hold|keep)\w* (?:\S+ ){1,4}at gunpoint",
+    "threat": r"threat\w*|blackmail\w*|extort\w*|bedroh\w*|droh(?!ne)\w*|erpress\w*|(?:hold|keep)\w* (?:\S+ ){1,4}at gunpoint",
     "hacking": r"hack(?!ed)\w*|breach(?!ed)\w*|jack\w* into|spoof\w*|hijack\w*|anzapf\w*|zapf\w* (?:\S+ ){1,5}an\b|(?:disable|bypass|loop|kill)\w* (?:\S+ ){0,3}(?:cameras?|alarms?|security)|schalt\w* (?:\S+ ){0,3}(?:kameras?|alarm\w*) (?:\S+ )?(?:aus|ab)\b",
     "burglary": r"break\w* in\w*|broke in\w*|burgl\w*|pick\w* (?:\S+ ){0,3}locks?|lockpick\w*|crack\w*|jimmy\w*|pry\w*|forc\w* (?:\S+ ){0,2}(?:door|lock|window|gate|safe|hatch)|einbrech\w*|einbruch\w*|bre?i?ch\w* (?:\S+ ){1,5}(?:ein|auf)\b|knack\w*|aufbrech\w*|aufhebel\w*|hebel\w* (?:\S+ ){1,5}auf\b"}.items()}
 ROLLED = {"theft": ("Stealth", "Athletics", "Security", "Hacking", "Tech", "Driving", "Streetwise", "Intimidation", "Toughness", *ARMED), "threat": ("Intimidation", "Persuasion"), "hacking": ("Hacking", "Tech", "Security"),
           "burglary": ("Security", "Tech", "Hacking", "Athletics", "Toughness", "Stealth", "Melee")}
-OWN = re.compile(r"\b(?:my own|mein\w* eigen\w*|train\w*|spar(?:ring)?\b|practi[cs]\w*|übung\w*|üben?\b|schießstand|shooting range)", re.I)
-OBJECT = re.compile(r"\b(?:locks?|doors?|windows?|cameras?|drones?|lights?|lamps?|bottles?|targets?|walls?|glass|panels?|crates?|cables?|schl[oö]ss\w*|türe?n?|fenster\w*|scheiben?|kameras?|drohnen?|licht\w*|lampen?|flaschen?|ziel\w*|kisten?|kabel\w*)\b", re.I)
+OWN = re.compile(r"\b(?:my own|mein\w* eigen\w*|training|train with|trainier\w*|spar(?:ring)?\b|practi[cs]\w*|übung\w*|üben?\b|schießstand|shooting range)", re.I)
+OBJECT = re.compile(r"\b(?:(?:vending )?machines?|terminals?|cars?|vehicles?|containers?|scanners?|computers?|sensors?|turrets?|engines?|tires?|fences?|signs?|barrels?|pipes?|generators?|boxe?s?|consoles?|screens?|antennas?|"
+                    r"automat\w*|maschinen?|autos?|fahrzeuge?|sensor\w*|geschütz\w*|reifen|zaun|schild\w*|fass|rohre?|bildschirme?|locks?|doors?|windows?|cameras?|drones?|lights?|lamps?|bottles?|targets?|walls?|glass|panels?|crates?|cables?|schl[oö]ss\w*|türe?n?|fenster\w*|scheiben?|kameras?|drohnen?|licht\w*|lampen?|flaschen?|ziel\w*|kisten?|kabel\w*)\b", re.I)
 SOMEBODY = re.compile(r"\b(?:him|her|them|he|she|man|woman|guy|guards?|vendor|clerk|thugs?|driver|somebody|someone|ihn|ihm|ihr|mann|frau|typ\w*|wache\w*|händler\w*|verkäufer\w*|fahrer\w*|jemand\w*)\b", re.I)
 WITNESS = re.compile(r"\b(?:witness\w*|zeug(?:e|en|in|innen)|him|her|them|ihn|ihm|ihr|ihnen|sie)\b", re.I)
 

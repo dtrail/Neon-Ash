@@ -25,13 +25,13 @@ class WordTests(unittest.TestCase):
                 ("Ich breche in das Lager ein", "Security", "burglary"), ("Ich breche die Tür auf", "Toughness", "burglary"), ("Break into the office", "Athletics", "burglary"),
                 ("Hack the terminal", "Hacking", "hacking"), ("Ich zapfe das Terminal an", "Hacking", "hacking"), ("Disable the cameras", "Tech", "hacking"), ("Threaten the clerk", "Intimidation", "threat"),
                 ("Ich bedrohe den Händler", "Intimidation", "threat"), ("Shoot the guard at the door", "Shooting", "assault"), ("Punch the man", "Melee", "assault"), ("Kill Dex by the window", "Shooting", "murder"),
-                ("Ich bringe ihn um", "Melee", "murder")):
+                ("Ich bringe ihn um", "Melee", "murder"), ("Steal a bag on the train", "Stealth", "theft")):
             self.assertEqual(law.crime(text, skill, ["Dex"]), want, text)
 
     def test_and_what_is_none(self):
         for text, skill in (("Hack my own deck", "Hacking"), ("Read the crowd", "Perception"), ("Stare them down", "Intimidation"), ("Shoot the lock", "Shooting"), ("Spar with Juna", "Melee"), ("Crack a joke", "Persuasion"),
                             ("Kill the lights", "Tech"), ("Climb the wall", "Athletics"), ("Haggle about the stolen chip", "Persuasion"), ("Examine the hacked terminal", "Tech"), ("Ask who killed him", "Persuasion"),
-                            ('Ich sage: "Ich klaue nie"', "Stealth"), ("Follow Rob to the store", "Stealth"), ("Repair the drone", "Tech")):
+                            ('Ich sage: "Ich klaue nie"', "Stealth"), ("Follow Rob to the store", "Stealth"), ("Repair the drone", "Tech"), ("Ich lenke sie mit der Drohne ab", "Persuasion"), ("Shoot the vending machine", "Shooting")):
             self.assertIsNone(law.crime(text, skill, ["Rob", "Juna"]), text)
 
     def test_a_world_has_its_own_laws(self):
@@ -153,6 +153,24 @@ class WitnessTests(test_ripperdoc.Base):
             self.assertEqual(engine.witness_move(st, text), want, text)
         self.assertEqual(engine.witness_move(st, "Bitte, kein Wort.", {"to": "Alte Frau"}), "talk")
         self.assertIsNone(engine.witness_move(st, "Hallo!", {"to": "Juna"}))
+        self.assertIsNone(engine.witness_move(st, "Schöner Tag heute.", {"to": ""}))
+        self.assertIsNone(engine.witness_move(st, "Ich schicke die Drohne zu ihr"))
+
+    def test_nobody_waits_for_days(self):
+        self.change(wanted={"stars": 2, "for": ["theft"], "tick": 0, "node": "kiosk"})
+        self.stand("bahnhof")
+        self.assertNotIn("node", self.player()["wanted"])
+        self.change(control={"node": "kiosk"})  # left over from a fight they have fled from
+        with NEVER:
+            self.go("kiosk")
+        self.assertFalse(engine.controlled(self.state()))
+        self.change(control={"node": "kiosk"}, shortcut=True)
+        self.put(fight={"foes": [{"name": "X", "hp": 3, "max_hp": 3, "level": "weak"}]})
+        self.run_engine("fight", "end")
+        self.put(location={"node": "bahnhof", "name": "Magnetbahnhof"})  # by a way that is no arrival
+        self.run_engine("act", "Ich atme durch")
+        self.turn("[Narrator]: Alles ruhig.\nAT: Magnetbahnhof\nACTIONS: Weiter | Warten")
+        self.assertNotIn("control", self.player())
 
     def test_an_officer_needs_nobody_to_call(self):
         self.turn("[Narrator]: Ein Polizist steht am Tresen, daneben ein Chip.\nAT: Kiosk 24/7\nHERE: Polizist\nACTIONS: Den Chip klauen [Stealth 9] | Warten")
