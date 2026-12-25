@@ -42,7 +42,7 @@ PLAYER_KEYS = {
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
     "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
-    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names", "witness", "wanted", "jail",
+    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names", "witness", "wanted", "jail", "freed",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -507,6 +507,8 @@ def choice_row(v, actions):
     locked = jail_buttons(v)
     if locked and _sits():
         return locked[:1] + [text(t("jail_waits"), "body")]
+    if locked:  # somebody else in the cell is watched for other things
+        actions = [a | {"check": engine.cell_test(v["state"]["player"], None, a["check"])} if isinstance(a, dict) and a.get("check") else a for a in actions]
     police = locked or patrol_buttons(v) or witness_buttons(v)
     risky = fight or police or any(isinstance(a, dict) and a.get("check") for a in actions)
     luck = v["luck"] if isinstance(v["luck"], dict) else {}
@@ -524,7 +526,8 @@ def choice_row(v, actions):
     for _, x in rpgpaths.others(v["state"]) if v["lite"] else []:
         if jail.of(x):
             extra.append(button(t("jail_bail", name=x.get("name"), v=world.money(jail.bail(x))), cmd=["bail", str(x.get("name"))], enabled=_num(v["credits"]) >= jail.bail(x)))
-    return (fight + police + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
+    freed = v["state"]["player"].get("freed") if v["lite"] else None
+    return (([alert(t("cell_served" if freed == "served" else "cell_bail"), None, "success")] if freed else []) + fight + police + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
@@ -562,7 +565,7 @@ def jail_buttons(v):
     group = len(rounds.seats(rounds.saved())) > 1
     out = [{"type": "card", "children": [text(t("jail_title"), "title"), text(t("jail_text", n=j["left"]) + (" " + t("jail_edge") if jail.edge(p) else "")), text(t("jail_hint"), "caption", color="secondary")]}]
     for move in jail.MOVES:
-        odds, price = mark(engine.chance(p, *jail.test(p, move))[1]), jail.bribe(p) if move == "bribe" else 0
+        odds, price = mark(engine.chance(p, *engine.cell_test(p, move))[1]), jail.bribe(p) if move == "bribe" else 0
         out.append(button(" · ".join(x for x in (t("jail_" + move), world.money(price) if price else "", odds) if x), "tonal", cmd=["act", "--jail", move], enabled=_num(v["credits"]) >= price))
     return out + [button(t("jail_sit_group" if group else "jail_sit"), cmd=["jail", "sit"] if group else ["act", "--jail", "sit"])]
 

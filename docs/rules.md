@@ -173,6 +173,7 @@ Raising a skill to level N costs N XP (tab "Character"). Abilities can be bought
     150 per star). With 4 stars or more each is 1 harder.
   - *Your own ideas,* best with what the scenes in the cell bring up: a cellmate, a careless guard, a power cut. They are never easier than 13. Two that work get you
     out, and the first one makes the buttons 2 easier. If the game master finds a plan especially creative, it is rolled against 12, one success is enough and a failure adds nothing. So does a double six.
+  - *It stays hard for everybody:* whoever is good at something is watched all the more. Without luck or an ability no way out works in more than about 4 of 10 cases, with an advantage or a creative plan 7 of 10.
   - *The others* can pay your bail (300 per star) from anywhere, or come and get you out with a roll of 13 or more.
   - Whatever fails costs a round on top, a double one costs two. Talking and paying your way out clears the stars. Breaking out adds one, and takes everybody in the cell along.
 - **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with

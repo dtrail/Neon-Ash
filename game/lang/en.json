@@ -864,5 +864,6 @@
   "cell_freed": "{name} is out of the cell.",
   "w_round_jail": "in the cell",
   "w_round_try": "Try something after all",
-  "wanted_cell": "a cell"
+  "wanted_cell": "a cell",
+  "cell_bail": "Somebody has paid your bail. You are free, and nothing is held against you."
 }

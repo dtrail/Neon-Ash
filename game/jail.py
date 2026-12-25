@@ -13,6 +13,7 @@ ALWAYS_FROM = 4  # so many stars can't be paid off any more
 TICKS = 8  # four hours for each round, when nobody else is waiting
 MOVES = {"crack": ("Security", 14), "slip": ("Stealth", 14), "talk": ("Persuasion", 15), "bribe": ("Streetwise", 13)}
 LEAST, HARDEST, CREATIVE = 13, 17, 12  # for ideas of one's own
+WATCHED, WATCHED_CREATIVE = 8, 6  # whoever is good at something is watched all the more: so much the dice themselves have to show at least (8 = 42 %, 6 = 72 %)
 EDGES, EASIER = 2, 2  # so many ideas that work are a way out, each of them makes the moves above easier by that
 LEGAL = ("served", "bail", "talk", "bribe")  # nothing is held against them afterwards
 TALKERS = ("Persuasion", "Streetwise", "Knowledge")  # an idea that rests on these gets somebody out with the blessing of the police
@@ -45,12 +46,12 @@ def bail(p):
     return 2 * bribe(p)
 
 
-def test(p, move):
-    """The roll for a move -> [skill, DV]."""
+def test(p, move, bonus=0):
+    """The roll for a move -> [skill, DV]. bonus = attribute, skill and gear of this one."""
     skill, dv = MOVES[move]
-    return [skill, dv + (law.stars(p) >= ALWAYS_FROM) - EASIER * edge(p)]
+    return [skill, max(dv + (law.stars(p) >= ALWAYS_FROM), bonus + WATCHED) - EASIER * edge(p)]
 
 
-def bounded(dv, creative=False):
-    """How hard an idea is: the game master says it, but never easy."""
-    return CREATIVE if creative else max(LEAST, min(HARDEST, int(dv)))
+def bounded(dv, creative=False, bonus=0):
+    """How hard an idea is: the game master says it, but it is never easy, not even for the best."""
+    return max(CREATIVE, bonus + WATCHED_CREATIVE) if creative else max(LEAST, min(HARDEST, int(dv)), bonus + WATCHED)

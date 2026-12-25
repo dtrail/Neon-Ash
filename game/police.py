@@ -19,6 +19,8 @@ FINE = 20  # percent of what the hardware is worth, half as much again for whoev
 MOVES = {"hold": None, "slip": ("Stealth", 0), "talk": ("Persuasion", 0), "bribe": ("Streetwise", -2)}
 OFFICER = re.compile(r"polic|poliz|patrol|patrouille|streife|officer|\bcops?\b|guard|wache|watch|beamt|sergeant|soldat|soldier", re.I)
 
+FORCE = re.compile(r"\bpolic|\bpoliz|\bcops?\b|police\b|polizist|\bpatrol|\bstreife", re.I)
+
 HOLD = re.compile(r"\b(?:let (?:them|him|her|it|the)|comply|cooperat\w*|(?:hold|stand|keep|stay) still|allow|lass\w* (?:sie|ihn|es|mich|den|die|das)|halt\w* still|stillhalt\w*|steh\w* still|kooperier\w*|ergehen)\b", re.I)
 BRIBE = re.compile(r"\b(?:brib\w*|bestech\w*|bestich\w*|schmier\w*|schmiergeld|(?:slip|offer|give|hand|pay) \w+ (?:\w+ )?(?:money|cash|credits?|\d+)|(?:geld|credits?|scheine?) (?:zu|an|hin))", re.I)
 TALK = re.compile(r"\b(?:talk\w*|tell\w*|say\w*|explain\w*|claim\w*|pretend\w*|act like|excuse\w*|argu\w*|flirt\w*|joke\w*|distract\w*|papers|id|red(?:e|en)|sag\w*|erklär\w*|behaupt\w*|tu\w* so|ausred\w*|ausweis\w*|papiere|ablenk\w*|lenk\w* \w+ ab|diskutier\w*)\b", re.I)
@@ -30,6 +32,11 @@ def word():
 
 def is_one(name):
     return bool(OFFICER.search(str(name)) or str(name).lower() in word().lower())
+
+
+def is_force(name):
+    """Somebody of the police itself, not just any guard."""
+    return word().lower() in str(name).lower() or bool(FORCE.search(str(name)))
 
 
 def forbidden(p):

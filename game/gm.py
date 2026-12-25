@@ -248,10 +248,10 @@ def needless(roll):
     last, state = str(rpgpaths.load_dict(rpgpaths.LATEST_SCENE_PATH).get("text") or ""), rpgpaths.load_dict(rpgpaths.STATE_PATH)
     if not check or not action:
         return False
+    if engine.jail.of(state.get("player")) and not engine.foes(state):  # whatever is tried in a cell does not simply work
+        return engine.everyday(action, check[0])
     if engine.harmless(action, check[0]) or engine.everyday(action, check[0]) or len(action) < 60 and engine.walking(action, last):
         return True
-    if engine.jail.of(state.get("player")):  # nothing that is tried in a cell simply works
-        return False
     if engine.foes(state) or engine.lucky(state.get("player") or {}) or rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("said"):  # these are for the dice
         return False
     return decide.easy(rpgpaths.load_dict(rpgpaths.SETTINGS_PATH), action, last)

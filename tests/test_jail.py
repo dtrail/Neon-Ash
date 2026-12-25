@@ -149,6 +149,46 @@ class JailTests(Base):
         with dice(3, 3):
             self.assertIn("vs DV 13", self.run_engine("try", "Toughness 8"))
 
+    def test_it_is_hard_for_the_best_as_well(self):
+        self.change(stats={s: 3 for s in engine.STATS}, cyberware=[{"name": f"C{n}", "bonus": {"Security": 3, "Stealth": 3}, "addon": {"name": "M", "bonus": {"Security": 2}}} for n in range(2)])
+        self.arrest(3)
+        p = self.player()
+        for move in jail.MOVES:
+            self.assertLess(engine.chance(p, *engine.cell_test(p, move))[1], 0.45, move)
+        self.assertLess(engine.chance(p, *engine.cell_test(p, None, ["Security", 13]))[1], 0.45)
+        self.assertLess(engine.chance(p, *engine.cell_test(p, None, ["Security", 12], True))[1], 0.75)
+        self.assertGreater(engine.chance(p, *engine.cell_test(p, None, ["Security", 12], True))[1], 0.6)
+        self.scene("Die Lampe flackert", actions="Das Gitter lockern [Security 13] | Warten")
+        shown = self.last()["actions"][0]["check"]
+        self.assertEqual(shown, engine.cell_test(p, None, ["Security", 13]))
+        self.do("--pick", "Das Gitter lockern", faces=(4, 3))
+        self.assertIn(f"FAILURE vs DV {shown[1]}", self.told)  # what the button says is what is rolled
+
+    def test_only_what_is_called_creative(self):
+        for words, dv in (("Stealth 14 (not creative)", 14), ("Stealth 14 unkreativ", 14), ("Stealth 12 CREATIVE", 12), ("Schleichen 12 KREATIV", 12)):
+            self.arrest(3)
+            self.run_engine("act", f"Ich stelle mich tot {words}")
+            with dice(1, 2):
+                self.assertIn(f"vs DV {dv}", self.run_engine("try", words), words)
+            self.scene("Nichts")
+            self.change(jail=None, wanted=None)
+            self.stand("kiosk")
+
+    def test_nothing_to_call_with(self):
+        self.assertIn("always possible and never a roll", self.run_engine("status"))
+        self.change(armor=3)
+        self.arrest()
+        told = self.run_engine("status")
+        self.assertNotIn("always possible and never a roll", told)
+        self.assertNotIn("Pistole", told)
+        self.assertEqual(engine.armor_value(self.player()), 0)
+        self.run_engine("act", "Ich rufe Juna an")
+        self.assertFalse(gm.needless("Hacking 14"))
+
+    def test_who_belongs_to_the_police(self):
+        for name, yes in (("Stadtpolizei", True), ("Polizist 2", True), ("Police officer", True), ("Cop", True), ("Wache", False), ("Copperhead", False), ("Konzernwächter", False)):
+            self.assertEqual(police.is_force(name), yes, name)
+
     def test_serving_it_alone(self):
         self.arrest(2)
         tick = self.state()["world_tick"]

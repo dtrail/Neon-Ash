@@ -174,6 +174,8 @@ Einschüchtern und Straßenwissen.
   - *Eigene Ideen,* am besten mit dem, was die Szenen in der Zelle hergeben: ein Zellennachbar, eine nachlässige Wache, ein Stromausfall. Sie sind nie leichter als 13. Zwei gelungene
     bringen dich raus, und nach der ersten sind die Knöpfe um 2 leichter. Findet der Spielleiter einen Plan besonders kreativ, wird gegen 12 gewürfelt, ein Erfolg genügt, und ein
     Fehlschlag kostet nichts extra. Auch eine Doppelsechs öffnet die Tür sofort.
+  - *Es bleibt für alle schwer:* Wer etwas besonders gut kann, wird dabei umso genauer bewacht. Ohne Glück oder eine Fähigkeit klappt kein Weg hinaus öfter als etwa 4 von 10 Mal, mit einem Vorteil
+    oder einem kreativen Plan 7 von 10 Mal.
   - *Die anderen* können von überall deine Kaution zahlen (300 pro Stern) oder dich mit einem Wurf ab 13 herausholen.
   - Was schiefgeht, kostet eine Runde mehr, eine Doppeleins zwei. Wer sich herausredet oder zahlt, ist die Sterne los. Ein Ausbruch bringt einen dazu und nimmt alle in der Zelle mit.
 - **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im

@@ -506,6 +506,21 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(self.host.post("/api/play", {"cmd": ["bail", "Nova"]}).status_code, 200)
         self.assertEqual((self.cell(self.seat), self.state()["player"]["credits"], self.spot(self.seat)), (None, 400, self.spot()))
 
+    def test_what_can_be_done_after_a_release(self):
+        self.jailed(self.seat)
+        self.both("[Narrator]: Godis bleibt am Tresen sitzen und dreht das leere Glas.\nACTIONS: Zahlen | Tür", "[Narrator]: Nova lauscht den Schritten der Wache auf dem Gang.\nACTIONS: Wache necken [Persuasion 14] | Gitter", guest_first=False)
+        self.change(credits=5000)
+        self.host.post("/api/play", {"cmd": ["bail", "Nova"]})
+        host, guest = json.dumps(self.host.get("/api/page").json()["buttons"], ensure_ascii=False), json.dumps(json.loads(self.kira.ask("GET", "/api/page")[1])["buttons"], ensure_ascii=False)
+        for page in (host, guest):  # they stand at the bar again, nobody is in the cell any more
+            self.assertTrue("Zahlen" in page and "Wache necken" not in page)
+        self.assertTrue("Kaution bezahlt" in guest and "Kaution bezahlt" not in host)
+        self.guest(text="Ich danke Godis")
+        self.host.post("/api/play", {"text": "Ich nicke"})
+        self.played()
+        self.assertNotIn("Kaution bezahlt", self.kira.ask("GET", "/api/page")[1])
+        self.assertIn("has paid the bail", self.request(2) + self.request(3))
+
     def test_the_others_break_in(self):
         self.jailed(self.seat)
         turn_ = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)

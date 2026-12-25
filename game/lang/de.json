@@ -864,5 +864,6 @@
   "cell_freed": "{name} ist aus der Zelle.",
   "w_round_jail": "in der Zelle",
   "w_round_try": "Doch etwas versuchen",
-  "wanted_cell": "Zelle"
+  "wanted_cell": "Zelle",
+  "cell_bail": "Jemand hat deine Kaution bezahlt. Du bist frei, und es liegt nichts mehr gegen dich vor."
 }

@@ -225,7 +225,7 @@ def finish(raw):
     inside = engine.jail.of((engine.load_state() or {}).get("player"))
     for o in options:
         if inside and o.get("check"):
-            o["check"] = [o["check"][0], engine.jail.bounded(o["check"][1])]
+            o["check"] = engine.cell_test(engine.load_state()["player"], None, o["check"])
         elif o.get("check") and sure.get(o["label"]) is not None and sure[o["label"]] < SURE and not engine.foes(engine.load_state()):
             o.pop("check")
     now = engine.load_state()
