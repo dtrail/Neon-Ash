@@ -9,6 +9,8 @@
  "time": "2089-11-14 08:00",
  "skills": {},
  "implants": "Cyberware",
+ "doctor": "ripperdoc",
+ "police": "city police",
  "assistant": {"name": "Echo", "about": "a small AI on the deck, dry and precise"},
  "calls": "Deck",
  "contacts": [
@@ -102,7 +104,9 @@
   {"id": "kurogane", "name": "Kurogane Tower – Sector 5", "type": "power", "x": 62, "y": 18, "danger": 4, "known": false},
   {"id": "shirai", "name": "Shirai relay – Sector 2", "type": "power", "x": 22, "y": 20, "danger": 4, "known": false},
   {"id": "rostengel", "name": "Rust Angels turf – Sector 6", "type": "gang", "x": 85, "y": 72, "danger": 4, "known": false},
-  {"id": "hafen", "name": "Container port – Sector 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false}
+  {"id": "hafen", "name": "Container port – Sector 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false},
+  {"id": "ripperdoc", "name": "Ripperdoc 'Second Skin' – Sector 4", "type": "ripperdoc", "x": 53, "y": 38, "danger": 1, "known": true},
+  {"id": "untergrund", "name": "Underground surgery 'Cold Cut' – Sector 6", "type": "blackdoc", "x": 72, "y": 91, "danger": 3, "known": false}
  ],
  "roads": [
   ["safehouse", "kiosk"],
@@ -116,7 +120,9 @@
   ["markt", "hafen"],
   ["bahnhof", "shirai"],
   ["bahnhof", "kurogane"],
-  ["kurogane", "hafen"]
+  ["kurogane", "hafen"],
+  ["bahnhof", "ripperdoc"], ["datenfluss", "ripperdoc"], ["markt", "ripperdoc"],
+  ["markt", "untergrund"], ["rostengel", "untergrund"]
  ],
  "factions": ["Kurogane Corp", "Shirai Corp", "Rust Angels", "Broker network"],
  "foes": [
@@ -180,6 +186,20 @@
   {"kind": "gear", "tier": 2, "name": "Fake ID chip", "about": "good for one look"},
   {"kind": "gear", "tier": 2, "name": "Smoke grenade", "about": "thirty seconds of nobody"},
   {"kind": "gear", "tier": 3, "name": "Corp uniform", "about": "with a name tag that is not yours"},
-  {"kind": "gear", "tier": 4, "name": "Clean identity", "about": "born, taxed, unremarkable"}
+  {"kind": "gear", "tier": 4, "name": "Clean identity", "about": "born, taxed, unremarkable"},
+  {"kind": "addon", "tier": 1, "name": "Zoom chip", "about": "for eyes that are metal already", "skill": "Perception"},
+  {"kind": "addon", "tier": 1, "name": "Slang pack", "about": "curses in nine districts", "skill": "Streetwise"},
+  {"kind": "addon", "tier": 2, "name": "Grip pads", "about": "fingertips that hold on", "skill": "Athletics"},
+  {"kind": "addon", "tier": 2, "name": "Mood reader", "about": "tells you when to shut up", "skill": "Persuasion"},
+  {"kind": "addon", "tier": 3, "name": "Recoil tuner", "about": "learns from your misses", "skill": "Shooting"},
+  {"kind": "addon", "tier": 3, "name": "Pulse sync", "about": "two hearts, one rhythm", "skill": "Medicine"},
+  {"kind": "addon", "tier": 4, "name": "Exploit cartridge", "about": "works until they patch it", "skill": "Hacking"},
+  {"kind": "implant", "tier": 4, "name": "Kurogane targeting suite", "about": "still thinks it is at war", "skill": "Shooting", "second": "Perception", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Shirai intrusion core", "about": "opens doors that officially don't exist", "skill": "Hacking", "second": "Security", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Assault servos", "about": "lift a car, or a person", "skill": "Melee", "second": "Athletics", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Ghost weave", "about": "you are the gap in the picture", "skill": "Stealth", "second": "Security", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Trauma governor", "about": "has no word for pain", "skill": "Toughness", "second": "Intimidation", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Combat pilot jack", "about": "you are the vehicle", "skill": "Driving", "second": "Perception", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Interrogation suite", "about": "hears every lie", "skill": "Intimidation", "second": "Persuasion", "military": true}
  ]
 }

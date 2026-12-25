@@ -20,7 +20,7 @@ import rpgpaths  # noqa: E402
 
 TYPE_STYLE = {  # type -> (emoji, colour, short glyph)
     "safehouse": ("🏠", "#4dd0e1", "H"), "bar": ("🍸", "#ce93d8", "B"), "shop": ("🛒", "#aed581", "S"),
-    "ripperdoc": ("💉", "#ef9a9a", "R"), "market": ("💰", "#ffd54f", "M"), "transit": ("🚉", "#90caf9", "T"),
+    "ripperdoc": ("💉", "#ef9a9a", "R"), "blackdoc": ("☣️", "#ff5252", "R"), "market": ("💰", "#ffd54f", "M"), "transit": ("🚉", "#90caf9", "T"),
     "corp": ("🏢", "#b0bec5", "C"), "gang": ("☠️", "#ff8a65", "G"), "danger": ("⚠️", "#ff5252", "!"),
     "fixer": ("🤝", "#80cbc4", "F"), "clinic": ("🏥", "#ef9a9a", "+"), "club": ("🎶", "#f48fb1", "K"),
     "home": ("🏠", "#4dd0e1", "H"), "weapons": ("⚔️", "#aed581", "W"), "power": ("🏰", "#b0bec5", "P"), "temple": ("🕯️", "#b39ddb", "A"),

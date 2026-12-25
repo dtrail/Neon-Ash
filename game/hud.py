@@ -13,6 +13,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import mapview  # noqa: E402
+import ripperdoc  # noqa: E402
 import rpgpaths  # noqa: E402
 import savecheck  # noqa: E402
 import scene_tags  # noqa: E402
@@ -491,7 +492,8 @@ def choice_row(v, actions):
         return [button(t("wake_up"), "filled", cmd=["act", t("wake_up")])]
     fight = fight_buttons(v)
     actions = [a for a in actions if not (fight and is_attack(v, a))]
-    risky = fight or any(isinstance(a, dict) and a.get("check") for a in actions)
+    law = patrol_buttons(v)
+    risky = fight or law or any(isinstance(a, dict) and a.get("check") for a in actions)
     luck = v["luck"] if isinstance(v["luck"], dict) else {}
     extra = [button(f"🍀 {t('luck_on' if engine.lucky(v['state']['player']) else 'luck_off')} ({luck.get('cur')}/{luck.get('max')})",
                     "tonal" if luck.get("on") else "outlined", cmd=["luck"])] if risky and _num(luck.get("cur")) > 0 else []
@@ -503,7 +505,7 @@ def choice_row(v, actions):
         name, tie = engine.ties.find(v["state"]["player"], x["name"])
         if engine.ties.money(tie):
             extra.append(button(t("debt_pay", name=name, v=world.money(engine.ties.money(tie))), cmd=["settle", name], enabled=_num(v["credits"]) >= engine.ties.money(tie)))
-    return (fight + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
+    return (fight + law + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
@@ -522,6 +524,22 @@ def money_rows(v, scenes):
             [] if n > 0 else [button(t("pay_undo" if x.get("done") else "pay_do"), "text", cmd=["payment", str(x["at"])],
                                      enabled=bool(x.get("done")) or _num(v["credits"]) >= -n)])})
     return rows
+
+
+def patrol_buttons(v):
+    """A patrol has found something and waits: the four ways that always exist, each with what it costs or how likely it is."""
+    import engine
+    from police import MOVES, bribe, fine, forbidden, test
+    st, p = v["state"], v["state"]["player"]
+    if not engine.controlled(st):
+        return []
+    out = [{"type": "card", "children": [text(t("law_title"), "title"), text(t("law_found", list=", ".join(x["name"] for x, _ in forbidden(p))))]}]
+    for n, move in enumerate(MOVES):
+        cost = {"hold": min(fine(p), _num(v["credits"])), "bribe": bribe(p)}.get(move)
+        odds = mark(engine.chance(p, *test(st, move))[1]) if MOVES[move] else None
+        out.append(button(" · ".join(str(x) for x in (t("law_" + move), world.money(cost) if cost is not None else None, odds) if x), "tonal" if n else "filled",
+                          cmd=["act", "--law", move], enabled=move != "bribe" or _num(v["credits"]) >= cost))
+    return out
 
 
 def talent_line(r):
@@ -579,6 +597,12 @@ def _roll_cards(rolls):
         if "woke" in r:
             cards.append(alert(t("woke_text", h=r["woke"], v=world.money(r["lost"])) + (" " + t("woke_late") if r.get("late") else "") + (
                 " " + t("woke_luck", n=r["luck"]) if r.get("luck") else ""), t("woke_title"), "warning"))
+            continue
+        if "fine" in r:
+            cards.append(alert(t("fine_bribe" if r.get("bribe") else "fine_paid", v=world.money(r["fine"])) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("law_title"), "warning"))
+            continue
+        if "found" in r:
+            cards.append(alert(t("blackdoc_found", name=r["found"]), t("blackdoc_title"), "success"))
             continue
         if "won" in r:
             cards.append(alert(t("fight_loot", v=world.money(r["won"])) + (f" ({t('each')})" if r.get("each") else "") + (f" · +{r['xp']} XP" if r.get("xp") else ""), t("fight_won"), "success"))
@@ -671,7 +695,7 @@ def item_effect(it):
     import engine
     bonus = it.get("bonus") if isinstance(it.get("bonus"), dict) else {}
     out = [t(key, v=dice(it[field])) for field, key in (("damage", "fx_damage"), ("armor", "badge_armor"), ("heal", "fx_heal")) if it.get(field)]
-    return " • ".join(out + [f"{engine.skill_label(k)} {signed(n)}" for k, n in bonus.items() if _num(n)])
+    return " • ".join(out + [f"{engine.skill_label(k)} {signed(n)}" for k, n in bonus.items() if _num(n)] + ([t("fx_military")] if it.get("military") else []))
 
 
 def item_info(item):
@@ -688,10 +712,40 @@ def item_info(item):
     else:
         name, desc = str(item).split(" (")[0], str(item)
         itype, slot = ("consumable" if "stim" in str(item).lower() else "gear"), None
-    return name, desc, "use" if itype == "consumable" else "equip" if slot or itype in ("weapon", "armor", "implant") else "other"
+    return name, desc, "use" if itype == "consumable" else "equip" if slot or itype in ("weapon", "armor", "implant", "addon") else "other"
 
 BAG = ("weapon", "wear", "use", "implant", "other")  # the filters of the bag
-MARKS = {"weapon": "⚔️", "head": "🪖", "armor": "🦺", "hands": "🧤", "legs": "👖", "feet": "🥾", "implant": "🦾", "use": "💊", "other": "📦"}
+MARKS = {"weapon": "⚔️", "head": "🪖", "armor": "🦺", "hands": "🧤", "legs": "👖", "feet": "🥾", "implant": "🦾", "addon": "🔌", "use": "💊", "other": "📦"}
+
+
+def needs_doctor(v):
+    where = ripperdoc.known(v["state"])
+    return t("needs_doctor", who=ripperdoc.word()) + (" " + t("needs_doctor_at", list=", ".join(where)) if where else "")
+
+
+def build_in_button(v, it, doctor, full):
+    """What the button for an implant needs to say -> parts of the node."""
+    import engine
+    if not doctor:
+        return {"enabled": False, "hint": needs_doctor(v)}
+    if full >= engine.IMPLANTS_MAX:
+        return {"enabled": False, "hint": t("build_in_full", n=engine.IMPLANTS_MAX)}
+    price = ripperdoc.fee(it, doctor)
+    return {"ask": t("build_in_ask", name=it["name"], v=world.money(price)), "enabled": _num(v["credits"]) >= price}
+
+
+def tab_doctor(v, doctor):
+    """The table of a ripperdoc, on the shop page: what the player carries can be built in, what is inside can come out."""
+    import engine
+    p, ch = v["state"]["player"], []
+    inside = [c for c in ripperdoc.built_in(p) if c.get("bonus")]
+    for it in ripperdoc.loose(p):
+        fee = ripperdoc.fee(it, doctor)
+        ch.append(button(f"{t('build_in')}: {it['name']} · {world.money(fee) if fee else t('for_free')}", "tonal", cmd=["equip", it["name"]]) | build_in_button(v, it, doctor, len(inside)))
+    for c in inside:
+        ch.append(button(f"{t('cut_out')}: {c['name']} · {world.money(ripperdoc.FEE_MIN)}", cmd=["unequip", c["name"]], enabled=_num(v["credits"]) >= ripperdoc.FEE_MIN)
+                  | {"ask": t("cut_out_ask", name=c["name"], v=world.money(ripperdoc.FEE_MIN))})
+    return [text(t("doctor_title"), "title"), text(t("doctor_hint", n=len(inside), max=engine.IMPLANTS_MAX), "caption")] + ch
 
 
 def gear_node(v):
@@ -707,21 +761,26 @@ def gear_node(v):
             {"off": button(f"{t('take_off')}: {name}", cmd=["unequip", name])} if name else {}))
         if name:
             on[name] = s
-    full = sum(bool(c.get("bonus")) for c in v["cyberware"] if isinstance(c, dict))
+    full, doctor = sum(bool(c.get("bonus")) for c in v["cyberware"] if isinstance(c, dict)), engine.doctor_here(v["state"])
     items = []
     for it in things[::-1]:  # newest first
         name, slot = str(it.get("name") or t("item")), world.slot_of(it)
         kind = item_info(it)[2]
-        group = slot if slot in ("weapon", "implant") else "wear" if slot else "use" if kind == "use" else "other"
+        group = slot if slot in ("weapon", "implant") else "implant" if slot == "addon" else "wear" if slot else "use" if kind == "use" else "other"
         price, qty = it.get("value", it.get("price")), int(_num(it.get("qty"), 1))
         row = {"name": name, "qty": qty, "group": group, "slot": slot or "", "mark": MARKS.get(slot or group, MARKS["other"]), "on": name in on,
                "note": " • ".join(str(x) for x in (item_effect(it), fmt(it.get("effect") or it.get("desc") or ""), world.money(price) if price is not None else None) if x)}
         if group == "use":
             row["do"] = button(f"{t('use')}: {name}", cmd=["act", "--use", name]) | {"short": t("use")}
         elif slot and name not in on:
-            row["do"] = button(f"{t('equip')}: {name}", cmd=["equip", name]) | {"short": t("build_in" if slot == "implant" else "equip")}
+            row["do"] = button(f"{t('equip')}: {name}", cmd=["equip", name]) | {"short": t({"implant": "build_in", "addon": "plug_in"}.get(slot, "equip"))}
             if slot == "implant":
-                row["do"] |= {"ask": t("build_in_ask", name=name)} | ({"enabled": False, "hint": t("build_in_full", n=engine.IMPLANTS_MAX)} if full >= engine.IMPLANTS_MAX else {})
+                row["do"] |= build_in_button(v, it, doctor, full)
+                if not doctor:
+                    row["note"] += (" • " if row["note"] else "") + needs_doctor(v)
+            elif slot == "addon" and not ripperdoc.socket(p):
+                row["do"] |= {"enabled": False, "hint": t("plug_in_none")}
+                row["note"] += (" • " if row["note"] else "") + t("plug_in_none")
         if it.get("wet"):
             row["wet"] = t("wet_note")
         if it.get("packed"):
@@ -767,11 +826,13 @@ def built_in(v):
             cost = t("essence_cost", v=c["essence_cost"]) if "essence_cost" in c else t("humanity_cost", v=c.get("humanity_cost", 0))
             cyber.append(text(f"{c.get('name')} ({cost} | {c.get('effect', '')})"))
         elif isinstance(c, dict):
-            cyber.append(text(" – ".join(x for x in (str(c.get("name")), item_effect(c), fmt(c.get("effect") or "")) if x)))
+            plug = c["addon"] if isinstance(c.get("addon"), dict) else None
+            cyber.append(text(" – ".join(x for x in (str(c.get("name")), item_effect(c), fmt(c.get("effect") or "")) if x) + (f" + 🔌 {plug.get('name')} ({item_effect(plug)})" if plug else "")))
         else:
             cyber.append(text(str(c)))
     if cyber or ess:
         ch += [text(world.implant_word() + ess, "title"), {"type": "list", "items": cyber or [text(t("no_cyberware"))]}]
+        ch += [button(f"{t('unplug')}: {x['name']}", cmd=["unequip", x["name"]]) for x in ripperdoc.addons(v["state"].get("player") or {})]
     if isinstance(v["armor"], dict):
         rows = [[slot_label(loc), a.get("name", "?"), f"{a.get('sp', 0)}/{a.get('max_sp', a.get('sp', 0))}"]
                 for loc, a in v["armor"].items() if isinstance(a, dict)]
@@ -798,6 +859,8 @@ def tab_shop(v):
                 text(" • ".join(x for x in (t("kind_" + world._kind(it)), item_effect(it), str(it.get("effect") or "")) if x), "caption"),
                 button(t("shop_buy", v=world.money(engine.buy_price(p, r))), "tonal", cmd=["buy", it["name"], s["name"]],
                        enabled=_num(v["credits"]) >= engine.buy_price(p, r))]})
+        if s is engine.doctor_here(st):
+            ch += tab_doctor(v, s)
         if not s.get("stock"):
             ch.append(text(t("shop_empty")))
         elif not s.get("haggled"):

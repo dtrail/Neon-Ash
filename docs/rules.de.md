@@ -88,8 +88,13 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 - Vier Stufen, von billig bis Spitze: Waffen 1W6 bis 2W6+2 Schaden, Rüstung 1 bis 4, Medizin 1W6 bis 4W6.
 - Du trägst Dinge an sechs Plätzen: Kopf, Oberkörper, Waffe, Hände, Beine, Füße. Von der Rüstung am Körper zählt das beste Teil, ab drei Teilen
   gibt es +1. Kleidung ohne Rüstung ist nur fürs Aussehen.
-- Werkzeug hilft, wenn du es dabeihast. Implantate (in anderen Welten Runen, Tattoos …) musst du einsetzen, höchstens 3. Es zählt
-  immer nur das beste Werkzeug und das beste Implantat für eine Fertigkeit, zusammen höchstens +4.
+- Werkzeug hilft, wenn du es dabeihast. Es zählt nur das beste Werkzeug, das beste Implantat und das beste Addon für eine Fertigkeit, zusammen höchstens +4.
+- **Implantate** (in anderen Welten Runen, Tattoos …) wirken nur im Körper, höchstens 3, und nur ein **Ripperdoc** setzt sie ein: ein Ort auf der Karte 💉 oder
+  jemand, den die Geschichte bringt. Was du dort kaufst, wird kostenlos eingebaut, alles andere kostet 15 % vom Wert (mindestens 50). Dabei vergeht eine Stunde.
+  Ein Ripperdoc baut Implantate auch wieder aus, für 50. Du bekommst sie zurück.
+- **Addons** sind die Ausnahme: Du steckst sie selbst in ein eingebautes Implantat, egal wo du bist, eins in jedes, und nimmst sie auch wieder heraus.
+- **Verbotene Hardware:** Irgendwo im Verborgenen ☣️ gibt es Militär-Implantate, +3 auf eine Fertigkeit und +2 auf eine zweite. Sonst hat sie niemand. Der Ort steht
+  auf keinem Schild: Eine gelungene Probe auf Straßenwissen bringt ihn auf deine Karte, oder die Geschichte führt dich hin.
 - **Geld wird verdient.** Ein Auftrag hat einen festen Lohn (höchstens 1000), den das Spiel beim Abschluss bucht. Mehr gibt es nur mit einer
   gelungenen Probe. Alles andere, vom Betteln bis zum Diebstahl, braucht eine passende gelungene Probe und bringt höchstens 100 (leicht),
   300 (normal), 600 (schwer) oder 1200 (sehr schwer). Für Wertvolles gilt dasselbe. Etwas zu behaupten macht es nicht wahr.
@@ -104,6 +109,10 @@ Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“).
 ## 9. Zeit und Reisen
 - Jede Strecke kostet 2 Ticks zu Fuß, 1 mit Fahrzeug (1 Tick = 30 Minuten).
 - Der Weg gehört zur Szene. Du wirst nie ohne deine Entscheidung bewegt.
+- **Kontrollen:** Ab und zu scannt die Polizei alle, die irgendwo ankommen, per Zufall: meist an Bahnhöfen und bei den Mächtigen, manchmal bei Läden, nie daheim, im
+  Revier einer Gang oder in der Wildnis, und höchstens einmal in vier Stunden. Ohne Militär-Hardware gehst du einfach weiter. Hast du welche, eingebaut oder in der
+  Tasche, entscheidest du: Strafe zahlen (20 % vom Wert), dich verdrücken (Schleichen), dich herausreden (Überreden) oder bestechen (Straßenwissen, die halbe Strafe). Geht das
+  schief, kostet es die Hälfte mehr, und was nicht eingebaut ist, wird beschlagnahmt. Auch was du tippst zählt, und wer sie angreift, hat einen Kampf.
 - **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
   Nassen bist und etwas Empfindliches offen trägst: Elektronik wie ein Cyberdeck, nicht aber Dietriche oder ein Werkzeugkoffer. *Einpacken* im Inventar hält es
   trocken. Wer damit würfelt, holt es wieder heraus. Nach zwei Szenen offen im Nassen ist es nass 💧: Sein Bonus ist um 1

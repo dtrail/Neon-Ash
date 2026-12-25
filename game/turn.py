@@ -174,7 +174,7 @@ def finish(raw):
         state["player"]["handed"] = new
         engine.save_state(state)
     prior = engine.load_state()  # where everybody was before this scene leads somewhere else
-    held = engine.foes(before) and engine.missed()  # the dice have said that the player does not get away
+    held = engine.foes(before) and engine.missed() or engine.controlled(prior)  # the dice have said that the player does not get away, or a patrol waits
     for place in [] if held else opts["AT"][-1:]:
         if engine.may_go(place, text):
             engine.at(place)
@@ -203,6 +203,7 @@ def finish(raw):
         engine.save_state(now | {"location": now["location"] | ({"roof": False} if open_air > 0.8 else {"roof": True} if open_air < 0.2 else {})})
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     if not repeated:
+        opts["ALERT"] += [f"{title}|{what}|{kind}" for title, what, kind in engine.patrol()]
         relations(text, book.get("judged") or {}, did, opts["LOG"])
         now = engine.load_state()
         if ties.walked_out(now, engine.present(before)):

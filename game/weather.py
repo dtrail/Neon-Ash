@@ -19,7 +19,7 @@ KINDS = {  # what is stored -> other words a game master may use
 }
 WET = ("rain", "storm", "snow")
 MARKS = {"rain": "🌧️", "storm": "⛈️", "snow": "🌨️", "fog": "🌫️"}
-INDOORS = ("home", "bar", "shop", "weapons", "clinic", "temple", "safehouse", "ripperdoc", "club")  # the last three: older saves
+INDOORS = ("home", "bar", "shop", "weapons", "clinic", "temple", "ripperdoc", "blackdoc", "safehouse", "club")  # the last two: older saves
 OUTDOORS = ("market", "gang", "nature", "ruin", "danger")  # the rest (a station, a tower …) can be both
 SKILLS = ("Hacking", "Tech", "Security")  # their tools are sensitive to water, except for plain metal
 MECHANICAL = re.compile(r"dietrich|lock ?pick|\bpicks?\b|skeleton key|nachschlüssel|werkzeug|tool ?(?:kit|box|belt)|schraub|wrench|screwdriver|hammer|zange|pliers|"
@@ -82,7 +82,7 @@ def indoors(state):
 
 def sensitive(it):
     """Would water harm this thing? Electronics by their name, tools for machines and locks unless they are plain metal, and whatever the story calls fragile."""
-    if not isinstance(it, dict) or it.get("type") in ("implant", "consumable"):
+    if not isinstance(it, dict) or it.get("type") in ("implant", "addon", "consumable"):
         return False
     bonus, name = it.get("bonus") if isinstance(it.get("bonus"), dict) else {}, str(it.get("name") or "")
     return it.get("fragile") == "water" or bool(ELECTRONICS.search(name)) or (

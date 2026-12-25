@@ -90,8 +90,13 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 - Four levels, from cheap to top: weapons 1d6 to 2d6+2 damage, armor 1 to 4, medicine 1d6 to 4d6.
 - You wear things on six places: head, upper body, weapon, hands, legs, feet. Of the armor you wear the best piece counts, three pieces or more
   give +1. Clothes without armor are only for the looks.
-- A tool helps when you carry it. Implants (in other worlds runes, tattoos …) have to be built in, 3 at most. Only the best tool and
-  the best implant for a skill count, +4 together at most.
+- A tool helps when you carry it. Only the best tool, the best implant and the best add-on for a skill count, +4 together at most.
+- **Implants** (in other worlds runes, tattoos …) work only in the body, 3 at most, and only a **ripperdoc** gets them there: a place on the map 💉, or
+  somebody the story brings. What you buy there is built in for free, anything else costs 15 % of its value (at least 50). An hour passes.
+  A ripperdoc also takes implants out again, for 50. You get them back.
+- **Add-ons** are the exception: you plug them into a built-in implant yourself, wherever you are, one into each, and take them out again.
+- **Forbidden hardware:** somewhere in secret ☣️ military implants are for sale, +3 for one skill and +2 for a second. Nobody else has them. That place is on
+  no sign: a successful check on Streetwise puts it on your map, or the story leads you there.
 - **Money is earned.** A job has a fixed pay (up to 1000), which the game books when it is done. Asking for more takes a successful check.
   Everything else, from begging to theft, takes a fitting check that succeeds and brings at most 100 (easy), 300 (normal), 600 (hard)
   or 1200 (very hard). The same goes for valuable things. Saying that you own something does not make it so.
@@ -106,6 +111,10 @@ Raising a skill to level N costs N XP (tab "Character").
 ## 9. Time and travel
 - Each road costs 2 ticks on foot, 1 by vehicle (1 tick = 30 minutes).
 - Going somewhere is told in the scene. You are never moved without your own decision.
+- **Patrols:** now and then the police scan whoever arrives, by chance: mostly at stations and at the towers of the powerful, sometimes at shops, never at home, in the turf
+  of a gang or in the wild, and at most once in four hours. Without military hardware you just go on. With it, built in or in the bag, you choose:
+  pay the fine (20 % of its value), slip away (Stealth), talk your way out (Persuasion) or offer a bribe (Streetwise, half the fine). If that fails, the fine is half
+  as much again, and what is not built in is seized. What you type counts as well, and whoever attacks them has a fight.
 - **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
   something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
   it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.

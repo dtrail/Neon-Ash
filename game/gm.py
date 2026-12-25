@@ -404,7 +404,7 @@ def start(args, sett, background=True, goods=True):
         if not connections(sett):
             raise GMError(t("gm_none"))
         import engine
-        current = Turn(engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in args if a not in ("--pick", "--use", "--say")))
+        current = Turn(engine.action_text(args))
         current.said, current.goods = engine.speech(rpgpaths.load_dict(rpgpaths.STATE_PATH), args), goods
     return _begin(play, args, sett, background)
 

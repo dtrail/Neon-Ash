@@ -201,6 +201,9 @@ def check(path=None):
     fixes = repair(state)
     if fixes:
         msgs.append(i18n.t("sc_fixed", i18n.current(state), list="; ".join(fixes[:6]) + (" …" if len(fixes) > 6 else "")))
+    places = world.newer_places(state)
+    if places:
+        msgs.append(i18n.t("sc_new_places", i18n.current(state), list=", ".join(places)))
     if msgs:
         rpgpaths.save_json(path, state)
     backup(state)

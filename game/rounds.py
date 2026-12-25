@@ -91,7 +91,7 @@ def enter(args):
     with _lock:
         if _running or gm.busy():
             raise gm.GMError(t("gm_busy"))
-        text = engine.fight_text(args[1:]) if args[0] == "--fight" else " ".join(a for a in (args[2:] if args[0] == "--say" else args) if a not in ("--pick", "--use"))
+        text = engine.action_text(args[2:] if args[0] == "--say" else args)
         _moves.pop(seat, None)  # entered anew: at the end of the line
         _moves[seat] = {"args": args, "text": text}
         tabletalk.writes(False)

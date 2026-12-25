@@ -36,20 +36,23 @@ ITEMS = {
     "medicine": [(40, "1d6"), (90, "2d6"), (170, "3d6"), (300, "4d6")],
     "tool": [(120, 1), (200, 1), (500, 2), (1400, 3)],
     "implant": [(350, 1), (500, 1), (1200, 2), (2800, 3)],
+    "addon": [(120, 1), (220, 1), (420, 1), (900, 2)],
     "gear": [(15, None), (45, None), (130, None), (350, None)],
 }
+MILITARY = (3600, 3, 2)  # an implant only a blackdoc has: price, bonus for its skill, bonus for a second one
 WORDS = {"gun": "gun guns firearm ranged schusswaffe schusswaffen fernkampf weapon weapons waffe waffen",
          "blade": "blade blades melee nahkampf nahkampfwaffe nahkampfwaffen weapon weapons waffe waffen",
          "armor": "armor armour rüstung rüstungen protection schutz clothes kleidung",
          "medicine": "medicine medical medizin drugs potions tränke heilung heilmittel healing arznei",
          "tool": "tool tools werkzeug werkzeuge devices geräte tech technik",
-         "implant": "implant implants implantate implantat cyberware upgrade upgrades",
+         "implant": "ripperdoc implant implants implantate implantat cyberware upgrade upgrades",
+         "addon": "addon addons attachment attachments mod mods module modules modul erweiterung erweiterungen",
          "gear": "gear ausrüstung stuff misc kram supplies vorräte food essen"}
 
 # type of a place -> what its shop sells (no entry = no shop)
-PLACE_TYPES = ("home", "bar", "shop", "weapons", "clinic", "market", "transit", "power", "gang", "temple", "nature", "ruin", "danger", "place")
+PLACE_TYPES = ("home", "bar", "shop", "weapons", "clinic", "market", "transit", "power", "gang", "temple", "nature", "ruin", "danger", "place", "ripperdoc", "blackdoc")
 SHOP_KINDS = {"shop": ("medicine", "gear", "tool"), "weapons": ("gun", "blade", "armor"), "clinic": ("medicine", "implant"),
-              "ripperdoc": ("medicine", "implant"), "market": tuple(ITEMS)}
+              "ripperdoc": ("medicine", "implant", "addon"), "blackdoc": ("medicine", "implant", "addon"), "market": tuple(ITEMS)}
 LEVELS = ("weak", "normal", "tough", "boss")
 
 
@@ -144,6 +147,20 @@ def start_save(lang=None, world=None, overwrite=False):
             os.remove(GOODS_PATH)
 
 
+def newer_places(state):
+    """A game of the built-in world that began before it had ripperdocs gets them on its map. Changes `state` -> [their names]."""
+    m = state.get("map") if isinstance(state.get("map"), dict) else {}
+    ids = {n.get("id") for n in m.get("nodes") or [] if isinstance(n, dict)}
+    if current().get("id") != BUILTIN or not {"markt", "bahnhof"} <= ids:
+        return []
+    here = builtin(i18n.current(state))
+    new = [p for p in here["places"] if p["type"] in ("ripperdoc", "blackdoc") and p["id"] not in ids]
+    m["nodes"] += [{k: p[k] for k in ("id", "name", "type", "x", "y", "danger")} | {"discovered": bool(p.get("known")), "visited": False} for p in new]
+    ids |= {p["id"] for p in new}
+    m["edges"] = [*(m.get("edges") or []), *(list(r) for r in here["roads"] if set(r) <= ids and set(r) & {p["id"] for p in new})]
+    return [p["name"] for p in new if p.get("known")]
+
+
 # --------------------------------------------------------------------------
 # Things and shops
 # --------------------------------------------------------------------------
@@ -157,9 +174,9 @@ WEAR = {  # what a thing is worn on, told by its name; the order counts: "Handsc
 
 
 def slot_of(it):
-    """Where on the body a thing belongs -> "weapon", one of SLOTS, "implant" or None."""
+    """Where on the body a thing belongs -> "weapon", one of SLOTS, "implant", "addon" or None."""
     kind = it.get("type")
-    if kind in ("weapon", "implant"):
+    if kind in ("weapon", "implant", "addon"):
         return kind
     if it.get("slot") in SLOTS:
         return it["slot"]
@@ -179,12 +196,23 @@ def make_item(kind, tier, name, about="", skill=None, slot=None):
         it["armor"] = what
     elif kind == "medicine":
         it |= {"heal": what, "qty": 1}
-    elif kind in ("tool", "implant"):
+    elif kind in ("tool", "implant", "addon"):
         it["bonus"] = {skill if skill in SKILLS else SKILLS[sum(map(ord, name)) % len(SKILLS)]: what}
     if about:
         it["effect"] = about
     if slot in SLOTS and kind in ("armor", "gear"):
         it["slot"] = slot
+    return it
+
+
+def thing(g):
+    """An entry of the goods as something to carry."""
+    it = make_item(g["kind"], g.get("tier", 1), g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
+    if g.get("military") and g["kind"] == "implant":
+        value, first, second = MILITARY
+        main = next(iter(it["bonus"]))
+        also = g.get("second") if g.get("second") in SKILLS and g.get("second") != main else SKILLS[(SKILLS.index(main) + 1) % len(SKILLS)]
+        it |= {"value": value, "bonus": {main: first, also: second}, "military": True}
     return it
 
 
@@ -204,8 +232,7 @@ def fill(it):
     g = known(it.get("name"))
     if not g:
         return None
-    new = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
-    return new | {k: it[k] for k in ("qty", "packed", "fragile", "damp", "wet") if k in it}
+    return thing(g) | {k: it[k] for k in ("qty", "packed", "fragile", "damp", "wet") if k in it}
 
 
 def save_goods(goods):
@@ -220,11 +247,18 @@ def has_goods():
 def goods():
     """What the shops of this world can have. Until the model's list is there, or if it never comes: the one of the built-in
     world, in any other world plain things without a name of their own."""
-    made = _read(GOODS_PATH).get("goods") or (builtin() if current().get("id") == BUILTIN else {}).get("goods")
-    if made:
-        return made
-    return [{"kind": k, "tier": n, "name": f"{i18n.t('kind_' + k)} ({i18n.t(f'tier_{n}')})", "plain": True}
-            for k in ITEMS for n in range(1, TIERS + 1)]
+    own = (builtin() if current().get("id") == BUILTIN else {}).get("goods")
+    made = _read(GOODS_PATH).get("goods") or own
+    if not made:
+        return _plain()
+    late = [test for test in (lambda g: g.get("kind") == "addon", lambda g: g.get("military")) if not any(map(test, made))]  # a list from before there was such a thing
+    return made + [g for g in own or _plain() if any(test(g) for test in late)] if late else made
+
+
+def _plain():
+    label = lambda sid: (current().get("skills") or {}).get(sid) or i18n.t("skill_" + sid)  # noqa: E731
+    return [{"kind": k, "tier": n, "name": f"{i18n.t('kind_' + k)} ({i18n.t(f'tier_{n}')})", "plain": True} for k in ITEMS for n in range(1, TIERS + 1)] + [
+        {"kind": "implant", "tier": TIERS, "name": i18n.t("military_plain", skill=label(sid)), "skill": sid, "military": True, "plain": True} for sid in ("Shooting", "Melee", "Stealth", "Hacking", "Toughness")]
 
 
 def kinds(words):
@@ -235,12 +269,17 @@ def kinds(words):
     return list(ITEMS) if re.search(r"mix|gemischt|\ball|every", str(words).lower()) else random.sample(list(ITEMS), 2)
 
 
-def stock(shop_kinds, rich=None, most=7):
-    """Random goods of these kinds -> [{item, price, qty}]. rich 0-2: a poor stall has cheap things, a good house the best."""
+def stock(shop_kinds, rich=None, most=7, military=0):
+    """Random goods of these kinds -> [{item, price, qty}]. rich 0-2: a poor stall has cheap things, a good house the best.
+    military = so many things on top that nobody else has."""
     rich = random.choice((0, 0, 1, 1, 2)) if rich is None else rich
     weight = ((6, 3, 1, 0), (3, 5, 3, 1), (1, 3, 5, 3))[rich]
     level, picked = random.uniform(0.85, 1.2), []
-    pool = [g for g in goods() if g.get("kind") in shop_kinds and weight[g["tier"] - 1]]
+    special = [g for g in goods() if g.get("military")] if military else []
+    for g in random.sample(special, min(military, len(special))):
+        it = thing(g)
+        picked.append({"item": it, "price": round(it["value"] * level / 50) * 50, "qty": 1})
+    pool = [g for g in goods() if g.get("kind") in shop_kinds and weight[g["tier"] - 1] and not g.get("military")]
     for _ in range(random.randint(min(5, most), most)):
         if not pool:
             break
@@ -248,7 +287,7 @@ def stock(shop_kinds, rich=None, most=7):
         mine = [g for g in pool if g["kind"] == kind]
         g = random.choices(mine, [weight[x["tier"] - 1] for x in mine])[0]
         pool.remove(g)
-        it = make_item(g["kind"], g["tier"], g["name"], g.get("about", ""), g.get("skill"), g.get("slot"))
+        it = thing(g)
         picked.append({"item": it, "price": max(5, round(it["value"] * level / 5) * 5),
                        "qty": random.randint(2, 5) if g["kind"] in ("medicine", "gear") else 1})
     return sorted(picked, key=lambda x: (list(ITEMS).index(_kind(x["item"])), x["price"]))
@@ -310,8 +349,10 @@ def check_goods(raw, labels=None):
             continue
         seen.add(name.lower())
         g = {"kind": kind, "tier": _number(x.get("tier"), 1, TIERS, 1), "name": name, "about": _text(x.get("about"), 120)}
-        if kind in ("tool", "implant"):
+        if kind in ("tool", "implant", "addon"):
             g["skill"] = skill_id(x.get("skill"), labels) or SKILLS[len(out) % len(SKILLS)]
+        if kind == "implant" and x.get("military") in (True, "true", 1):
+            g |= {"military": True, "second": skill_id(x.get("second"), labels) or ""}
         part = {"body": "armor"}.get(slot := _text(x.get("slot"), 10).lower(), slot)
         if kind in ("armor", "gear") and part in SLOTS:
             g["slot"] = part
@@ -406,7 +447,7 @@ def check_world(raw, lang):
         gear = []
         for g in x.get("gear") if isinstance(x.get("gear"), list) else []:
             kind, thing = (_text(g.get("kind"), 20).lower(), _text(g.get("name"), 48)) if isinstance(g, dict) else ("", "")
-            if (kind in ITEMS or kind == "vehicle") and kind != "implant" and thing and len(gear) < 5:
+            if (kind in ITEMS or kind == "vehicle") and kind not in ("implant", "addon") and thing and len(gear) < 5:
                 gear.append({"kind": kind, "name": thing} | ({"skill": skill_id(g.get("skill"), labels) or wanted[0]} if kind == "tool" else {}))
         if not any(g["kind"] in ("gun", "blade") for g in gear):
             gear.append({"kind": "blade", "name": i18n.t("kind_blade", lang)})
@@ -424,7 +465,7 @@ def check_world(raw, lang):
             for x in rows("foes")[:10] if _text(x.get("name"), 40)]
     return {"format": 1, "id": "", "name": name, "language": lang, "about": _text(data.get("about"), 300), "setting": setting,
             "currency": _text(data.get("currency"), 12) or "Cr", "time": when, "skills": labels, "implants": _text(data.get("implants"), 24),
-            "roles": roles, "places": places, "roads": [[places[a]["id"], places[b]["id"]] for a, b in sorted(roads)],
+            "doctor": _text(data.get("doctor"), 30), "police": _text(data.get("police"), 30), "roles": roles, "places": places, "roads": [[places[a]["id"], places[b]["id"]] for a, b in sorted(roads)],
             "factions": [f for f in (_text(x, 40) for x in data.get("factions") or []) if f][:6] if isinstance(data.get("factions"), list) else [],
             "foes": foes, "picture_style": _text(data.get("picture_style"), 200)}, []
 

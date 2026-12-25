@@ -374,6 +374,10 @@ class ShopTests(Base):
             self.change(inventory=self.state()["player"]["inventory"] + [world.make_item("implant", 4, f"Auge {n}", "", "Perception")])
         p = self.state()["player"]
         self.assertEqual(engine.gear_bonus(p, "Perception")[0], 0)  # not yet
+        self.assertIn("NOT DONE", self.run_engine("equip", "Auge 0"))  # not by oneself
+        self.change(credits=5000)
+        rpgpaths.save_json(rpgpaths.STATE_PATH, self.state() | {"location": {"name": "Ripperdoc", "node": "ripperdoc"}})
+        self.turn("[Narrator]: Es riecht nach Desinfektion, eine Lampe summt.")
         for n in range(3):
             self.run_engine("equip", f"Auge {n}")
         self.assertIn("NO ROOM", self.run_engine("equip", "Auge 3"))
@@ -568,7 +572,8 @@ class GearTests(Base):
                                                                   "Stim": "use", "Auge": "implant", "Seil": "other"})
         self.assertEqual({n: x["do"]["cmd"] for n, x in bag.items() if "do" in x}, {"Einsatzhelm": ["equip", "Einsatzhelm"], "Regenhose": ["equip", "Regenhose"], "Taktikstiefel": ["equip", "Taktikstiefel"],
                                                                                    "Messer": ["equip", "Messer"], "Stim": ["act", "--use", "Stim"], "Auge": ["equip", "Auge"]})
-        self.assertIn("für immer", bag["Auge"]["do"]["ask"])
+        self.assertFalse(bag["Auge"]["do"]["enabled"])
+        self.assertIn("Zweite Haut", bag["Auge"]["do"]["hint"])  # where to go for it
         self.assertTrue({x["group"] for x in gear["bag"]} <= {f["id"] for f in gear["filters"]})
         self.assertIn("unequip", gm.MENU)
 

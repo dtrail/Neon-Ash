@@ -737,7 +737,7 @@ class MapTests(unittest.TestCase):
         svg = self.mapview.svg(self.st)
         self.assertIn("Safehouse", svg)
         self.assertNotIn("Kurogane", svg)
-        self.assertIn("Entdeckt: 3/10", svg)
+        self.assertIn("Entdeckt: 4/12", svg)
         import xml.dom.minidom
         xml.dom.minidom.parseString(svg)  # well-formed
 
@@ -2025,7 +2025,7 @@ class StoryTurnTests(unittest.TestCase):
         self.turn_after("Warten", "[Narrator]: Nichts geschieht in dieser Nacht.\nAT: Safehouse")
         self.assertFalse(arrived())
         ask = " ".join(self.engine.scene_format())
-        self.assertIn("AT = Safehouse or Bar 'Datenfluss' or Kiosk 24/7, copied exactly", ask)
+        self.assertIn("AT = Safehouse or Bar 'Datenfluss' or Kiosk 24/7 or Ripperdoc 'Zweite Haut', copied exactly", ask)
         self.assertIn("Hinterhofklinik 'Nadel'", ask)  # next to a known place, the story may lead there
         self.assertNotIn("Containerhafen", ask)
         self.assertIn("AT:", ask)

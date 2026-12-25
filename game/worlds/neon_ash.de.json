@@ -9,6 +9,8 @@
  "time": "2089-11-14 08:00",
  "skills": {},
  "implants": "Cyberware",
+ "doctor": "Ripperdoc",
+ "police": "Stadtpolizei",
  "assistant": {"name": "Echo", "about": "eine kleine KI auf dem Deck, trocken und genau"},
  "calls": "Deck",
  "contacts": [
@@ -102,7 +104,9 @@
   {"id": "kurogane", "name": "Kurogane-Turm – Sektor 5", "type": "power", "x": 62, "y": 18, "danger": 4, "known": false},
   {"id": "shirai", "name": "Shirai-Relais – Sektor 2", "type": "power", "x": 22, "y": 20, "danger": 4, "known": false},
   {"id": "rostengel", "name": "Rostengel-Revier – Sektor 6", "type": "gang", "x": 85, "y": 72, "danger": 4, "known": false},
-  {"id": "hafen", "name": "Containerhafen – Sektor 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false}
+  {"id": "hafen", "name": "Containerhafen – Sektor 7", "type": "danger", "x": 88, "y": 30, "danger": 5, "known": false},
+  {"id": "ripperdoc", "name": "Ripperdoc 'Zweite Haut' – Sektor 4", "type": "ripperdoc", "x": 53, "y": 38, "danger": 1, "known": true},
+  {"id": "untergrund", "name": "Untergrund-OP 'Kalter Schnitt' – Sektor 6", "type": "blackdoc", "x": 72, "y": 91, "danger": 3, "known": false}
  ],
  "roads": [
   ["safehouse", "kiosk"],
@@ -116,7 +120,9 @@
   ["markt", "hafen"],
   ["bahnhof", "shirai"],
   ["bahnhof", "kurogane"],
-  ["kurogane", "hafen"]
+  ["kurogane", "hafen"],
+  ["bahnhof", "ripperdoc"], ["datenfluss", "ripperdoc"], ["markt", "ripperdoc"],
+  ["markt", "untergrund"], ["rostengel", "untergrund"]
  ],
  "factions": ["Kurogane-Konzern", "Shirai-Konzern", "Rostengel", "Vermittlernetz"],
  "foes": [
@@ -180,6 +186,20 @@
   {"kind": "gear", "tier": 2, "name": "Gefälschter ID-Chip", "about": "hält einem Blick stand"},
   {"kind": "gear", "tier": 2, "name": "Rauchgranate", "about": "dreißig Sekunden Niemand"},
   {"kind": "gear", "tier": 3, "name": "Konzernuniform", "about": "mit fremdem Namensschild"},
-  {"kind": "gear", "tier": 4, "name": "Saubere Identität", "about": "geboren, versteuert, unauffällig"}
+  {"kind": "gear", "tier": 4, "name": "Saubere Identität", "about": "geboren, versteuert, unauffällig"},
+  {"kind": "addon", "tier": 1, "name": "Zoom-Chip", "about": "für Augen, die schon aus Metall sind", "skill": "Perception"},
+  {"kind": "addon", "tier": 1, "name": "Slang-Paket", "about": "flucht in neun Bezirken", "skill": "Streetwise"},
+  {"kind": "addon", "tier": 2, "name": "Haftpads", "about": "Fingerkuppen, die festhalten", "skill": "Athletics"},
+  {"kind": "addon", "tier": 2, "name": "Stimmungsleser", "about": "sagt dir, wann du still sein sollst", "skill": "Persuasion"},
+  {"kind": "addon", "tier": 3, "name": "Rückstoß-Tuner", "about": "lernt aus deinen Fehlschüssen", "skill": "Shooting"},
+  {"kind": "addon", "tier": 3, "name": "Puls-Sync", "about": "zwei Herzen, ein Takt", "skill": "Medicine"},
+  {"kind": "addon", "tier": 4, "name": "Exploit-Kartusche", "about": "geht, bis sie es flicken", "skill": "Hacking"},
+  {"kind": "implant", "tier": 4, "name": "Kurogane-Zielsystem", "about": "glaubt, es sei noch Krieg", "skill": "Shooting", "second": "Perception", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Shirai-Einbruchskern", "about": "öffnet Türen, die es offiziell nicht gibt", "skill": "Hacking", "second": "Security", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Sturm-Servos", "about": "heben ein Auto, oder einen Menschen", "skill": "Melee", "second": "Athletics", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Geistergewebe", "about": "du bist die Lücke im Bild", "skill": "Stealth", "second": "Security", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Trauma-Regler", "about": "kennt kein Wort für Schmerz", "skill": "Toughness", "second": "Intimidation", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Kampfpiloten-Buchse", "about": "du bist das Fahrzeug", "skill": "Driving", "second": "Perception", "military": true},
+  {"kind": "implant", "tier": 4, "name": "Verhör-System", "about": "hört jede Lüge", "skill": "Intimidation", "second": "Persuasion", "military": true}
  ]
 }

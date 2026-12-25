@@ -369,6 +369,26 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(self.state()["party"][self.seat]["player"]["hp"], 7)
         self.assertEqual(self.state()["player"]["hp"], self.state()["player"]["max_hp"])  # those hits are booked already
 
+    def test_a_patrol_wants_only_the_one_with_the_hardware(self):
+        servos = {"name": "Sturm-Servos", "bonus": {"Melee": 3}, "value": 3600, "military": True}
+        engine.main(["round", json.dumps(["", self.seat])])
+        self.change(self.seat, cyberware=[servos], credits=1000)
+        self.change(credits=1000, cyberware=[])
+        engine.main(["at", "Kiosk 24/7"])
+        with mock.patch("random.random", return_value=0.0):
+            told = engine.patrol()
+        self.assertIn("Nova: Sturm-Servos", told[0][1])
+        self.assertNotIn("Godis", told[0][1])
+        host, guest = json.dumps(self.host.get("/api/page").json()), json.loads(self.kira.ask("GET", "/api/page")[1])
+        self.assertNotIn("--law", host)
+        self.assertIn("--law", json.dumps(guest["buttons"]))
+        self.assertEqual(self.guest(cmd=["act", "--law", "hold"])[0], 200)
+        self.assertEqual(rounds._moves[self.seat]["text"], "Nachgeben und Strafe zahlen")
+        self.host.post("/api/play", {"text": "Ich warte"})
+        self.played()
+        self.assertEqual((self.state()["party"][self.seat]["player"]["credits"], self.state()["player"]["credits"]), (280, 1000))
+        self.assertIn("takes a fine", self.request(0))
+
     def test_nobody_is_offered_to_talk_to_themselves(self):
         """The options come with the scene of one of them, but everybody sees them."""
         me, other = (self.state()["player"]["name"].split()[0], self.state()["party"][self.seat]["player"]["name"].split()[0])

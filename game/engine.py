@@ -4,6 +4,7 @@
     act --pick "<option>"              the same for a button of the last scene; rolls by itself if the option has a chance
     act --use "<item>"                 the same, uses the item as well
     act --fight attack "<foe>" | cover | flee     the moves of a fight
+    act --law hold | slip | talk | bribe          what to do when a patrol has found something (police.py)
     act --say "<name>" "<words>"       the player speaks to somebody; typed words in quotes are the same
     try "<skill> <DV>"                 the roll the game master asks for after a typed action
     status                             where, health, money, gear, quests, contacts, events
@@ -18,7 +19,7 @@
     item add "<name>" [qty] [--type weapon|armor|consumable|tool|gear] [--damage 2d6 [--skill Melee]] [--armor 1]
                             [--heal 1d6] [--bonus Skill:1] [--effect "…"] [--value n]
                             [--slot head|body|hands|legs|feet] [--fragile water]
-    item use|remove "<name>" [qty] | equip|unequip "<name>"
+    item use|remove "<name>" [qty] | equip|unequip "<name>"     implants only where a ripperdoc is (ripperdoc.py)
     item pack|unpack "<name>"          into a waterproof bag and out again; a roll with it takes it out as well
     weather rain|storm|snow|fog|clear  two scenes out in the wet: electronics get wet, 1 less until dried indoors
     quest add "<title>" ["notes"] [pay <n>] | pay "<title>" <n> | done|fail "<title>" | note "<title>" "<notes>"
@@ -47,6 +48,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import mapview  # noqa: E402
+import police  # noqa: E402
+import ripperdoc  # noqa: E402
 import rpgpaths  # noqa: E402
 import ties  # noqa: E402
 import weather  # noqa: E402
@@ -72,7 +75,7 @@ TALENT_LEVEL = 3  # from here on a skill has one of its two talents
 REROLL = {"Security": "locksmith", "Persuasion": "silvertongue"}  # once a day a failure is rolled again
 A_DAY = 48  # ticks
 LUCK_MAX = 3
-BONUS_MAX = 4  # what tools and implants together can add
+BONUS_MAX = 4  # what tools, implants and their add-ons together can add
 IMPLANTS_MAX = 3
 DV_SCALE = {"easy": 8, "normal": 10, "hard": 12, "very hard": 14}  # for 2d6 + a bonus of 1-4 at the start, of 6 and more later
 DV_GUIDE = "DV: " + ", ".join(f"{dv} {word}" for word, dv in DV_SCALE.items())
@@ -304,11 +307,11 @@ def armor_value(p):
 
 
 def gear_bonus(p, sid):
-    """The best tool you carry and the best implant help automatically -> (bonus, [names])."""
+    """The best tool you carry, the best implant and the best add-on help automatically -> (bonus, [names])."""
     total, names = 0, []
-    for things in (p.get("inventory"), p.get("cyberware")):
+    for things in (p.get("inventory"), p.get("cyberware"), ripperdoc.addons(p)):
         best = max(((_int((it.get("bonus") or {}).get(sid)) - bool(it.get("wet")), str(it.get("name", "?"))) for it in things or []
-                    if isinstance(it, dict) and it.get("type") != "implant"), default=(0, ""))  # an implant in the bag helps nobody
+                    if isinstance(it, dict) and it.get("type") not in ("implant", "addon")), default=(0, ""))  # an implant in the bag helps nobody
         if best[0] > 0:
             total += best[0]
             names.append(best[1])
@@ -485,6 +488,12 @@ def check(name, dv=None, mod=0, quiet=False):
                        "hurt": hurt, "mod": mod, "ease": easy, "total": total, "dv": dv, "ok": ok, "crit": crit} | ({"luck": min(dice)} if len(dice) == 3 else {}))
         if again:
             remember_roll({"talent": REROLL[sid]})
+        hidden = next((n for n in mapview.map_data(state)[0] if n.get("type") == "blackdoc" and not n.get("discovered")), None) if ok and sid == "Streetwise" else None
+        if hidden:  # those who work in secret are on no sign: one has to ask around
+            next(n for n in state["map"]["nodes"] if n.get("id") == hidden["id"])["discovered"] = True
+            save_state(state)
+            remember_roll({"found": hidden["name"]})
+            verdict += f". On top somebody lets slip where forbidden hardware is built in: {hidden['name']} (on the map now)"
         if ok and sid == "Hacking" and has(p, "datathief"):
             n = 10 * random.randint(1, 6)
             p["credits"] = _int(p.get("credits")) + n
@@ -887,6 +896,98 @@ def venture(name, dv, text):
     if foes(state) and name in ("Athletics", "Stealth", "Driving") and leaving(text):
         get_away()
     return True  # a good idea that works costs them their chance
+
+
+def controlled(state):
+    """Does a patrol wait for this player's answer? Whoever has got to another place meanwhile is out of it."""
+    p = state.get("player") or {}
+    c = p.get("control")
+    return bool(c) and isinstance(c, dict) and not foes(state) and c.get("node") == mapview.map_data(state)[2] and bool(police.forbidden(p))
+
+
+def patrol():
+    """At the end of a scene that has led somewhere else: now and then the police scan whoever arrives -> [(title, text, kind)] for the screen."""
+    state = load_state()
+    if not rpgpaths.has_character(state) or not state.pop("came", None):
+        return []
+    group, who = everybody(state), police.word()
+    found = [(p, [x["name"] for x, _ in police.forbidden(p)]) for p in group if _int(p.get("hp")) > 0 and police.forbidden(p)]
+    out = []
+    if not foes(state) and police.comes(state, bool(found)):
+        state["patrol"] = _int(state.get("world_tick"))
+        for p, _ in found:
+            p["control"] = {"node": mapview.map_data(state)[2]}
+        if not found:
+            note(state, f"been scanned by a patrol ({who}) on arrival, was clean and could go on")
+        out = [(i18n.t("patrol_title", who=who), i18n.t("patrol_found", list="; ".join((f"{p.get('name')}: " if len(group) > 1 else "") + ", ".join(names) for p, names in found))
+                if found else i18n.t("patrol_clean"), "warning" if found else "info")]
+    save_state(state)
+    return out
+
+
+def law_move(text, said=None):
+    """What a typed action means to a patrol that waits -> one of police.MOVES, "fight", or None."""
+    if said and said.get("to") and not police.is_one(said["to"]):  # to a friend, not to them
+        return None
+    if police.BRIBE.search(text):
+        return "bribe"
+    if said:
+        return "talk"
+    on = deed(text, sure=True)
+    if on in ("Shooting", "Melee"):
+        return "fight"
+    if leaving(text) or on in ("Stealth", "Athletics", "Driving"):
+        return "slip"
+    return "hold" if police.HOLD.search(text) else "talk" if police.TALK.search(text) or on in ("Persuasion", "Intimidation") else "bribe" if on == "Streetwise" else None
+
+
+def face_patrol(move, test=None):
+    """The player's answer to the patrol. test = [skill, DV] of an idea of their own."""
+    state, p = _need_char()
+    who, names = police.word(), ", ".join(x["name"] for x, _ in police.forbidden(p))
+    if not controlled(state):
+        print("There is no patrol any more.")
+        return
+    if move == "fight":
+        for x in everybody(state):
+            x.pop("control", None)
+        save_state(state)
+        foe([who[:1].upper() + who[1:], "tough" if police.here(state) in police.STRICT else "normal", "2"])
+        fight_move("attack", "")
+        return
+    if not move and not test:
+        print(f"The patrol ({who}) still stands in front of the player because of {names} and lets nobody go before it has an answer. Do not decide how it ends.")
+        return
+    if move == "bribe" and _int(p.get("credits")) < police.bribe(p):
+        print(f"NOT ENOUGH MONEY for a bribe, they want {world.money(police.bribe(p))}. The patrol ({who}) still waits for an answer.")
+        return
+    if move == "hold":
+        return let_off(state, p, False)
+    ok = check(*(test or police.test(state, move)))
+    state, p = _need_char()
+    if not (ok and ok[0]):
+        return let_off(state, p, True)
+    p.pop("control", None)
+    paid = police.bribe(p) if move == "bribe" else 0
+    if paid:
+        p["credits"] = _int(p.get("credits")) - paid
+        remember_roll({"fine": paid, "bribe": True})
+    save_state(state)
+    print(f"THE PATROL ({who}) LETS THE PLAYER GO, {names} stays with them" + (f", {world.money(paid)} have changed hands (booked already, no credits in DO)" if paid else "") + ". Tell how.")
+
+
+def let_off(state, p, worse):
+    """The patrol gets its way: a fine, and what is not built in is gone if they were lied to or the money is short."""
+    want, who = police.fine(p, worse), police.word()
+    paid = min(want, max(0, _int(p.get("credits"))))
+    gone = [x for x, inside in police.forbidden(p) if not inside] if worse or paid < want else []
+    p["credits"] = _int(p.get("credits")) - paid
+    p["inventory"] = [x for x in p.get("inventory") or [] if not any(x is y for y in gone)]
+    p.pop("control", None)
+    save_state(state)
+    remember_roll({"fine": paid, "gone": [x["name"] for x in gone]})
+    print(f"THE PATROL ({who}) takes a fine of {world.money(paid)}" + (f" and seizes {', '.join(x['name'] for x in gone)}" if gone else "")
+          + " (booked already, no credits or item in DO), notes the name and lets the player go. Nobody is arrested. Tell it.")
 
 
 FAINTED = re.compile(r"bewusstlos|bewußtlos|ohnmächtig|unconscious|knocked out|passed out", re.I)
@@ -1307,11 +1408,72 @@ def take_off(p, name):
 
 def unequip(name):
     state, p = _need_char()
+    host = next((c for c in ripperdoc.built_in(p) if str((c.get("addon") or {}).get("name", "")).lower() == name.lower()), None)
+    if host:
+        p.setdefault("inventory", []).append(host.pop("addon") | {"type": "addon"})
+        save_state(state)
+        print(f"UNPLUGGED: {name}")
+        return
+    inside = next((c for c in ripperdoc.built_in(p) if c.get("bonus") and str(c.get("name")).lower() == name.lower()), None)
+    if inside:
+        take_out_of_body(state, p, inside)
+        return
     if not take_off(p, name):
         print(f"'{name}' is not equipped. Nothing changed.")
         return
     save_state(state)
     print(f"TAKEN OFF: {name} (armor {_int(p.get('armor'))})")
+
+
+def doctor_here(state):
+    return ripperdoc.at_work(state, shops_here(state))
+
+
+def pay_doctor(state, p, price, what):
+    """The hours on the table cost money and time. Changes `state` -> could they pay?"""
+    if _int(p.get("credits")) < price:
+        print(f"NOT ENOUGH MONEY: that costs {world.money(price)}. Nothing changed.")
+        return False
+    p["credits"] = _int(p.get("credits")) - price
+    advance(state, ripperdoc.TICKS)
+    note(state, what + (f" for {world.money(price)}" if price else ""))
+    return True
+
+
+def build_in(state, p, it):
+    doctor = doctor_here(state)
+    if not doctor:
+        print(f"NOT DONE: only a {ripperdoc.word()} can build '{it['name']}' in, and there is none here. Known: {', '.join(ripperdoc.known(state)) or 'none yet'}. Nothing changed.")
+        return
+    if sum(bool(c.get("bonus")) for c in ripperdoc.built_in(p)) >= IMPLANTS_MAX:
+        print(f"NO ROOM: the body takes {IMPLANTS_MAX} of these, no more. Nothing changed.")
+        return
+    if not pay_doctor(state, p, ripperdoc.fee(it, doctor), f"had {it['name']} built in by {doctor['name']}"):
+        return
+    one_less(p, it)
+    p["cyberware"] = [*(p.get("cyberware") or []), ripperdoc.bare(it)]
+    save_state(state)
+    print(f"BUILT IN: {it['name']}, {world.money(p['credits'])} left")
+
+
+def take_out_of_body(state, p, c):
+    doctor = doctor_here(state)
+    if not doctor:
+        print(f"NOT DONE: only a {ripperdoc.word()} can take '{c['name']}' out again. Nothing changed.")
+        return
+    if not pay_doctor(state, p, ripperdoc.FEE_MIN, f"had {c['name']} taken out by {doctor['name']}"):
+        return
+    p["cyberware"] = [x for x in p["cyberware"] if x is not c]
+    p.setdefault("inventory", []).extend([*([c.pop("addon") | {"type": "addon"}] if c.get("addon") else []), c | {"type": "implant"}])
+    save_state(state)
+    print(f"TAKEN OUT: {c['name']}, {world.money(p['credits'])} left")
+
+
+def one_less(p, it):
+    if _int(it.get("qty"), 1) > 1:
+        it["qty"] -= 1
+    else:
+        p["inventory"].remove(it)
 
 
 def equip(name):
@@ -1329,14 +1491,20 @@ def equip(name):
         eq[slot] = it["name"]
         dress(p)
     elif slot == "implant":
-        built_in = [c for c in p.get("cyberware") or [] if isinstance(c, dict)]
-        if sum(bool(c.get("bonus")) for c in built_in) >= IMPLANTS_MAX:
-            print(f"NO ROOM: the body takes {IMPLANTS_MAX} of these, no more. Nothing changed.")
+        build_in(state, p, it)
+        return
+    elif slot == "addon":
+        host = ripperdoc.socket(p)
+        if not host:
+            print(f"NOT DONE: '{it['name']}' needs an implant that is built in and has no add-on yet. Nothing changed.")
             return
-        p["inventory"].remove(it)
-        p["cyberware"] = built_in + [{k: v for k, v in it.items() if k not in ("type", "packed", "damp", "wet")}]
+        one_less(p, it)
+        host["addon"] = ripperdoc.bare(it)
+        save_state(state)
+        print(f"PLUGGED IN: {it['name']} into {host['name']}")
+        return
     else:
-        print(f"'{it['name']}' can't be equipped (only weapons, armor, clothes and implants).")
+        print(f"'{it['name']}' can't be equipped (only weapons, armor, clothes, implants and add-ons).")
         return
     it.pop("packed", None)
     save_state(state)
@@ -1366,17 +1534,17 @@ def open_shops(state):
     loc, now = state.get("location") if isinstance(state.get("location"), dict) else {}, _int(state.get("world_tick"))
     shops, before = [s for s in state.get("shops") or [] if isinstance(s, dict)], json.dumps(state.get("shops"), sort_keys=True)
     node = next((n for n in (state.get("map") or {}).get("nodes") or [] if n.get("id") == loc.get("node") and not loc.get("area")), None)
-    sells = world.SHOP_KINDS.get((node or {}).get("type"))
+    sells, black = world.SHOP_KINDS.get((node or {}).get("type")), (node or {}).get("type") == "blackdoc"
     if sells and not any(s.get("node") == node["id"] and s.get("fixed") for s in shops):
         shops.append({"name": short_name(node), "kinds": list(sells), "node": node["id"], "place": node["name"], "fixed": True,
-                      "stock": world.stock(sells, most=10 if len(sells) > 3 else 7), "tick": now})
+                      "stock": world.stock(sells, most=10 if len(sells) > 3 else 7, military=3 * black), "tick": now} | ({"black": True} if black else {}))
     for s in shops:
         if not s.get("place"):
             s |= {"place": loc.get("name"), "node": None if loc.get("area") else loc.get("node")}
     for s in shops_here(state | {"shops": shops}):
         if now - _int(s.get("tick")) >= RESTOCK:
             old = s.get("stock") or []
-            s |= {"stock": random.sample(old, len(old) // 2) + world.stock(s["kinds"], most=4), "tick": now, "haggled": None}
+            s |= {"stock": random.sample(old, len(old) // 2) + world.stock(s["kinds"], most=4, military=2 * bool(s.get("black"))), "tick": now, "haggled": None}
     if shops:
         state["shops"] = shops[-SHOPS_MAX:]
     return json.dumps(state.get("shops"), sort_keys=True) != before
@@ -1395,7 +1563,10 @@ def shop(args):
         print(f"SHOP: {name} is known already and open.")
         return
     sells = world.kinds(" ".join(args[1:]))
-    shops.append({"name": name, "kinds": sells, "stock": world.stock(sells), "tick": _int(state.get("world_tick"))})
+    doctor = {"doctor": True} if ripperdoc.WORDS.search(" ".join(args)) or ripperdoc.word().lower() in " ".join(args).lower() else {}
+    if doctor:
+        sells = list(world.SHOP_KINDS["ripperdoc"])
+    shops.append({"name": name, "kinds": sells, "stock": world.stock(sells), "tick": _int(state.get("world_tick"))} | doctor)
     save_state(state)
     print(f"SHOP OPEN: {name} ({', '.join(sells)}). The screen shows the goods.")
 
@@ -1425,7 +1596,10 @@ def buy(name, where=None):
     if same:
         same["qty"] = _int(same.get("qty"), 1) + 1
     else:
-        inv.append(dict(row["item"]))
+        same = dict(row["item"])
+        inv.append(same)
+    if same.get("type") == "implant" and s is doctor_here(state):  # whoever sells it builds it in for nothing
+        same["fitting"] = s["name"]
     note(state, f"bought {row['item']['name']} from {s['name']} for {world.money(price)}")
     save_state(state)
     print(f"BOUGHT {row['item']['name']} for {price}, {world.money(p['credits'])} left")
@@ -1679,7 +1853,10 @@ def status(most=None, peek=False):
           + (f", conditions: {short(', '.join(map(str, p['conditions'])))}" if p.get("conditions") else "") + "."
           + (f" Looks: {short(str(p['look']), 120)}." if p.get("look") else ""))
     if p.get("cyberware"):
-        inv += "; built in: " + newest((str(c.get("name") if isinstance(c, dict) else c) for c in p["cyberware"]), ", ")
+        inv += "; built in: " + newest((str(c.get("name")) + (f" with {c['addon'].get('name')}" if isinstance(c.get("addon"), dict) else "") + (" (forbidden military hardware)" if c.get("military") else "")
+                                        if isinstance(c, dict) else str(c) for c in p["cyberware"]), ", ")
+    if ripperdoc.loose(p):
+        inv += f"; only carried and of no use until a {ripperdoc.word()} builds it in: " + ", ".join(str(x.get("name")) for x in ripperdoc.loose(p))
     if p.get("talents"):
         inv += "; known for: " + ", ".join(i18n.t(f"talent_{x}") for x in p["talents"])
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
@@ -1706,7 +1883,10 @@ def status(most=None, peek=False):
     if state.get("since"):
         print(f"Since the last scene the player has: {'; '.join(map(str, state['since']))} (booked already).")
     if shops_here(state):
-        print(f"Can trade here with: {', '.join(s['name'] for s in shops_here(state))} (on the shop page, by themselves).")
+        print(f"Can trade here with: {', '.join(s['name'] for s in shops_here(state))} (on the shop page, by themselves{', and have implants built in there' if doctor_here(state) else ''}).")
+    if controlled(state):
+        print(f"A PATROL ({police.word()}) has just scanned the player and found forbidden military hardware: {', '.join(x['name'] for x, _ in police.forbidden(p))}. It stands in front of them "
+              "and waits. The screen has buttons for giving in, slipping away, talking and a bribe: your ACTIONS are other ideas, and nothing is decided in this scene.")
     if foes(state):
         print("FIGHT going on against: " + ", ".join(
             f"{x['name']} ({x['level']}, {'badly hurt' if x['hp'] <= x['max_hp'] / 3 else 'hurt' if x['hp'] < x['max_hp'] else 'unhurt'})" for x in foes(state)) + ".")
@@ -1989,7 +2169,7 @@ DO: <only if the talk changes something>
 LOG: <one sentence, only if something important was agreed or told>""", f"""This is a CONVERSATION. {to} answers at once to exactly these words: 1-4 short spoken lines, and at most two sentences of the Narrator in between. {to} has a will of their own and may refuse, lie, ask back, joke or walk away. Others who are there may join in. No change of place, no new threat out of nowhere. Never speak for the player.
 ACTIONS = three things the player could say, each in quotes, 3-12 words, in the player's own voice and different in tone. [<skill> <DV>] only behind one that persuades, lies or threatens, e.g. [{talk} {DV_NORMAL}], never behind small talk or a plain question. {DV_GUIDE}. Skills: {", ".join(names)}.
 {here}
-DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
+DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, ripperdoc, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
@@ -2003,7 +2183,7 @@ AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the pla
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
 DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
 {fight}{group}
-Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, gear or mixed>. The screen shows goods and prices, you never do.
+Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, ripperdoc, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
 
@@ -2040,11 +2220,11 @@ def act(args):
     state = _need_state()
     if not rpgpaths.has_character(state):
         return status()
-    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
+    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--law"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
     words = args[1:] if how else args
     said = speech(state, args)
     what = said["words"] if said else " ".join(words).strip()
-    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words)}.get(how, what)
+    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words), "--law": law_text(words)}.get(how, what)
     last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
     seat = state.get("seat") or rpgpaths.HOST
     again = last.get("action") == text and last.get("seat", rpgpaths.HOST) == seat
@@ -2089,6 +2269,16 @@ def fight_text(words):
     """What the player reads above the scene for a fight button, in their language."""
     move = words[0] if words else ""
     return i18n.t("fight_" + move, foe=" ".join(words[1:])) if move in ("attack", *STANCE) else " ".join(words)
+
+
+def law_text(words):
+    return i18n.t("law_" + words[0]) if words and words[0] in police.MOVES else " ".join(words)
+
+
+def action_text(args):
+    """What the player has pressed or typed, as they read it."""
+    how = {"--fight": fight_text, "--law": law_text}.get(args[0] if args else None)
+    return how(args[1:]) if how else " ".join(a for a in args if a not in ("--pick", "--use", "--say"))
 
 
 DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight; "=" = the whole word
@@ -2142,6 +2332,7 @@ def resolve_action(how, words, what):
         return keep_result(out.getvalue())
     fighting, quiet = bool(foes(state)), False  # quiet: they don't get to strike
     option = button(what, how == "--pick") if how in (None, "--pick", "--say") else {}  # typed in the same words: the same roll
+    said = speech(state, ["--say", *words] if how == "--say" else words) if controlled(state) and how in (None, "--say") else None
     with contextlib.redirect_stdout(io.StringIO()) as out:
         if how == "--use":
             if booked(["item", "use", what]):
@@ -2149,6 +2340,10 @@ def resolve_action(how, words, what):
                 remember_done(["item", "use", what])
         elif how == "--fight":
             quiet = fight_move(words[0] if words else "", " ".join(words[1:]))
+        elif how == "--law":
+            face_patrol(words[0] if words and words[0] in police.MOVES else None)
+        elif controlled(state):
+            face_patrol(None if option.get("check") else law_move(said["words"] if said else what, said), option.get("check"))
         elif option.get("check"):
             quiet = venture(*option["check"], what)
         elif fighting and how is None and not option and deed(what):  # no free blow only because the model forgets to ask for the dice
@@ -2182,7 +2377,10 @@ def button(text, loose):
 def roll_for(option, typed=""):
     """The roll the game master asked for -> the result. In a fight their half of this round is told already."""
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        venture(*option["check"], typed)
+        if controlled(load_state()):
+            face_patrol(None, option["check"])
+        else:
+            venture(*option["check"], typed)
     before = str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("result") or "")
     return keep_result(f"{before} {out.getvalue()}")[len(before):].strip()
 
@@ -2234,7 +2432,7 @@ def do(lines, done=()):
                 for sign in ("+", "")] if any(a[:2] == ["quest", "done"] for line in lines for a in parse_do(line)) else []
     gained, unearned, fighting, failed = 0, False, bool(foes(start)), missed()
     bought = any(x.get("done") and _int(x.get("n")) < 0 for x in payments(start)[-2:])  # handed over a little later
-    woke = any("woke" in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict))
+    woke, fined = (any(key in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)) for key in ("woke", "fine"))
     # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse. And before it the job it is for
     for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: 0 if a[:2] == ["quest", "done"] else 1 if a[0] == "credits" else 3 if a[0] == "owe" else 2):
         m = re.match(r"([+−-])(\d+)", args[1]) if args[0] == "hp" and args[1:] else None
@@ -2251,6 +2449,8 @@ def do(lines, done=()):
         elif woke and (args[0] in ("damage", "fight") or args[0] == "credits" and args[1:] and _int(args[1]) < 0
                        or args[0] == "condition" and args[1:2] != ["remove"] and FAINTED.search(key)):
             print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
+        elif fined and (args[0] == "credits" and args[1:] and _int(args[1]) < 0 or args[:2] == ["item", "remove"]):
+            print(f"DO skipped '{key}': already done, the script has booked what the patrol took.")
         elif failed and fighting and (args[0] == "fight" or args[0] == "foe" and args[1:2] and args[1].lower() in ("gone", "down", "dead", "remove", "flees", "hurt")):
             print(f"DO skipped '{key}': already done, the roll of the player has failed and so nobody leaves the fight.")
         elif args[0] == "mood" and len(args) > 1 and any(d.startswith(f"mood {args[1]} ".lower()) for d in did):
@@ -2477,6 +2677,7 @@ def at(place, near=None):
         node["discovered"] = node["visited"] = True
         if node["id"] != here:
             ticks = cost * (len(mapview.route(state, here, node["id"]) or [0, 0]) - 1)
+            state["came"] = True
         state["location"] = {"name": node["name"], "node": node["id"], "danger_level": _int(node.get("danger"), 1), "notes": ""}
     advance(state, ticks)
     save_state(state)
@@ -2675,7 +2876,7 @@ def speech(state, args):
         quoted = QUOTED.fullmatch(words)
         words = quoted[1].strip() if quoted else words
     else:
-        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"]) else None
+        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"], ["--law"]) else None
         if not m or re.search(r'["„“”»«]', m[1]):  # '"No!" I shout and run. "Never!"' is more than words
             return None
         words, around = m[1].strip(), people(state)

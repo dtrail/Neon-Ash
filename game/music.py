@@ -32,7 +32,7 @@ KINDS = ("ambient", "combat", "boss", "danger", "bar", "title")
 INSTEAD = {"boss": ("combat",), "title": ("ambient",)}  # what plays if a folder is empty, before the usual background
 SOUNDS = ("street", "market", "bar", "indoors", "station", "industry", "nature", "ruins", "rain", "storm", "snow")
 AROUND = {"bar": "bar", "club": "bar", "market": "market", "transit": "station", "power": "industry", "gang": "street", "nature": "nature", "ruin": "ruins", "danger": "ruins",
-          "home": "indoors", "shop": "indoors", "weapons": "indoors", "clinic": "indoors", "temple": "indoors", "safehouse": "indoors", "ripperdoc": "indoors"}  # type of a place -> sound
+          "home": "indoors", "shop": "indoors", "weapons": "indoors", "clinic": "indoors", "temple": "indoors", "safehouse": "indoors", "ripperdoc": "indoors", "blackdoc": "indoors"}  # type of a place -> sound
 SIMILAR = {"market": ("street",), "storm": ("rain",)}
 EVERYWHERE = ("rain", "storm", "snow", "nature")  # sounds the same in every world, the streets of Neon Ash do not
 FOLDERS = {"music": KINDS, "sounds": SOUNDS}
