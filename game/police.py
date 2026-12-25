@@ -1,5 +1,5 @@
-"""The law. Now and then a patrol scans everybody who arrives somewhere, by chance. It looks for military hardware (ripperdoc.py), built in or
-in the bag. Whoever has none is waved through. The others decide what to do, and the dice decide whether it works.
+"""The police. Now and then a patrol scans everybody who arrives somewhere, by chance. It looks for military hardware (ripperdoc.py), built in or
+in the bag, and for whoever is wanted (law.py). The rest is waved through. The others decide what to do, and the dice decide whether it works.
 
     <save>: patrol = the time of the last one, player.control = {"with": [who was there before]} as long as the player has not dealt with it
 """
@@ -7,6 +7,7 @@ import random
 import re
 
 import i18n
+import law
 import mapview
 import world
 
@@ -35,8 +36,18 @@ def forbidden(p):
     return [(x, key == "cyberware") for key in ("cyberware", "inventory") for x in p.get(key) or [] if isinstance(x, dict) and x.get("military")]
 
 
+def trouble(p):
+    """Is there anything the police want from this one?"""
+    return bool(forbidden(p) or law.stars(p))
+
+
+def reasons(p, lang=None):
+    """-> what they hold against this one, for the screen and for the game master (lang = "en")."""
+    return [x["name"] for x, _ in forbidden(p)] + ([i18n.t("wanted_for", lang, list=", ".join(law.wanted_for(p, lang)))] if law.stars(p) else [])
+
+
 def fine(p, worse=False):
-    n = sum(int(x.get("value") or 0) * max(1, int(x.get("qty") or 1)) for x, _ in forbidden(p)) * FINE // 100
+    n = sum(int(x.get("value") or 0) * max(1, int(x.get("qty") or 1)) for x, _ in forbidden(p)) * FINE // 100 + law.FINE * law.stars(p)
     return round((n * 3 // 2 if worse else n) / 10) * 10
 
 
@@ -52,11 +63,12 @@ def here(state):
 def test(state, move, easier=0):
     """The roll for a move -> [skill, DV]. easier = for somebody nobody notices."""
     skill, mod = MOVES[move]
-    return [skill, (12 if here(state) in STRICT else 10) + mod - (easier if move == "slip" else 0)]
+    return [skill, (12 if here(state) in STRICT else 10) + mod + law.stars(state.get("player")) // 2 - (easier if move == "slip" else 0)]
 
 
-def comes(state, carrying, unseen=False):
-    """Does a patrol stand there on this arrival? Without anything to find it is only a bit of colour, so half as often."""
+def comes(state, carrying, unseen=False, stars=0):
+    """Does a patrol stand there on this arrival? Without anything to find it is only a bit of colour, so half as often. They look for whoever is wanted."""
     if int(state.get("world_tick") or 0) - int(state.get("patrol") or -PAUSE) < PAUSE:
         return False
-    return random.random() * 100 < PATROLS.get(here(state), 0) / (1 if carrying and not unseen else 2)
+    n = PATROLS.get(here(state), 0)
+    return random.random() * 100 < (n + 10 * stars if n else 0) / (1 if carrying and not unseen else 2)

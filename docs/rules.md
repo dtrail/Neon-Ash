@@ -158,6 +158,13 @@ Raising a skill to level N costs N XP (tab "Character"). Abilities can be bought
   of a gang or in the wild, and at most once in four hours. Without military hardware you just go on. With it, built in or in the bag, you choose:
   pay the fine (20 % of its value), slip away (Stealth), talk your way out (Persuasion) or offer a bribe (Streetwise, half the fine). If that fails, the fine is half
   as much again, and what is not built in is seized. What you type counts as well, and whoever attacks them has a fight.
+- **The law:** theft, break-in, hacking and threats are worth 1 star, assault 2, murder 3 (a made world may have its own laws). The script goes by the words of your action
+  and the skill you rolled on, outside of a fight. What nobody sees has no consequences. Somebody sees it most likely in the towers of the powerful and on the market, half as
+  often if your roll worked, never with a double six and always with a double one. Friends keep quiet. In the turf of a gang and in the wild nobody calls the police.
+- **Witnesses** hesitate for two turns. Talk to them (Persuasion), threaten them (Intimidation), pay (100, 300 or 800) or stop them by force (Melee, another crime). If the roll
+  fails, or if you ignore them or leave, they call the police. If a police officer sees it, the officer is standing in front of you already.
+- **Wanted ★ to ★★★★★:** each star brings more patrols and costs 150 when you pay your fine to one, on top of the fine for hardware. Then you are free of it. If the money is short,
+  half of the stars stay. If you stay at the place of the crime, the police may come there. One star goes with every day without a new crime. Attacking a patrol brings 2.
 - **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
   something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
   it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.

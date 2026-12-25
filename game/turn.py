@@ -31,8 +31,8 @@ import mapview  # noqa: E402
 import scene_tags  # noqa: E402
 import ties  # noqa: E402
 
-KEYS = ("APART", "ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB", "ABILITY")
-ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE", "FÄHIGKEIT": "ABILITY"}
+KEYS = ("APART", "ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB", "ABILITY", "WITNESS")
+ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE", "FÄHIGKEIT": "ABILITY", "ZEUGE": "WITNESS", "ZEUGIN": "WITNESS"}
 MARKUP = r"[*_`#>\s]*"  # models like **ACTIONS:** or "- ACTIONS:"
 KEY_RE = re.compile(rf"\s*(?:-\s+)?{MARKUP}({'|'.join(KEYS + tuple(ALIASES))}){MARKUP}:{MARKUP}(.*)$", re.I)
 BULLET_RE = re.compile(r"\s*(?:[-*•]|\d+[.)])\s+(.+)$")
@@ -205,7 +205,7 @@ def finish(raw):
         engine.save_state(now | {"location": now["location"] | ({"roof": False} if open_air > 0.8 else {"roof": True} if open_air < 0.2 else {})})
     opts["ALERT"] += [f"{i18n.t('wet_title')}|{i18n.t('wet_text', name=name.replace('|', '/'))}|warning" for name in engine.settle(not repeated)]
     if not repeated:
-        opts["ALERT"] += [f"{title}|{what}|{kind}" for title, what, kind in engine.patrol()]
+        opts["ALERT"] += [f"{title}|{what}|{kind}" for title, what, kind in engine.patrol() + engine.eyes(opts["WITNESS"])]
         relations(text, book.get("judged") or {}, did, opts["LOG"])
         felt = engine.feelings(book.get("judged") or {})
         opts["ALERT"] += ["|".join(felt)] if felt else []

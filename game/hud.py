@@ -13,6 +13,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import flesh  # noqa: E402
+import law  # noqa: E402
 import mapview  # noqa: E402
 import ripperdoc  # noqa: E402
 import rpgpaths  # noqa: E402
@@ -40,7 +41,7 @@ PLAYER_KEYS = {
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
     "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
-    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names",
+    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names", "witness", "wanted",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -330,6 +331,8 @@ def status_card(v, others=()):
     me = v["state"].get("player") or {}
     if v["lite"] and flesh.humanity(me) < flesh.most(me):
         badges.append(badge(t("badge_humanity", v=flesh.humanity(me)), "error" if flesh.cold(me) else "secondary"))
+    if v["lite"] and law.stars(me):
+        badges.append(badge(t("badge_wanted", v="★" * law.stars(me)), "error"))
     if v["credits"] is not None:
         badges.append(badge(world.money(v["credits"])))
     if v["ip"] is not None:
@@ -498,8 +501,8 @@ def choice_row(v, actions):
         return [button(t("wake_up"), "filled", cmd=["act", t("wake_up")])]
     fight = fight_buttons(v)
     actions = [a for a in actions if not (fight and is_attack(v, a))]
-    law = patrol_buttons(v)
-    risky = fight or law or any(isinstance(a, dict) and a.get("check") for a in actions)
+    police = patrol_buttons(v) or witness_buttons(v)
+    risky = fight or police or any(isinstance(a, dict) and a.get("check") for a in actions)
     luck = v["luck"] if isinstance(v["luck"], dict) else {}
     extra = [button(f"🍀 {t('luck_on' if engine.lucky(v['state']['player']) else 'luck_off')} ({luck.get('cur')}/{luck.get('max')})",
                     "tonal" if luck.get("on") else "outlined", cmd=["luck"])] if risky and _num(luck.get("cur")) > 0 else []
@@ -512,7 +515,7 @@ def choice_row(v, actions):
         name, tie = engine.ties.find(v["state"]["player"], x["name"])
         if engine.ties.money(tie):
             extra.append(button(t("debt_pay", name=name, v=world.money(engine.ties.money(tie))), cmd=["settle", name], enabled=_num(v["credits"]) >= engine.ties.money(tie)))
-    return (fight + law + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
+    return (fight + police + story_buttons(v, actions) + ([{"type": "row", "children": extra}] if extra else [])
             + ([text(t("chance_hint"), "caption")] if risky else []))
 
 
@@ -536,16 +539,31 @@ def money_rows(v, scenes):
 def patrol_buttons(v):
     """A patrol has found something and waits: the four ways that always exist, each with what it costs or how likely it is."""
     import engine
-    from police import MOVES, bribe, fine, forbidden, test
+    from police import MOVES, bribe, fine, reasons, test
     st, p = v["state"], v["state"]["player"]
     if not engine.controlled(st):
         return []
-    out = [{"type": "card", "children": [text(t("law_title"), "title"), text(t("law_found", list=", ".join(x["name"] for x, _ in forbidden(p))))]}]
+    out = [{"type": "card", "children": [text(t("law_title"), "title"), text(t("law_found", list=", ".join(reasons(p))))]}]
     for n, move in enumerate(MOVES):
         cost = {"hold": min(fine(p), _num(v["credits"])), "bribe": bribe(p)}.get(move)
         odds = mark(engine.chance(p, *test(st, move))[1]) if MOVES[move] else None
         out.append(button(" · ".join(str(x) for x in (t("law_" + move), world.money(cost) if cost is not None else None, odds) if x), "tonal" if n else "filled",
                           cmd=["act", "--law", move], enabled=move != "bribe" or _num(v["credits"]) >= cost))
+    return out
+
+
+def witness_buttons(v):
+    """Somebody has seen a crime and hesitates: what can be done about them, with its odds or its price."""
+    import engine
+    st, p = v["state"], v["state"]["player"]
+    if not v["lite"] or not engine.watched(st):
+        return []
+    w = law.witness(p)
+    mood = engine._int((engine.ties.find(p, w["name"])[1] or {}).get("mood"))
+    out = [{"type": "card", "children": [text(t("eye_title"), "title"), text(t("eye_text", who=w["name"], what=law.label(w["crime"]), n=max(1, engine._int(w.get("left")))))]}]
+    for move, skill in law.MOVES.items():
+        extra = mark(engine.chance(p, *law.test(p, move, mood))[1]) if skill else world.money(law.hush(p))
+        out.append(button(f"{t('eye_' + move, who=w['name'])} · {extra}", "tonal", cmd=["act", "--witness", move], enabled=bool(skill) or _num(v["credits"]) >= law.hush(p)))
     return out
 
 
@@ -629,6 +647,17 @@ def _roll_cards(rolls):
         if "fine" in r:
             cards.append(alert(t("fine_bribe" if r.get("bribe") else "fine_paid", v=world.money(r["fine"])) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("law_title"), "warning"))
             continue
+        if "crime" in r:
+            title = t("crime_title", what=law.label(r["crime"]))
+            cards.append(alert(t("crime_caught", who=r["caught"]), title, "error") if "caught" in r else alert(
+                t("crime_seen_by", who=r["seen"]) if r.get("seen") else t("crime_seen") if "seen" in r else t("crime_unseen"), title, "warning" if "seen" in r else "info"))
+            continue
+        if "quiet" in r:
+            cards.append(alert(t("quiet_paid", v=world.money(r["hush"])) if r.get("hush") else t("quiet_text"), t("quiet_title", who=r["quiet"]), "success"))
+            continue
+        if "reported" in r:
+            cards.append(alert(t("reported_run", who=r["reported"]), t("reported_title", stars="★" * r["stars"]), "error"))
+            continue
         if "unlocked" in r:
             label = engine.gift(r["unlocked"])
             cards.append(alert(t("unlocked_text", what=t(f"ability_{r['unlocked']}_info")), t("unlocked_title", name=f"{r['name']} ({label})" if r.get("name") else label), "success"))
@@ -709,7 +738,15 @@ def lite_character(v):
     ch += [text(f"✦ {t('talent_' + tid)}: {t(f'talent_{tid}_info')}" + (" " + t("talent_used") if tid in (p.get("used") or {}) else "")) for tid in mine]
     ch.append(text(t("talents_hint", lvl=engine.TALENT_LEVEL), "caption", color="secondary"))
     return ch + ability_page(p, xp) + [text(t("person"), "title"), text(t("humanity_now", n=flesh.humanity(p), max=flesh.most(p)), color="error" if flesh.cold(p) else None),
-                                       text(t("rep_now", n=flesh.rep(p), max=flesh.REP_MAX)), text(t("person_hint"), "caption", color="secondary")]
+                                       text(t("rep_now", n=flesh.rep(p), max=flesh.REP_MAX)), text(t("person_hint"), "caption", color="secondary")] + law_page(p)
+
+
+def law_page(p):
+    """What is forbidden in this world, and what the police know."""
+    kinds = [f"{law.label(k)} {'★' * law.weight(k)}" for k in law.LAWS if law.weight(k)]
+    n = law.stars(p)
+    return [text(t("law_page"), "title"), text(t("wanted_now", stars="★" * n, list=", ".join(law.wanted_for(p)), v=world.money(law.FINE * n)) if n else t("wanted_not"), color="error" if n else None),
+            text(t("law_list", list=", ".join(kinds)), "caption"), text(t("law_hint", v=world.money(law.FINE)), "caption", color="secondary")]
 
 
 def ability_page(p, xp):

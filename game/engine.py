@@ -6,6 +6,7 @@
     act --fight attack "<foe>" | cover | flee     the moves of a fight
     act --do <ability>                            an active ability as the action of a turn (abilities.py)
     act --law hold | slip | talk | bribe          what to do when a patrol has found something (police.py)
+    act --witness talk | scare | pay | stop       what to do about somebody who has seen a crime (law.py)
     act --say "<name>" "<words>"       the player speaks to somebody; typed words in quotes are the same
     try "<skill> <DV>"                 the roll the game master asks for after a typed action
     status                             where, health, money, gear, quests, contacts, events
@@ -52,6 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import abilities  # noqa: E402
 import flesh  # noqa: E402
 import i18n  # noqa: E402
+import law  # noqa: E402
 import mapview  # noqa: E402
 import police  # noqa: E402
 import ripperdoc  # noqa: E402
@@ -980,21 +982,28 @@ def controlled(state):
     """Does a patrol wait for this player's answer? Whoever has got to another place meanwhile is out of it."""
     p = state.get("player") or {}
     c = p.get("control")
-    return bool(c) and isinstance(c, dict) and not foes(state) and c.get("node") == mapview.map_data(state)[2] and bool(police.forbidden(p))
+    return bool(c) and isinstance(c, dict) and not foes(state) and c.get("node") == mapview.map_data(state)[2] and police.trouble(p)
 
 
 def patrol():
-    """At the end of a scene that has led somewhere else: now and then the police scan whoever arrives -> [(title, text, kind)] for the screen."""
+    """At the end of a scene: now and then the police scan whoever arrives, and they come to the place of a crime somebody has reported as long as
+    the player is still there -> [(title, text, kind)] for the screen."""
     state = load_state()
-    if not rpgpaths.has_character(state) or not state.pop("came", None):
+    if not rpgpaths.has_character(state):
         return []
-    group, who = everybody(state), police.word()
-    found = [(p, [x["name"] for x, _ in police.forbidden(p)]) for p in group if _int(p.get("hp")) > 0 and police.forbidden(p)]
+    group, who, spot, came = everybody(state), police.word(), mapview.map_data(state)[2], state.pop("came", None)
+    called = [p for p in group if law.stars(p) and spot and p["wanted"].get("node") == spot and not p.get("control")]
+    if not came and not called:
+        return []
+    found = [(p, police.reasons(p)) for p in group if _int(p.get("hp")) > 0 and police.trouble(p)]
     out = []
-    if not foes(state) and police.comes(state, bool(found), any(has(p, "ghost") for p, _ in found)):
+    if not foes(state) and found and called and random.random() < 0.5 or not foes(state) and came and police.comes(
+            state, bool(found), any(has(p, "ghost") for p, _ in found), max((law.stars(p) for p, _ in found), default=0)):
         state["patrol"] = _int(state.get("world_tick"))
         for p, _ in found:
-            p["control"] = {"node": mapview.map_data(state)[2]}
+            p["control"] = {"node": spot}
+            if law.stars(p):
+                p["wanted"].pop("node", None)
         if not found:
             note(state, f"been scanned by a patrol ({who}) on arrival, was clean and could go on")
         out = [(i18n.t("patrol_title", who=who), i18n.t("patrol_found", list="; ".join((f"{p.get('name')}: " if len(group) > 1 else "") + ", ".join(names) for p, names in found))
@@ -1022,13 +1031,14 @@ def law_move(text, said=None):
 def face_patrol(move, test=None):
     """The player's answer to the patrol. test = [skill, DV] of an idea of their own."""
     state, p = _need_char()
-    who, names = police.word(), ", ".join(x["name"] for x, _ in police.forbidden(p))
+    who, names = police.word(), ", ".join(police.reasons(p, "en"))
     if not controlled(state):
         print("There is no patrol any more.")
         return
     if move == "fight":
         for x in everybody(state):
             x.pop("control", None)
+        law.charge(p, None, _int(state.get("world_tick")), "assault")
         save_state(state)
         foe([who[:1].upper() + who[1:], "tough" if police.here(state) in police.STRICT else "normal", "2"])
         fight_move("attack", "")
@@ -1051,7 +1061,8 @@ def face_patrol(move, test=None):
         p["credits"] = _int(p.get("credits")) - paid
         remember_roll({"fine": paid, "bribe": True})
     save_state(state)
-    print(f"THE PATROL ({who}) LETS THE PLAYER GO, {names} stays with them" + (f", {world.money(paid)} have changed hands (booked already, no credits in DO)" if paid else "") + ". Tell how.")
+    kept = [x["name"] for x, _ in police.forbidden(p)]
+    print(f"THE PATROL ({who}) LETS THE PLAYER GO" + (f", {', '.join(kept)} stays with them" if kept else "") + (", they are still wanted" if law.stars(p) else "") + (f", {world.money(paid)} have changed hands (booked already, no credits in DO)" if paid else "") + ". Tell how.")
 
 
 def let_off(state, p, worse):
@@ -1062,10 +1073,147 @@ def let_off(state, p, worse):
     p["credits"] = _int(p.get("credits")) - paid
     p["inventory"] = [x for x in p.get("inventory") or [] if not any(x is y for y in gone)]
     p.pop("control", None)
+    if law.stars(p) and paid >= want:
+        p.pop("wanted")
+    elif law.stars(p):  # the rest of it stays open
+        p["wanted"]["stars"] = max(1, law.stars(p) // 2)
     save_state(state)
     remember_roll({"fine": paid, "gone": [x["name"] for x in gone]})
     print(f"THE PATROL ({who}) takes a fine of {world.money(paid)}" + (f" and seizes {', '.join(x['name'] for x in gone)}" if gone else "")
           + " (booked already, no credits or item in DO), notes the name and lets the player go. Nobody is arrested. Tell it.")
+
+
+# --------------------------------------------------------------------------
+# Crimes and those who have seen them
+# --------------------------------------------------------------------------
+def misdeed():
+    """After the dice of an action: was that against the law, and has somebody seen it? Prints what the game master has to know."""
+    state, turn = load_state(), rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    rolls = [r for r in turn.get("rolls") or [] if isinstance(r, dict) and not r.get("who")]
+    r, p = next((r for r in rolls if "on" in r), None), state["player"]
+    if not r or turn.get("said") or foes(state) or controlled(state) or any("crime" in x for x in rolls):
+        return
+    kind = law.crime(turn.get("action"), r["on"], [x["name"] for x in present(state)])
+    if kind and law.witness(p):  # the one who is watching anyway has seen that as well
+        p["witness"]["crime"] = max(kind, p["witness"]["crime"], key=law.weight)
+        save_state(state)
+    elif kind:
+        offend(state, kind, bool(r.get("ok")), r.get("crit"), str(turn.get("action")))
+
+
+def offend(state, kind, ok, crit, text, besides=""):
+    """A crime was committed. besides = somebody who can't be the witness of it. Saves and prints."""
+    p, spot, what = state["player"], mapview.map_data(state)[2], law.label(kind, "en")
+    if not law.EYES.get(police.here(state) or "place"):
+        return  # nobody there who would call the police
+    if not law.seen(police.here(state), kind, ok, crit, has(p, "ghost")):
+        remember_roll({"crime": kind})
+        return
+    around = [x["name"] for x in present(state) if x.get("how") == "here" and not same(x["name"], besides)]
+    officer = next((n for n in around if police.is_one(n)), None)
+    if officer:
+        law.charge(p, None, _int(state.get("world_tick")), kind)
+        p["control"], state["patrol"] = {"node": spot}, _int(state.get("world_tick"))
+        save_state(state)
+        remember_roll({"crime": kind, "caught": officer})
+        print(f"CAUGHT IN THE ACT: {officer} has seen the player's crime ({what}) and stands in front of them. The screen has buttons for the answer: do not decide how it ends.")
+        return
+    mood = lambda n: _int((ties.find(p, n)[1] or {}).get("mood"))  # noqa: E731
+    free = [n for n in around if mood(n) < 2 and not (ok and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I))]  # friends keep quiet, and the victim has noticed nothing if it worked
+    name = random.choice(free) if free and random.random() < 0.6 else ""
+    p["witness"] = {"name": name, "crime": kind, "node": spot, "left": law.PATIENCE, "fresh": True}
+    save_state(state)
+    remember_roll({"crime": kind, "seen": name})
+    print(f"A CRIME ({what}), AND SOMEBODY HAS SEEN IT: {name or 'a stranger who fits this place, bring them in now'}. They stare at the player and have not called the police ({police.word()}) yet: "
+          "end the scene with that look and do not decide what they do." + ("" if name else " Add this line at the end: WITNESS: <what to call them, 1-3 words, as in their voice tag>"))
+
+
+def watched(state):
+    """Does somebody who has seen a crime wait for what this player does about it?"""
+    w = law.witness(state.get("player"))
+    return bool(w) and not w.get("fresh") and not foes(state) and not controlled(state) and w.get("node") == mapview.map_data(state)[2]
+
+
+def witness_move(state, text, said=None, test=None):
+    """What an action means for the witness -> one of law.MOVES | None: it has nothing to do with them."""
+    name = str(law.witness(state["player"]).get("name") or "")
+    if said:
+        if said.get("to") and not same(said["to"], name):
+            return None
+        return "pay" if police.BRIBE.search(text) else "scare" if law.WORDS["threat"].search(text) or law.WORDS["murder"].search(text) else "talk"
+    if not (law.WITNESS.search(text) or name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I)):
+        return None
+    on = test[0] if test else deed(text, sure=True)
+    if police.BRIBE.search(text) and not test:
+        return "pay"
+    return "stop" if on in ("Melee", "Shooting") else "scare" if on == "Intimidation" or law.WORDS["threat"].search(text) else "talk" if on in ("Persuasion", "Streetwise") or not on and police.TALK.search(text) else None
+
+
+def face_witness(move, test=None, text=""):
+    """The player deals with whoever has seen it. test = [skill, DV] that was on the button of an idea of the game master."""
+    state, p = _need_char()
+    w = law.witness(p)
+    if not watched(state) or move not in law.MOVES:
+        print("Nobody has seen anything.")
+        return
+    who, kind, price = w["name"], w["crime"], law.hush(p)
+    if move == "pay":
+        if _int(p.get("credits")) < price:
+            print(f"NOT ENOUGH MONEY: {who} wants {world.money(price)} to forget it and still waits.")
+            return
+        p["credits"] = _int(p.get("credits")) - price
+        p.pop("witness")
+        save_state(state)
+        remember_roll({"quiet": who, "hush": price})
+        print(f"{who} takes {world.money(price)} (booked already, no credits in DO) and has seen nothing. Tell how.")
+        return
+    mood = _int((ties.find(p, who)[1] or {}).get("mood"))
+    res = check(*(test or law.test(p, move, mood)))
+    if not res:
+        return
+    state, p = _need_char()
+    p.pop("witness", None)
+    blow = ("murder" if law.WORDS["murder"].search(text) else "assault") if move == "stop" else None
+    if not res[0]:
+        n = law.charge(p, w["node"], _int(state.get("world_tick")), kind, *([blow] if blow else []))
+        save_state(state)
+        remember_roll({"reported": who, "stars": n})
+        print(f"{who} GETS AWAY AND CALLS THE POLICE ({police.word()}): the player is wanted now (booked already). Nobody has arrived yet. Tell it.")
+        return
+    if move == "scare":
+        ties.feel(p, who, False, "was threatened to keep quiet")
+    save_state(state)
+    remember_roll({"quiet": who})
+    print(f"{who} " + ("is stopped and will tell nobody" if blow else "is frightened and keeps quiet" if move == "scare" else "understands and keeps quiet") + ". Tell how.")
+    if blow and law.weight(blow):
+        offend(state, blow, True, res[2], text, besides=who)
+
+
+def eyes(named):
+    """At the end of a scene: a witness gets their name, and one who has waited long enough or was left behind calls the police.
+    named = the WITNESS lines -> [(title, text, kind)] for the screen."""
+    state = load_state()
+    p = state.get("player") or {}
+    w, spot = law.witness(p), mapview.map_data(state)[2]
+    if not w or foes(state):
+        return []
+    if w.pop("fresh", None):
+        name = " ".join(re.sub(r'["“”„*_`\[\]<>|]', "", named[-1]).split())[:40] if named and not PLACEHOLDER.search(named[-1]) else ""
+        everyone = [n for x in everybody(state) for n in (x.get("name"), x.get("handle")) if n]
+        if not w.get("name"):
+            w["name"] = name if name and not NOBODY.fullmatch(name) and not any(same(name, n) for n in everyone) else i18n.t("eye_somebody")
+        if w.get("node") == spot and not any(same(w["name"], x["name"]) for x in present(state)):
+            state["present"] = [*present(state), {"name": w["name"], "how": "here"}][-PRESENT_MAX:]
+    elif not controlled(state):
+        w["left"] = _int(w.get("left")) - 1
+    if w.get("node") == spot and _int(w.get("left")) > 0:
+        save_state(state)
+        return []
+    p.pop("witness")
+    n = law.charge(p, w.get("node"), _int(state.get("world_tick")), w["crime"])
+    note(state, f"been reported to the police ({police.word()}) by {w['name']} for {law.label(w['crime'], 'en')} and is wanted now")
+    save_state(state)
+    return [(i18n.t("reported_title", stars="★" * n), i18n.t("reported_text", who=w["name"], what=law.label(w["crime"])), "error")]
 
 
 FAINTED = re.compile(r"bewusstlos|bewußtlos|ohnmächtig|unconscious|knocked out|passed out", re.I)
@@ -1307,11 +1455,13 @@ def christen(lines):
 
 
 def breathe():
-    """A turn of this player is over: what was used needs one round less."""
+    """A turn of this player is over: what was used needs one round less, and the police forget slowly."""
     state = load_state()
     p = state.get("player") or {}
+    calmer = law.fade(p, _int(state.get("world_tick")), A_DAY) if law.stars(p) else False
     if p.get("cool"):
         p["cool"] = {x: abilities.waits(p, x) - 1 for x in p["cool"] if abilities.waits(p, x) > 1} if isinstance(p["cool"], dict) else {}
+    if calmer or "cool" in p:
         save_state(state)
 
 
@@ -2241,8 +2391,14 @@ def status(most=None, peek=False):
     if flesh.told(p):
         print(". ".join(flesh.told(p)) + ".")
     if controlled(state):
-        print(f"A PATROL ({police.word()}) has just scanned the player and found forbidden military hardware: {', '.join(x['name'] for x, _ in police.forbidden(p))}. It stands in front of them "
+        print(f"A PATROL ({police.word()}) has stopped the player because of: {', '.join(police.reasons(p, 'en'))}. It stands in front of them "
               "and waits. The screen has buttons for giving in, slipping away, talking and a bribe: your ACTIONS are other ideas, and nothing is decided in this scene.")
+    elif law.stars(p):
+        print(f"The player is {i18n.t('wanted_for', 'en', list=', '.join(law.wanted_for(p, 'en')))}, {law.stars(p)} of {law.MOST} (kept by the script).")
+    if watched(state):
+        w = law.witness(p)
+        print(f"A WITNESS: {w['name']} has seen the player's crime ({law.label(w['crime'], 'en')}) and is about to call the police. The screen has buttons for talking, threatening, paying and "
+              "stopping them: your ACTIONS are other ideas, and you never decide that they call or keep quiet.")
     if foes(state):
         print("FIGHT going on against: " + ", ".join(
             f"{x['name']} ({x['level']}, {'badly hurt' if x['hp'] <= x['max_hp'] / 3 else 'hurt' if x['hp'] < x['max_hp'] else 'unhurt'})" for x in foes(state)) + ".")
@@ -2577,11 +2733,11 @@ def act(args):
     state = _need_state()
     if not rpgpaths.has_character(state):
         return status()
-    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--law"], ["--do"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
+    how = args[0] if args[:1] in (["--pick"], ["--use"], ["--fight"], ["--law"], ["--witness"], ["--do"], ["--say"]) else None  # a button of the last scene, an item, a move, or typed text
     words = args[1:] if how else args
     said = speech(state, args)
     what = said["words"] if said else " ".join(words).strip()
-    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words), "--law": law_text(words), "--do": do_text(words)}.get(how, what)
+    text = say_text(state, said) if said else {"--use": f"use {what}", "--fight": fight_text(words), "--law": law_text(words), "--witness": witness_text(words), "--do": do_text(words)}.get(how, what)
     last = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
     seat = state.get("seat") or rpgpaths.HOST
     again = last.get("action") == text and last.get("seat", rpgpaths.HOST) == seat
@@ -2634,9 +2790,14 @@ def law_text(words):
     return i18n.t("law_" + words[0]) if words and words[0] in police.MOVES else " ".join(words)
 
 
+def witness_text(words):
+    w = law.witness((load_state() or {}).get("player"))
+    return i18n.t("eye_" + words[0], who=(w or {}).get("name") or i18n.t("eye_somebody")) if words and words[0] in law.MOVES else " ".join(words)
+
+
 def action_text(args):
     """What the player has pressed or typed, as they read it."""
-    how = {"--fight": fight_text, "--law": law_text, "--do": do_text}.get(args[0] if args else None)
+    how = {"--fight": fight_text, "--law": law_text, "--witness": witness_text, "--do": do_text}.get(args[0] if args else None)
     return how(args[1:]) if how else " ".join(a for a in args if a not in ("--pick", "--use", "--say"))
 
 
@@ -2695,7 +2856,8 @@ def resolve_action(how, words, what):
         return keep_result(out.getvalue())
     fighting, quiet = bool(foes(state)), False  # quiet: they don't get to strike
     option = button(what, how == "--pick") if how in (None, "--pick", "--say") else {}  # typed in the same words: the same roll
-    said = speech(state, ["--say", *words] if how == "--say" else words) if controlled(state) and how in (None, "--say") else None
+    said = speech(state, ["--say", *words] if how == "--say" else words) if (controlled(state) or watched(state)) and how in (None, "--say") else None
+    seen = witness_move(state, said["words"] if said else what, said, option.get("check")) if watched(state) and how in (None, "--pick", "--say") else None
     with contextlib.redirect_stdout(io.StringIO()) as out:
         if how == "--use":
             if booked(["item", "use", what]):
@@ -2707,6 +2869,8 @@ def resolve_action(how, words, what):
             quiet = use_ability(words[0] if how == "--do" and words else abilities.named(state["player"], what))
         elif how == "--law":
             face_patrol(words[0] if words and words[0] in police.MOVES else None)
+        elif how == "--witness" or seen:
+            face_witness(seen or (words[0] if words else ""), option.get("check"), what)
         elif controlled(state):
             face_patrol(None if option.get("check") else law_move(said["words"] if said else what, said), option.get("check"))
         elif option.get("check"):
@@ -2718,6 +2882,8 @@ def resolve_action(how, words, what):
             venture(deed(what, sure=True), DV_NORMAL, what)
         if fighting and not quiet:
             foes_act()
+        if not fighting and not seen and how in (None, "--pick"):
+            misdeed()
     return keep_result(out.getvalue())
 
 
@@ -2745,7 +2911,10 @@ def roll_for(option, typed=""):
         if controlled(load_state()):
             face_patrol(None, option["check"])
         else:
+            fighting = bool(foes(load_state()))
             venture(*option["check"], typed)
+            if not fighting:
+                misdeed()
     before = str(rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("result") or "")
     return keep_result(f"{before} {out.getvalue()}")[len(before):].strip()
 
@@ -2797,7 +2966,7 @@ def do(lines, done=()):
                 for sign in ("+", "")] if any(a[:2] == ["quest", "done"] for line in lines for a in parse_do(line)) else []
     gained, unearned, fighting, failed = 0, False, bool(foes(start)), missed()
     bought = any(x.get("done") and _int(x.get("n")) < 0 for x in payments(start)[-2:])  # handed over a little later
-    woke, fined = (any(key in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)) for key in ("woke", "fine"))
+    woke, fined, hushed = (any(key in r for r in rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH).get("rolls") or [] if isinstance(r, dict)) for key in ("woke", "fine", "hush"))
     # money first: the GM writes "item add … | credits -800" before anyone has looked into the purse. And before it the job it is for
     for args in sorted((a for line in lines for a in parse_do(line)), key=lambda a: 0 if a[:2] == ["quest", "done"] else 1 if a[0] == "credits" else 3 if a[0] == "owe" else 2):
         m = re.match(r"([+−-])(\d+)", args[1]) if args[0] == "hp" and args[1:] else None
@@ -2816,6 +2985,8 @@ def do(lines, done=()):
             print(f"DO skipped '{key}': already done, the script has booked what the hours cost.")
         elif fined and (args[0] == "credits" and args[1:] and _int(args[1]) < 0 or args[:2] == ["item", "remove"]):
             print(f"DO skipped '{key}': already done, the script has booked what the patrol took.")
+        elif hushed and args[0] == "credits" and args[1:] and _int(args[1]) < 0:
+            print(f"DO skipped '{key}': already done, the script has paid the witness.")
         elif failed and fighting and (args[0] == "fight" or args[0] == "foe" and args[1:2] and args[1].lower() in ("gone", "down", "dead", "remove", "flees", "hurt")):
             print(f"DO skipped '{key}': already done, the roll of the player has failed and so nobody leaves the fight.")
         elif args[0] == "mood" and len(args) > 1 and any(d.startswith(f"mood {args[1]} ".lower()) for d in did):
@@ -3244,7 +3415,7 @@ def speech(state, args):
         quoted = QUOTED.fullmatch(words)
         words = quoted[1].strip() if quoted else words
     else:
-        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"], ["--law"], ["--do"]) else None
+        m = QUOTED.fullmatch(" ".join(args[1:] if args[:1] == ["--pick"] else args)) if args[:1] not in (["--use"], ["--fight"], ["--law"], ["--witness"], ["--do"]) else None
         if not m or re.search(r'["„“”»«]', m[1]):  # '"No!" I shout and run. "Never!"' is more than words
             return None
         words, around = m[1].strip(), people(state)

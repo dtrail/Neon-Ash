@@ -475,6 +475,7 @@ def check_world(raw, lang):
     if wrong:
         return None, wrong
 
+    import law
     when = _text(data.get("time"), 40)
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}|\D+\d+\D+\d{1,2}:\d{2}", when):
         when = i18n.t("day_one", lang)
@@ -482,7 +483,8 @@ def check_world(raw, lang):
             for x in rows("foes")[:10] if _text(x.get("name"), 40)]
     return {"format": 1, "id": "", "name": name, "language": lang, "about": _text(data.get("about"), 300), "setting": setting,
             "currency": _text(data.get("currency"), 12) or "Cr", "time": when, "skills": labels, "implants": _text(data.get("implants"), 24),
-            "doctor": _text(data.get("doctor"), 30), "police": _text(data.get("police"), 30), "roles": roles, "places": places, "roads": [[places[a]["id"], places[b]["id"]] for a, b in sorted(roads)],
+            "doctor": _text(data.get("doctor"), 30), "police": _text(data.get("police"), 30),
+            "laws": {k: v for k, v in data["laws"].items() if k in law.LAWS and type(v) is int and 0 <= v <= 3} if isinstance(data.get("laws"), dict) else {}, "roles": roles, "places": places, "roads": [[places[a]["id"], places[b]["id"]] for a, b in sorted(roads)],
             "factions": [f for f in (_text(x, 40) for x in data.get("factions") or []) if f][:6] if isinstance(data.get("factions"), list) else [],
             "foes": foes, "picture_style": _text(data.get("picture_style"), 200)}, []
 

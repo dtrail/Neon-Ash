@@ -407,6 +407,22 @@ class RoundTests(unittest.TestCase):
         self.assertEqual((self.state()["party"][self.seat]["player"]["credits"], self.state()["player"]["credits"]), (280, 1000))
         self.assertIn("takes a fine", self.request(0))
 
+    def test_a_witness_concerns_only_the_one_who_did_it(self):
+        engine.main(["round", json.dumps(["", self.seat])])
+        engine.main(["at", "Kiosk 24/7"])
+        self.change(credits=1000)
+        self.change(self.seat, credits=1000, witness={"name": "Alte Frau", "crime": "theft", "node": "kiosk", "left": 2})
+        host, guest = json.dumps(self.host.get("/api/page").json()["buttons"]), json.dumps(json.loads(self.kira.ask("GET", "/api/page")[1])["buttons"])
+        self.assertNotIn("--witness", host)
+        self.assertIn("--witness", guest)
+        self.assertEqual(self.guest(cmd=["act", "--witness", "pay"])[0], 200)
+        self.assertEqual(rounds._moves[self.seat]["text"], "Alte Frau Schweigegeld zahlen")
+        self.host.post("/api/play", {"text": "Ich warte"})
+        self.played()
+        guest = self.state()["party"][self.seat]["player"]
+        self.assertEqual((guest["credits"], guest.get("witness"), self.state()["player"]["credits"]), (900, None, 1000))
+        self.assertIn("has seen nothing", self.request(0))
+
     def test_nobody_is_offered_to_talk_to_themselves(self):
         """The options come with the scene of one of them, but everybody sees them."""
         me, other = (self.state()["player"]["name"].split()[0], self.state()["party"][self.seat]["player"]["name"].split()[0])

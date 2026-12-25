@@ -157,6 +157,14 @@ Einschüchtern und Straßenwissen.
   Revier einer Gang oder in der Wildnis, und höchstens einmal in vier Stunden. Ohne Militär-Hardware gehst du einfach weiter. Hast du welche, eingebaut oder in der
   Tasche, entscheidest du: Strafe zahlen (20 % vom Wert), dich verdrücken (Schleichen), dich herausreden (Überreden) oder bestechen (Straßenwissen, die halbe Strafe). Geht das
   schief, kostet es die Hälfte mehr, und was nicht eingebaut ist, wird beschlagnahmt. Auch was du tippst zählt, und wer sie angreift, hat einen Kampf.
+- **Das Gesetz:** Diebstahl, Einbruch, Hacking und Drohungen bringen 1 Stern, Körperverletzung 2, Mord 3 (eine erfundene Welt kann eigene Gesetze haben). Das Skript geht nach
+  den Worten deiner Aktion und der Fertigkeit, auf die du gewürfelt hast, außerhalb von Kämpfen. Was niemand sieht, hat keine Folgen. Am ehesten sieht es jemand in den Türmen der
+  Mächtigen und auf dem Markt, halb so oft, wenn dein Wurf gelungen ist, nie bei einer Doppelsechs und immer bei einer Doppeleins. Freunde schweigen. Im Revier einer Gang und in der
+  Wildnis ruft niemand die Polizei.
+- **Zeugen** zögern zwei Züge lang. Rede mit ihnen (Überreden), drohe ihnen (Einschüchtern), zahle (100, 300 oder 800) oder halte sie mit Gewalt auf (Nahkampf, eine weitere Tat).
+  Geht der Wurf schief, ignorierst du sie oder gehst du weg, rufen sie die Polizei. Sieht es ein Polizist, steht er schon vor dir.
+- **Gesucht ★ bis ★★★★★:** Jeder Stern bringt mehr Streifen und kostet 150, wenn du bei einer die Strafe zahlst, zusätzlich zur Strafe für Hardware. Danach bist du frei davon. Reicht das
+  Geld nicht, bleibt die Hälfte der Sterne. Bleibst du am Tatort, kann die Polizei dorthin kommen. Mit jedem Tag ohne neue Tat verschwindet ein Stern. Ein Angriff auf eine Streife bringt 2.
 - **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
   Nassen bist und etwas Empfindliches offen trägst: Elektronik wie ein Cyberdeck, nicht aber Dietriche oder ein Werkzeugkoffer. *Einpacken* im Inventar hält es
   trocken. Wer damit würfelt, holt es wieder heraus. Nach zwei Szenen offen im Nassen ist es nass 💧: Sein Bonus ist um 1
