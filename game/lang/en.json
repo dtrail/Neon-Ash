@@ -717,10 +717,9 @@
   "humanity": "Humanity",
   "reputation": "Reputation",
   "abilities": "Abilities",
-  "abilities_hint": "Learned with XP, from level {lvl} of a skill on. The first one is free, each further one costs a little more. ✴ is a button for the right moment, ✦ always works.",
+  "abilities_hint": "They come from doing: {n} successes with a skill bring one of it, twice as many the second one, and a double six brings it at once. Or learn them with XP, from level {lvl} of the skill on: the first one is free, each further one costs a little more. ✴ is a button for the right moment, ✦ always works.",
   "abilities_later": "From level {lvl} of the skill on: {list}",
   "learn": "Learn",
-  "per_fight": "once per fight",
   "per_day": "once a day",
   "person": "Heart and name",
   "humanity_now": "Humanity: {n}/{max}",
@@ -802,5 +801,10 @@
   "shelf_implant": "Implants",
   "shelf_addon": "Modules for implants",
   "shelf_gear": "Supplies",
-  "shelf_military": "⚠ Military hardware"
+  "shelf_military": "⚠ Military hardware",
+  "unlocked_title": "✴ New ability: {name}",
+  "unlocked_text": "Learned by doing. {what}",
+  "cool_now": "(ready again in {n} rounds)",
+  "cool_every": "then {n} rounds of rest",
+  "deeds_now": "On the way to the next one, successes by skill: {list}"
 }

@@ -717,10 +717,9 @@
   "humanity": "Menschlichkeit",
   "reputation": "Ruf",
   "abilities": "Fähigkeiten",
-  "abilities_hint": "Mit XP erlernt, ab Stufe {lvl} einer Fertigkeit. Die erste ist kostenlos, jede weitere kostet etwas mehr. ✴ ist ein Knopf für den richtigen Moment, ✦ wirkt immer.",
+  "abilities_hint": "Sie kommen vom Tun: {n} Erfolge mit einer Fertigkeit bringen eine davon, doppelt so viele die zweite, und eine Doppelsechs bringt sie sofort. Oder du lernst sie mit XP, ab Stufe {lvl} der Fertigkeit: Die erste ist kostenlos, jede weitere kostet etwas mehr. ✴ ist ein Knopf für den richtigen Moment, ✦ wirkt immer.",
   "abilities_later": "Ab Stufe {lvl} der Fertigkeit: {list}",
   "learn": "Lernen",
-  "per_fight": "einmal pro Kampf",
   "per_day": "einmal am Tag",
   "person": "Herz und Name",
   "humanity_now": "Menschlichkeit: {n}/{max}",
@@ -802,5 +801,10 @@
   "shelf_implant": "Implantate",
   "shelf_addon": "Module für Implantate",
   "shelf_gear": "Ausrüstung",
-  "shelf_military": "⚠ Militär-Hardware"
+  "shelf_military": "⚠ Militär-Hardware",
+  "unlocked_title": "✴ Neue Fähigkeit: {name}",
+  "unlocked_text": "Durch Übung gelernt. {what}",
+  "cool_now": "(wieder bereit in {n} Runden)",
+  "cool_every": "danach {n} Runden Pause",
+  "deeds_now": "Unterwegs zur nächsten, Erfolge je Fertigkeit: {list}"
 }

@@ -40,7 +40,7 @@ PLAYER_KEYS = {
     "xp", "edge", "max_edge", "armor", "stats", "attributes", "skills", "conditions", "cyberware",
     "inventory", "equipped", "equipment", "vehicles", "ip", "luck", "humanity", "max_humanity",
     "spots", "at", "offers", "ties", "known_to", "soaking", "handed", "programs", "handle", "role", "role_rank", "death_saves", "points", "talents", "used",
-    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart",
+    "control", "abilities", "injuries", "rep", "focus", "shortcut", "heart", "cool", "deeds", "earned", "ability_names",
 }
 STATE_KEYS = PLAYER_KEYS | {
     "player", "campaign", "paused", "character_created", "world_tick", "world_time", "datetime",
@@ -550,11 +550,14 @@ def patrol_buttons(v):
 
 
 def ability_buttons(v):
-    """The active abilities that can be used at this moment."""
+    """The active abilities that fit this moment. Those that need some more rounds say how many."""
     import engine
-    from abilities import ACTIVE, label, of
-    st = v["state"]
-    return [button(f"✴ {label(x)}", cmd=["act", "--do", x] if ACTIVE[x][3] else ["ability", x], hint=t(f"ability_{x}_info")) for x in of(st["player"]) if engine.ability_left(st, x)]
+    from abilities import ACTIVE, fitting, label, of, waits
+    st, p = v["state"], v["state"]["player"]
+    ready = {x: engine.ability_left(st, x) for x in of(p) if x in ACTIVE}
+    return [button(f"✴ {label(x, p)}" + ("" if ok else f" ({waits(p, x)})"), cmd=["act", "--do", x] if ACTIVE[x][3] else ["ability", x], enabled=ok,
+                   hint=t(f"ability_{x}_info") + ("" if ok else " " + t("cool_now", n=waits(p, x))))
+            for x, ok in ready.items() if ok or waits(p, x) and fitting(x, bool(engine.foes(st))) and not engine.controlled(st)]
 
 
 def talent_line(r):
@@ -563,7 +566,7 @@ def talent_line(r):
             f"+{world.money(r['money'])}" if "money" in r else t("foe_runs", foe=r["gone"]) if "gone" in r else
             t("foe_yields", foe=r["yields"]) if "yields" in r else "")
     import engine
-    return f"{'✴' if r['talent'] in engine.abilities.ACTIVE else '✦'} {engine.gift(r['talent'])}" + (f" ({what})" if what else "")
+    return f"{'✴' if r['talent'] in engine.abilities.ACTIVE else '✦'} {r.get('name') or engine.gift(r['talent'])}" + (f" ({what})" if what else "")
 
 
 def _others_fight_on():
@@ -583,8 +586,8 @@ def roll_cards(rolls):
 
 def _roll_cards(rolls):
     """The dice as engine.py rolled them: what was tested, how the number came about, what came out."""
-    from engine import skill_label as skill
-    cards = []
+    import engine
+    skill, cards = engine.skill_label, []
     for r in rolls or []:
         if "talent" in r:  # belongs to what it changed: the card before it
             line = talent_line(r)
@@ -625,6 +628,10 @@ def _roll_cards(rolls):
             continue
         if "fine" in r:
             cards.append(alert(t("fine_bribe" if r.get("bribe") else "fine_paid", v=world.money(r["fine"])) + (" " + t("fine_gone", list=", ".join(r["gone"])) if r.get("gone") else ""), t("law_title"), "warning"))
+            continue
+        if "unlocked" in r:
+            label = engine.gift(r["unlocked"])
+            cards.append(alert(t("unlocked_text", what=t(f"ability_{r['unlocked']}_info")), t("unlocked_title", name=f"{r['name']} ({label})" if r.get("name") else label), "success"))
             continue
         if "found" in r:
             cards.append(alert(t("blackdoc_found", name=r["found"]), t("blackdoc_title"), "success"))
@@ -707,11 +714,19 @@ def lite_character(v):
 
 def ability_page(p, xp):
     """Abilities: what is there, and what could be learned."""
-    from abilities import ACTIVE, SKILL_NEEDED, cost, every, label, of, open_to, skill_of
+    from abilities import ACTIVE, DAY, DEEDS, SKILL_NEEDED, cost, every, label, next_deed, of, open_to, own, skill_of, waits
     import engine
-    line = lambda x: f"{'✴' if x in ACTIVE else '✦'} {label(x)}: {t(f'ability_{x}_info')}" + (f" ({t('per_' + ACTIVE[x][1])})" if x in ACTIVE else "")  # noqa: E731
-    ch = [text(t("abilities"), "title"), *(text(line(x) + (" " + t("talent_used") if x in (p.get("used") or {}) else "")) for x in of(p))]
-    ch.append(text(t("abilities_hint", lvl=SKILL_NEEDED), "caption", color="secondary"))
+    rest = lambda x: "" if x not in ACTIVE else f" ({t('per_day') if ACTIVE[x][1] == DAY else t('cool_every', n=ACTIVE[x][1])})"  # noqa: E731
+    line = lambda x: f"{'✴' if x in ACTIVE else '✦'} {label(x)}: {t(f'ability_{x}_info')}" + rest(x)  # noqa: E731
+    ch = [text(t("abilities"), "title")]
+    for x in of(p):
+        ch.append(text(line(x) + (" " + t("talent_used") if x in (p.get("used") or {}) else " " + t("cool_now", n=waits(p, x)) if waits(p, x) else "")))
+        if own(p, x):
+            ch.append(text(f"„{label(x, p)}“ {own(p, x).get('look') or ''}".strip(), "caption", color="secondary"))
+    ch.append(text(t("abilities_hint", lvl=SKILL_NEEDED, n=DEEDS), "caption", color="secondary"))
+    under_way = [(engine.skill_label(sid), x) for sid in engine.load_skills() for x in [next_deed(p, sid)] if x and x[1]]
+    if under_way:
+        ch.append(text(t("deeds_now", list=", ".join(f"{name} {done}/{need}" for name, (_, done, need) in under_way)), "caption"))
     price = cost(p)
     for x in open_to(p):
         ch.append({"type": "card", "children": [text(f"{line(x)} [{engine.skill_label(skill_of(x))}]"),

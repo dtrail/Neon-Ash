@@ -31,8 +31,8 @@ import mapview  # noqa: E402
 import scene_tags  # noqa: E402
 import ties  # noqa: E402
 
-KEYS = ("APART", "ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB")
-ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE"}
+KEYS = ("APART", "ACTIONS", "DO", "LOG", "AT", "PLACE", "ALERT", "LOOK", "HERE", "TAB", "ABILITY")
+ALIASES = {"ACTION": "ACTIONS", "AKTIONEN": "ACTIONS", "OPTIONS": "ACTIONS", "OPTIONEN": "ACTIONS", "CHANGES": "DO", "ORT": "AT", "LOCATION": "AT", "PRESENT": "HERE", "ANWESEND": "HERE", "FÄHIGKEIT": "ABILITY"}
 MARKUP = r"[*_`#>\s]*"  # models like **ACTIONS:** or "- ACTIONS:"
 KEY_RE = re.compile(rf"\s*(?:-\s+)?{MARKUP}({'|'.join(KEYS + tuple(ALIASES))}){MARKUP}:{MARKUP}(.*)$", re.I)
 BULLET_RE = re.compile(r"\s*(?:[-*•]|\d+[.)])\s+(.+)$")
@@ -190,6 +190,8 @@ def finish(raw):
     if not repeated:
         engine.regroup(prior, " ".join(opts["APART"]), " ".join(opts["HERE"][-1:]), book.get("judged") or {})
     rpgpaths.save_json(path, book | rpgpaths.load_dict(path) | {"did": did})  # with what the changes have rolled; at once: a call that is stopped halfway and repeated must not book twice
+    if opts["ABILITY"] and not repeated:
+        engine.christen(opts["ABILITY"])
     spot = lambda st: (st.get("location") or {}).get("name") if isinstance(st.get("location"), dict) else st.get("location")  # noqa: E731
     end = (scene_tags.parse_segments(text) or [("Narrator", "")])[-1][0].split("|")[0].strip()  # nobody who has the last word has left, unless it came over the radio
     voice = "" if end == "Narrator" or engine.FAR.search(text) else end

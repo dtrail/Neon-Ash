@@ -519,6 +519,8 @@ def check(name, dv=None, mod=0, quiet=False):
             save_state(state)
             remember_roll({"found": hidden["name"]})
             verdict += f". On top somebody lets slip where forbidden hardware is built in: {hidden['name']} (on the map now)"
+        if ok and kind == "skill" and not any(r.get("on") == sid and r.get("ok") for r in turn.get("rolls") or [] if isinstance(r, dict)):  # one deed a turn
+            verdict += practice(state, p, sid, crit == "crit")
         if ok and sid == "Hacking" and has(p, "datathief"):
             n = 10 * random.randint(1, 6)
             p["credits"] = _int(p.get("credits")) + n
@@ -532,6 +534,9 @@ def check(name, dv=None, mod=0, quiet=False):
 def remember_roll(entry):
     """What was rolled belongs to the scene of this turn: the screen shows it above the text, the voices never read it."""
     turn, last = (rpgpaths.load_json(f) for f in (rpgpaths.OPEN_TURN_PATH, rpgpaths.LATEST_SCENE_PATH))
+    if entry.get("talent") in abilities.every():
+        name = abilities.own((load_state() or {}).get("player"), entry["talent"]).get("name")
+        entry = entry | ({"name": name} if name else {})
     if isinstance(turn, dict):
         rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, turn | {"rolls": (turn.get("rolls") or []) + [entry]})
     elif isinstance(last, dict):  # rolled outside of a turn: kept for the next scene
@@ -668,7 +673,7 @@ def foe(args):
 
 
 def gift(tid):
-    """The name of a talent or an ability."""
+    """The name of a talent or an ability, as every player knows it."""
     return abilities.label(tid) if tid in abilities.every() else i18n.t("talent_" + tid)
 
 
@@ -1167,7 +1172,7 @@ def rest():
 
 def sleep(p):
     """What a night in safety does to one of them -> [injuries that are gone]. Changes `p`."""
-    p["luck"], p["used"] = {"cur": luck_max(p), "max": luck_max(p)}, {}
+    p["luck"], p["used"], p["cool"] = {"cur": luck_max(p), "max": luck_max(p)}, {}, {}
     whole = _int(p.get("max_hp"))
     p["hp"] = whole if has(p, "fastheal") else min(whole, max(0, _int(p.get("hp"))) + (whole + 1) // 2)
     old = flesh.injuries(p)
@@ -1250,12 +1255,64 @@ def learn(aid):
     if _int(p.get("xp")) < price:
         print(f"Not enough XP: that costs {price} XP, has {_int(p.get('xp'))}.")
         return
-    p["xp"], p["abilities"] = _int(p.get("xp")) - price, [*abilities.of(p), aid]
+    p["xp"] = _int(p.get("xp")) - price
+    acquire(p, aid)
+    save_state(state)
+    print(f"LEARNED: {abilities.label(aid)} (-{price} XP, {p['xp']} left)")
+
+
+def acquire(p, aid):
+    """One more ability. Changes `p`."""
+    p["abilities"] = [*abilities.of(p), aid]
     if aid == "fortune":
         lk = p["luck"] if isinstance(p.get("luck"), dict) else {"cur": LUCK_MAX}
         p["luck"] = lk | {"cur": _int(lk.get("cur")) + 1, "max": luck_max(p)}
+
+
+def practice(state, p, sid, brilliant):
+    """Doing is learning: a success with a skill counts, enough of them or a double six bring an ability of it for nothing. Saves.
+    -> what the game master has to know about it, mostly ''."""
+    ahead = abilities.next_deed(p, sid)
+    if not ahead or _int((p.get("skills") or {}).get(sid)) < 1:
+        return ""
+    aid, done, need = ahead
+    won = brilliant or done + 1 >= need
+    p["deeds"] = (p["deeds"] if isinstance(p.get("deeds"), dict) else {}) | {sid: 0 if won else done + 1}
+    if won:
+        acquire(p, aid)
+        p["earned"] = [*abilities.earned(p), aid]
     save_state(state)
-    print(f"LEARNED: {abilities.label(aid)} (-{price} XP, {p['xp']} left)")
+    if not won:
+        return ""
+    remember_roll({"unlocked": aid})
+    return (f". On top the player has just LEARNED something for good by doing this: {i18n.t('ability_' + aid, 'en')} ({i18n.t(f'ability_{aid}_info', 'en')}) "
+            "Tell in one sentence how they notice it, without rules or numbers, and add this line at the end: ABILITY: <a name for it that fits this scene and this world, 1-3 words> | <what it looks like, one short sentence>")
+
+
+def christen(lines):
+    """The name the game master has found for what was learned in this turn. Without one it keeps its plain name."""
+    turn = rpgpaths.load_dict(rpgpaths.OPEN_TURN_PATH)
+    new = [r for r in turn.get("rolls") or [] if isinstance(r, dict) and r.get("unlocked") in abilities.every() and not r.get("name")]
+    state = load_state()
+    p = state.get("player") or {}
+    for r, line in zip(new, lines):
+        name, _, look = (" ".join(re.sub(r'["“”„*_`\[\]]', "", x).split()) for x in line.partition("|"))
+        taken = [abilities.label(x, q) for x in abilities.every() for q in (None, p)]
+        if not re.search(r"\w", name) or len(name) > 40 or PLACEHOLDER.search(line) or any(same(name, x) for x in taken):
+            continue
+        p["ability_names"] = (p["ability_names"] if isinstance(p.get("ability_names"), dict) else {}) | {r["unlocked"]: {"name": name, "look": look[:160]}}
+        r["name"] = name
+        save_state(state)
+        rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, turn)
+
+
+def breathe():
+    """A turn of this player is over: what was used needs one round less."""
+    state = load_state()
+    p = state.get("player") or {}
+    if p.get("cool"):
+        p["cool"] = {x: abilities.waits(p, x) - 1 for x in p["cool"] if abilities.waits(p, x) > 1} if isinstance(p["cool"], dict) else {}
+        save_state(state)
 
 
 def ability_left(state, aid):
@@ -1263,7 +1320,7 @@ def ability_left(state, aid):
     p = state["player"]
     if aid not in abilities.ACTIVE or not has(p, aid) or not abilities.fitting(aid, bool(foes(state))) or _int(p.get("hp")) <= 0 or controlled(state):
         return False
-    return ready(p, aid) if abilities.ACTIVE[aid][1] == abilities.DAY else aid not in (mine(state).get("used") or [])
+    return ready(p, aid) if abilities.ACTIVE[aid][1] == abilities.DAY else not abilities.waits(p, aid)
 
 
 def use_ability(aid):
@@ -1272,9 +1329,13 @@ def use_ability(aid):
     if not ability_left(state, aid):
         print(f"NOT DONE: '{aid}' can't be used now.")
         return False
-    spend(state, aid, abilities.ACTIVE[aid][1])
+    _, rest, _, turn = abilities.ACTIVE[aid]
+    if rest == abilities.DAY:
+        spend(state, aid, "day")
+    else:
+        p["cool"] = (p["cool"] if isinstance(p.get("cool"), dict) else {}) | {aid: rest + turn}  # the round it is used in does not count
     save_state(state)
-    up, name = foes(state), abilities.label(aid)
+    up, name = foes(state), abilities.label(aid, p)
     print(f"ABILITY {name}:")
     if aid == "whirl":
         w, skill = weapon_at_hand(p)
@@ -2151,7 +2212,7 @@ def status(most=None, peek=False):
     if p.get("talents"):
         inv += "; known for: " + ", ".join(i18n.t(f"talent_{x}") for x in p["talents"])
     if abilities.of(p):
-        inv += "; has learned: " + ", ".join(map(abilities.label, abilities.of(p)))
+        inv += "; has learned: " + ", ".join(abilities.label(x, p) for x in abilities.of(p))
     hand, worn = weapon_at_hand(p)[0], [str(x) for x in ((p.get("equipped") or {}).get(s) for s in world.SLOTS) if x]
     print(f"Gear: {inv}{'; in the hand: ' + hand['name'] if hand else ''}{'; wears: ' + ', '.join(worn) if worn else ''}. Active quests: {quests}. Contacts: {known}."
           + (f" Looking them up or calling them ({world.extra('calls')}) is always possible and never a roll." if known != "–" and world.extra("calls") else ""))
@@ -2398,6 +2459,7 @@ def idle():
             rpgpaths.save_json(rpgpaths.OPEN_TURN_PATH, before)
         else:
             os.remove(rpgpaths.OPEN_TURN_PATH)
+    breathe()
     state = load_state()
     was = state.get("idle") or {}
     acted(state)
@@ -2539,6 +2601,8 @@ def act(args):
         state["paused"] = False
         save_state(state)
     result = str(last.get("result") or "") if again else resolve_action("--say" if said and how is None else how, words, what)
+    if not again:
+        breathe()
     recap(conversation(state, said["to"]) if said and said["to"] else "")
     status(most=12)
     who = next((f"{k}: {v}" for k, v in contacts(state).items() if said and same(k, said["to"])), "")
@@ -2577,7 +2641,7 @@ def action_text(args):
 
 
 def do_text(words):
-    return abilities.label(words[0]) if words and words[0] in abilities.ACTIVE else " ".join(words)
+    return abilities.label(words[0], (load_state() or {}).get("player")) if words and words[0] in abilities.ACTIVE else " ".join(words)
 
 
 DEEDS = {  # beginnings of words that tell what somebody tries, for typed actions in a fight; "=" = the whole word

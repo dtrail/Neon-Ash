@@ -75,20 +75,25 @@ class AbilityTests(Base):
 
     def test_buttons_only_when_they_fit(self):
         self.change(abilities=["overload", "secondwind", "insight", "chromed"])
-        shown = lambda: [b["cmd"][-1] for label, b in self.buttons(self.page()["buttons"]).items() if label.startswith("✴")]  # noqa: E731
+        shown = lambda: [b["cmd"][-1] for label, b in self.buttons(self.page()["buttons"]).items() if label.startswith("✴") and b.get("enabled") is not False]  # noqa: E731
         self.assertEqual(shown(), ["insight"])
         self.fight()
         self.assertEqual(shown(), ["overload", "secondwind"])
         self.use("overload", 1, 1)
         self.assertEqual(shown(), ["secondwind"])
+        self.assertIn("✴ Überlasten (3)", self.buttons(self.page()["buttons"]))
         self.assertNotIn("ABILITY", self.run_engine("ability", "secondwind-x") + self.run_engine("ability", "overload"))  # a turn is a turn
 
-    def test_once_per_fight_and_once_a_day(self):
+    def test_some_rounds_of_rest_or_a_day(self):
         self.change(abilities=["secondwind", "insight"])
         self.fight()
         self.assertIn("heals", self.use("secondwind", 3))
         self.assertIn("NOT DONE", self.use("secondwind", 3))
         self.run_engine("fight", "end")
+        for n in range(5):  # the rounds count, not the fights
+            self.assertFalse(engine.ability_left(self.state() | {"fight": {"foes": [{"name": "X", "hp": 1, "max_hp": 1, "level": "weak"}]}}, "secondwind"), n)
+            self.run_engine("act", f"Ich warte {n}")
+            self.run_engine("act", f"Ich warte {n}")  # the same request once more is not another round
         self.fight()
         self.assertIn("heals", self.use("secondwind", 1))
         self.run_engine("fight", "end")
@@ -168,6 +173,49 @@ class AbilityTests(Base):
         with test_ripperdoc.ALWAYS:
             self.assertNotIn("Eine Streife", json.dumps(self.go("bahnhof"), ensure_ascii=False))
         self.assertEqual(self.state()["world_tick"], tick)
+
+    def deed(self, n, *faces):
+        """A turn with a roll on hacking."""
+        self.turn(f"[Narrator]: Das Schloss blinkt zum {n}. Mal.\nACTIONS: Terminal {n} anzapfen [Hacking 8] | Warten")
+        with dice(*faces):
+            return self.run_engine("act", "--pick", f"Terminal {n} anzapfen")
+
+    def test_doing_is_learning(self):
+        self.change(skills={"Hacking": 1})
+        for n in range(4):
+            self.assertNotIn("LEARNED", self.deed(n, 4, 5))
+        self.assertIn("Hacken 4/5", json.dumps(self.page()["tabs"]["character"], ensure_ascii=False))
+        self.assertNotIn("LEARNED", self.deed(4, 1, 2))  # only a success counts
+        out = self.deed(5, 4, 5)
+        self.assertIn("LEARNED something for good by doing this: Overload", out)
+        self.assertEqual(out.count("ABILITY: <a name"), 1)
+        p = self.player()
+        self.assertEqual((p["abilities"], p["earned"], p["deeds"]["Hacking"], abilities.cost(p)), (["overload"], ["overload"], 0, 0))
+        ui = self.turn("[Narrator]: Funken laufen über deine Finger.\nABILITY: \"Geisterstrom\" | Blaue Funken springen von deinen Fingern.\nACTIONS: Weiter | Warten")
+        self.assertIn("Neue Fähigkeit: Geisterstrom (Überlasten)", json.dumps(ui, ensure_ascii=False))
+        self.assertNotIn("ABILITY", json.dumps(ui))
+        page = json.dumps(self.page()["tabs"]["character"], ensure_ascii=False)
+        self.assertIn("„Geisterstrom“ Blaue Funken", page)
+        self.fight()
+        self.assertIn("✴ Geisterstrom", self.buttons(self.page()["buttons"]))
+        with dice(6, 6):
+            self.assertIn("ABILITY Geisterstrom", self.run_engine("act", "Ich entfessle den Geisterstrom"))
+
+    def test_a_double_six_teaches_at_once(self):
+        self.change(skills={"Hacking": 0}, abilities=[])
+        self.assertNotIn("LEARNED", self.deed(1, 6, 6))  # whoever knows nothing of it was only lucky
+        self.change(skills={"Hacking": 1, "Stealth": 1})
+        self.assertIn("LEARNED", self.deed(2, 6, 6))
+        self.assertNotIn("LEARNED", self.deed(3, 6, 6))  # there is no second one for hacking
+        self.assertEqual(self.player()["abilities"], ["overload"])
+
+    def test_a_name_that_is_none(self):
+        self.change(skills={"Hacking": 1})
+        for bad in ("<a name> | <look>", "Analyse | wie ein Scanner", "…", "Ein Name der viel zu lang ist um noch auf einen Knopf zu passen"):
+            self.change(abilities=[], earned=[], ability_names={})
+            self.deed(bad.count("e") + 10, 6, 6)
+            self.turn(f"[Narrator]: Etwas {len(bad)} geschieht.\nABILITY: {bad}\nACTIONS: Weiter | Warten")
+            self.assertEqual(abilities.label("overload", self.player()), "Überlasten", bad)
 
     def test_typed_by_its_name(self):
         self.change(abilities=["overload"])

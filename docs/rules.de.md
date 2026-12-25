@@ -50,25 +50,27 @@ später im Tab „Charakter“. Auch Charaktere aus der Zeit vor dieser Regel be
 | Einschüchtern | **Furchteinflößend:** Schwache Gegner laufen oft davon, bevor der Kampf beginnt (50 %). | **Gib auf!:** Schwer verletzte Gegner geben nach deinem Treffer auf (Bosse nie). |
 | Straßenwissen | **Freundschaftspreis:** Alles im Laden kostet 10 % weniger. | **Plünderer:** Gewonnene Kämpfe bringen die Hälfte mehr Beute. |
 
-**Fähigkeiten:** Die lernst du im Lauf des Spiels, im Tab „Charakter“. Nötig ist Stufe 2 der Fertigkeit. Die erste ist kostenlos, die zweite kostet 3 XP, jede weitere
-1 XP mehr. ✴ ist aktiv: ein Knopf unter der Szene, der auftaucht, wenn er passt. Den Namen zu tippen geht auch. ✦ ist passiv und wirkt immer.
+**Fähigkeiten** kommen vom Tun: 5 Erfolge mit einer Fertigkeit (ab Stufe 1, einer pro Zug zählt) bringen eine davon kostenlos, 10 weitere die zweite, und eine Doppelsechs bringt
+sie sofort. Der Spielleiter gibt ihr einen Namen, der zur Szene passt. Was sie kann, ist immer das, was hier steht. Du kannst sie auch mit XP lernen, im Tab „Charakter“, ab Stufe 2
+der Fertigkeit: Die erste ist kostenlos, die zweite kostet 3 XP, jede weitere 1 XP mehr. ✴ ist aktiv: ein Knopf unter der Szene, der auftaucht, wenn er passt, danach braucht sie
+einige Runden Pause. Den Namen zu tippen geht auch. ✦ ist passiv und wirkt immer.
 
 | Fertigkeit | Fähigkeit | Was sie tut |
 |---|---|---|
-| Nahkampf | ✴ **Rundumschlag** (einmal pro Kampf) | Du greifst im Nahkampf bis zu drei Gegner auf einmal an, jeden mit eigenem Wurf. |
-| Schießen | ✴ **Sperrfeuer** (einmal pro Kampf) | Eine Probe auf Schießen (10): In dieser Runde schlägt niemand zu, und dein nächster Angriff ist gezielt. |
+| Nahkampf | ✴ **Rundumschlag** (danach 3 Runden Pause) | Du greifst im Nahkampf bis zu drei Gegner auf einmal an, jeden mit eigenem Wurf. |
+| Schießen | ✴ **Sperrfeuer** (danach 3 Runden Pause) | Eine Probe auf Schießen (10): In dieser Runde schlägt niemand zu, und dein nächster Angriff ist gezielt. |
 | Athletik | ✴ **Ausbruch** (einmal am Tag) | Du entkommst einem Kampf ohne Wurf. |
-| Zähigkeit | ✴ **Zweite Luft** (einmal pro Kampf) | Du bekommst sofort 1W6+2 Trefferpunkte zurück. Kostet keinen Zug. |
-| Schleichen | ✴ **Abtauchen** (einmal pro Kampf) | Sie verlieren dich aus den Augen: In dieser Runde schlägt niemand nach dir, dein nächster Angriff ist gezielt und macht 1W6 mehr Schaden. |
+| Zähigkeit | ✴ **Zweite Luft** (danach 5 Runden Pause) | Du bekommst sofort 1W6+2 Trefferpunkte zurück. Kostet keinen Zug. |
+| Schleichen | ✴ **Abtauchen** (danach 4 Runden Pause) | Sie verlieren dich aus den Augen: In dieser Runde schlägt niemand nach dir, dein nächster Angriff ist gezielt und macht 1W6 mehr Schaden. |
 | Fahren | ✴ **Schleichweg** (einmal am Tag) | Dein nächster Weg auf der Karte kostet keine Zeit, und keine Kontrolle hält dich auf. Kostet keinen Zug. |
-| Hacken | ✴ **Überlasten** (einmal pro Kampf) | Der stärkste Gegner nimmt ohne Wurf 2W6 Schaden, Rüstung hilft nicht. |
+| Hacken | ✴ **Überlasten** (danach 3 Runden Pause) | Der stärkste Gegner nimmt ohne Wurf 2W6 Schaden, Rüstung hilft nicht. |
 | Technik | ✴ **Feldreparatur** (einmal am Tag) | Deine Rüstung ist wie neu und schützt einen Tag lang 1 besser. Kostet keinen Zug. |
-| Sicherheit | ✴ **Ruhige Finger** (einmal am Tag) | +4 auf deine nächste Probe auf diese Fertigkeit. Kostet keinen Zug. |
+| Sicherheit | ✴ **Ruhige Finger** (danach 5 Runden Pause) | +4 auf deine nächste Probe auf diese Fertigkeit. Kostet keinen Zug. |
 | Medizin | ✴ **Notoperation** (einmal am Tag) | Behandelt alle Verletzungen und heilt 2W6, in der Gruppe bei dem, den es am schlimmsten erwischt hat. Kostet keinen Zug. |
-| Wahrnehmung | ✴ **Analyse** (einmal pro Kampf) | +2 auf alle Angriffe in diesem Kampf, für die ganze Gruppe. Kostet keinen Zug. |
+| Wahrnehmung | ✴ **Analyse** (danach 5 Runden Pause) | +2 auf alle Angriffe in diesem Kampf, für die ganze Gruppe. Kostet keinen Zug. |
 | Wissen | ✴ **Geistesblitz** (einmal am Tag) | Du verstehst etwas, das dir niemand gesagt hat: ein wahrer Hinweis auf das, was du suchst. |
 | Überreden | ✴ **Waffenruhe** (einmal am Tag) | Eine Probe auf Überreden: Der Kampf endet, niemand gewinnt. |
-| Einschüchtern | ✴ **Blickduell** (einmal pro Kampf) | Eine Probe auf Einschüchtern: Der stärkste Gegner, der kein Boss ist, gibt auf und geht, und in dieser Runde schlägt niemand zu. |
+| Einschüchtern | ✴ **Blickduell** (danach 4 Runden Pause) | Eine Probe auf Einschüchtern: Der stärkste Gegner, der kein Boss ist, gibt auf und geht, und in dieser Runde schlägt niemand zu. |
 | Straßenwissen | ✴ **Verstärkung** (einmal am Tag) | Jemand, der dir etwas schuldet, kommt dazu: 1W6 Schaden bei einem Gegner, drei Runden lang. Kostet keinen Zug. |
 | Zähigkeit | ✦ **Eiserner Wille** | Schwer verletzt zu sein bremst dich nicht. |
 | Athletik | ✦ **Abrollen** | Jede zweite kritische Verletzung bleibt dir erspart. |
@@ -143,7 +145,7 @@ sobald gewürfelt wurde. Glück kommt zurück nach einer Nacht in Sicherheit, un
 
 ## 8. Erfahrung
 2 XP für einen erledigten Auftrag, 1 für einen Kampf gegen Gegner, die nicht schwach sind (oder gegen mehr als zwei schwache), 2 für einen Boss.
-Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“). Auch Fähigkeiten kosten XP (siehe 3).
+Eine Fertigkeit auf Stufe N zu steigern kostet N XP (Tab „Charakter“). Auch Fähigkeiten kann man mit XP lernen (siehe 3).
 
 **Ruf** geht von 0 bis 10: +1 für einen Auftrag, der 600 oder mehr bringt, und für einen besiegten Boss, −1, wenn du so einen Auftrag verpatzt. Je 3 Punkte geben +1 auf
 Einschüchtern und Straßenwissen.

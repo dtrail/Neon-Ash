@@ -52,25 +52,27 @@ in the tab "Character". Characters from before this rule have them too.
 | Intimidation | **Terrifying:** Weak opponents often run before the fight begins (50 %). | **Give up!:** Badly hurt opponents give up after your hit (bosses never). |
 | Streetwise | **Friends everywhere:** Everything in the shops costs 10 % less. | **Scavenger:** Fights you win bring half as much loot again. |
 
-**Abilities:** what you learn in the course of the game, in the tab "Character". It takes level 2 of the skill. The first one is free, the second costs 3 XP, and each
-further one 1 XP more. ✴ is active: a button below the scene that shows up when it fits. Typing its name works too. ✦ is passive and always works.
+**Abilities** come from doing: 5 successes with a skill (level 1 or more, one a turn counts) bring one of it for nothing, 10 more the second one, and a double six brings it
+at once. The game master gives it a name that fits the scene. What it does is always what stands here. You can also learn them with XP in the tab "Character", from level 2 of the
+skill on: the first one is free, the second costs 3 XP, each further one 1 XP more. ✴ is active: a button below the scene that shows up when it fits, afterwards it needs some
+rounds of rest. Typing its name works too. ✦ is passive and always works.
 
 | Skill | Ability | What it does |
 |---|---|---|
-| Melee | ✴ **Whirlwind** (once per fight) | You attack up to three opponents at once in close combat, each with a roll of its own. |
-| Shooting | ✴ **Suppressive fire** (once per fight) | A check on Shooting (10): nobody strikes in this round, and your next attack is aimed. |
+| Melee | ✴ **Whirlwind** (then 3 rounds of rest) | You attack up to three opponents at once in close combat, each with a roll of its own. |
+| Shooting | ✴ **Suppressive fire** (then 3 rounds of rest) | A check on Shooting (10): nobody strikes in this round, and your next attack is aimed. |
 | Athletics | ✴ **Breakaway** (once a day) | You get away from a fight without a roll. |
-| Toughness | ✴ **Second wind** (once per fight) | You get 1d6+2 hit points back at once. Takes no turn. |
-| Stealth | ✴ **Vanish** (once per fight) | They lose sight of you: nobody strikes at you in this round, your next attack is aimed and does 1d6 more damage. |
+| Toughness | ✴ **Second wind** (then 5 rounds of rest) | You get 1d6+2 hit points back at once. Takes no turn. |
+| Stealth | ✴ **Vanish** (then 4 rounds of rest) | They lose sight of you: nobody strikes at you in this round, your next attack is aimed and does 1d6 more damage. |
 | Driving | ✴ **Fast lane** (once a day) | Your next trip on the map takes no time, and no patrol stops you. Takes no turn. |
-| Hacking | ✴ **Overload** (once per fight) | The strongest opponent takes 2d6 damage without a roll, armor does not help. |
+| Hacking | ✴ **Overload** (then 3 rounds of rest) | The strongest opponent takes 2d6 damage without a roll, armor does not help. |
 | Tech | ✴ **Field repair** (once a day) | Your armor is as good as new and protects 1 better for a day. Takes no turn. |
-| Security | ✴ **Steady fingers** (once a day) | +4 on your next check on this skill. Takes no turn. |
+| Security | ✴ **Steady fingers** (then 5 rounds of rest) | +4 on your next check on this skill. Takes no turn. |
 | Medicine | ✴ **Field surgery** (once a day) | Treats all injuries and heals 2d6, in a group for whoever is worst off. Takes no turn. |
-| Perception | ✴ **Analysis** (once per fight) | +2 on all attacks in this fight, for the whole group. Takes no turn. |
+| Perception | ✴ **Analysis** (then 5 rounds of rest) | +2 on all attacks in this fight, for the whole group. Takes no turn. |
 | Knowledge | ✴ **Flash of insight** (once a day) | You understand something nobody has told you: a true clue for what you are after. |
 | Persuasion | ✴ **Ceasefire** (once a day) | A check on Persuasion: the fight ends, nobody wins. |
-| Intimidation | ✴ **Facedown** (once per fight) | A check on Intimidation: the strongest opponent who is no boss backs off, and nobody strikes in this round. |
+| Intimidation | ✴ **Facedown** (then 4 rounds of rest) | A check on Intimidation: the strongest opponent who is no boss backs off, and nobody strikes in this round. |
 | Streetwise | ✴ **Backup** (once a day) | Somebody who owes you comes along: 1d6 damage to an opponent, three rounds long. Takes no turn. |
 | Toughness | ✦ **Iron will** | Being badly hurt does not slow you down. |
 | Athletics | ✦ **Roll with it** | Every other critical injury misses you. |
@@ -145,7 +147,7 @@ dice have fallen. Luck comes back after a night in safety, and one point with ev
 
 ## 8. Experience
 2 XP for a finished job, 1 for a fight against opponents who are not weak (or more than two weak ones), 2 for a boss.
-Raising a skill to level N costs N XP (tab "Character"). Abilities cost XP as well (see 3).
+Raising a skill to level N costs N XP (tab "Character"). Abilities can be bought with XP as well (see 3).
 
 **Reputation** goes from 0 to 10: +1 for a job that pays 600 or more and for a beaten boss, −1 if you fail such a job. Every 3 points give +1 on Intimidation and Streetwise.
 
