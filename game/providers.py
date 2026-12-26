@@ -65,7 +65,8 @@ AZURE_ONLY_DE_VOICES = {
 IMAGE_ENGINES = ["off", "pollinations", "cloudflare", "gemini"]
 GEMINI_IMAGE_MODELS = ["gemini-2.5-flash-image"]
 CLOUDFLARE_IMAGE_MODELS = ["@cf/black-forest-labs/flux-1-schnell"]
-DEFAULT_IMAGE_STYLE = "cyberpunk, neon noir, rain, cinematic lighting, detailed digital art, no text"
+DEFAULT_IMAGE_STYLE = "cyberpunk, neon noir, cinematic lighting, detailed digital art, no text"
+OLD_IMAGE_STYLES = ("cyberpunk, neon noir, rain, cinematic lighting, detailed digital art, no text",)  # stored in the settings of older games: nobody has written that
 
 
 EDGE_CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "edge_voices.json")
@@ -338,8 +339,8 @@ def find_image(name):
 
 def full_prompt(kind, prompt, sett):
     style = sett.get("image_style", DEFAULT_IMAGE_STYLE)
-    if style == DEFAULT_IMAGE_STYLE:  # nobody has written a style of their own: the one of the world
-        style = world.current().get("picture_style") or style
+    if style in (DEFAULT_IMAGE_STYLE, *OLD_IMAGE_STYLES):  # nobody has written a style of their own: the one of the world
+        style = world.current().get("picture_style") or DEFAULT_IMAGE_STYLE
     if kind == "portrait":
         prompt = f"portrait of {prompt}, head and shoulders, looking at the viewer"
     elif kind == "location":

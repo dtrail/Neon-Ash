@@ -859,6 +859,8 @@ def index_page(guest=False):
 def api_get_settings():
     sett = dict(DEFAULT_SETTINGS)
     sett.update(rpgpaths.load_json(SETTINGS_PATH, {}) or {})
+    if sett["image_style"] in providers.OLD_IMAGE_STYLES:
+        sett["image_style"] = providers.DEFAULT_IMAGE_STYLE
     # Keys never leave the server: the form only needs to know which ones are stored.
     sett["stored_keys"] = [k for k in SECRET_KEYS if sett.get(k)]
     for k in SECRET_KEYS:

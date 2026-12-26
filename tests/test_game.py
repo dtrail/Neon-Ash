@@ -14,8 +14,10 @@ import engine  # noqa: E402
 import gm  # noqa: E402
 import hud  # noqa: E402
 import rpgpaths  # noqa: E402
+import weather  # noqa: E402
 import world  # noqa: E402
 
+climate, weather.climate = weather.climate, lambda: {}  # a sky that changes by chance would make every other test one of luck: test_weather.py puts it back
 MOODS = ["Der Regen trommelt auf das Vordach, irgendwo heult eine Sirene", "Neonlicht flackert über nassen Beton und niemand sagt ein Wort",
          "Ein Aufzug rattert nach oben, es riecht nach Ozon und altem Öl"]
 

@@ -4,7 +4,7 @@
  "name": "Neon Ash",
  "language": "de",
  "about": "Eine verregnete Stadt zwischen Konzernen und Gangs. Du beginnst mit einem Chip, Schulden und ein paar Kontakten.",
- "setting": "Eine verregnete Megastadt im Jahr 2089. Konzernen wie Kurogane (Waffen, Sicherheit) und Shirai (Netze, Daten) gehören die Türme, Gangs wie den Rostengeln die Straßen darunter. Implantate und Hacken sind Alltag, Vertrauen nicht. Neon, nasser Beton, Nudelstände, Drohnen. Stimmung: düster, trockener Humor, kleine Leute gegen große Maschinen.",
+ "setting": "Eine Megastadt im Jahr 2089, bekannt für ihren Regen. Konzernen wie Kurogane (Waffen, Sicherheit) und Shirai (Netze, Daten) gehören die Türme, Gangs wie den Rostengeln die Straßen darunter. Implantate und Hacken sind Alltag, Vertrauen nicht. Neon, nackter Beton, Nudelstände, Drohnen. Stimmung: düster, trockener Humor, kleine Leute gegen große Maschinen.",
  "currency": "Cr",
  "time": "2089-11-14 08:00",
  "skills": {},
@@ -135,6 +135,7 @@
   {"name": "Cyborg-Jäger", "level": "boss"}
  ],
  "picture_style": "",
+ "climate": {"rain": 40, "clear": 35, "fog": 13, "storm": 8, "snow": 4},
  "goods": [
   {"kind": "gun", "tier": 1, "name": "Billigpistole", "about": "klemmt bei Regen"},
   {"kind": "gun", "tier": 1, "name": "Gedruckter Revolver", "about": "hält sechs Schuss, vielleicht"},

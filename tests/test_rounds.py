@@ -58,6 +58,7 @@ class RoundTests(unittest.TestCase):
 
     def tearDown(self):
         self.finished()
+        rounds._finish()  # a move that still waits would start its round as soon as the door is shut: in the middle of the next test
         party.shut()
 
     def finished(self):

@@ -24,7 +24,7 @@
                             [--slot head|body|hands|legs|feet] [--fragile water]
     item use|remove "<name>" [qty] | equip|unequip "<name>"     implants only where a ripperdoc is (ripperdoc.py)
     item pack|unpack "<name>"          into a waterproof bag and out again; a roll with it takes it out as well
-    weather rain|storm|snow|fog|clear  two scenes out in the wet: electronics get wet, 1 less until dried indoors
+    weather rain|storm|snow|fog|clear  two scenes out in the wet: electronics get wet, 1 less until dried indoors. It also changes by itself
     quest add "<title>" ["notes"] [pay <n>] | pay "<title>" <n> | done|fail "<title>" | note "<title>" "<notes>"
     contact "<name>" "<who they are / what they want>" | condition add|remove "<wound or trouble>"
     jail sit | act                     in a group: wait and watch, or try something after all
@@ -1690,7 +1690,7 @@ def christen(lines):
 
 
 def breathe():
-    """A turn of this player is over: what was used needs one round less, and the police forget slowly. -> what there is to tell about the cell."""
+    """A turn of this player is over: what was used needs one round less, the police forget slowly, and the sky moves on. -> what there is to tell about the cell."""
     state = load_state()
     p = state.get("player") or {}
     calmer = law.fade(p, _int(state.get("world_tick")), A_DAY) if law.stars(p) and not jail.of(p) else False
@@ -1698,7 +1698,8 @@ def breathe():
     left = {x: abilities.waits({"cool": cool}, x) - 1 for x in cool if abilities.waits({"cool": cool}, x) > 1} if isinstance(cool, dict) else {}
     if left:
         p["cool"] = left
-    if calmer or cool is not None:
+    sky = weather.goes_on(state, 1 + len(rpgpaths.playing(state)), not foes(state))
+    if calmer or cool is not None or sky:
         save_state(state)
     return serve()
 
@@ -2940,6 +2941,8 @@ ACTIONS = three things the player could say, each in quotes, 3-12 words, in the 
 {here}
 DO = engine commands separated by |: credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | foe "<name>" weak, normal, tough or boss (if they attack) | shop "<name>" <weapons, armor, medicine, tools, implants, ripperdoc, gear or mixed> (if they have something to sell: the screen shows goods and prices, you never do). What stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
 {PAY_RULE}{looks}"""
+    sky = ("only if the story itself brings another one: it also changes by itself. Tell the weather of the facts, whatever this world is known for." if weather.climate()
+           else "when the scene begins or changes the weather, and tell it as the facts name it.")
     return f"""[Narrator]: <what happens, 2-3 short paragraphs in {i18n.name(i18n.current())}>
 [<Name of somebody else, never the player>|<m or f>|<tone>]: "<spoken line>"
 AT: <where the player is at the end of this scene>
@@ -2950,7 +2953,7 @@ LOG: <one sentence>""", f"""[<skill> <DV>] behind an option that can really fail
 AT = {" or ".join(known) or "the name of the place"}, copied exactly, if the player is there at the end{f"; not found yet, only if the story leads there: {' or '.join(unknown)}" if unknown else ""}. Anywhere else: a short name of your own. Only AT moves the player, on the map and in the status line.
 {here}
 DO = engine commands separated by |, e.g. damage 1d6 | credits -50 | item add "Keycard" | quest add "<title>" "<goal>" pay 400 | quest done "<title>" | contact "<name>" "<who, what they want>" | condition add "<wound or trouble>" | rest (a whole night in safety)
-DO: weather <rain, storm, snow, fog or clear> when the scene begins or changes the weather, and tell it as the facts name it. item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
+DO: weather <rain, storm, snow, fog or clear> {sky} item pack "<name>" when the player puts a thing away from the water, item unpack "<name>" when it comes out. item add "<name>" --fragile water for paper and the like. Weather never damages gear.
 {fight}{group}
 Somebody here has something to sell: DO: shop "<name>" <weapons, armor, medicine, tools, implants, ripperdoc, gear or mixed>. The screen shows goods and prices, you never do.
 Only DO is remembered: a wound, money, an item, a job or a new person that stands only in the text is lost. Nothing changed: leave DO out. Whatever somebody hands or leaves to the player (a chip, a key, a datapad) is an item add in this very reply. owe "<name>" <n> "<what for>" as soon as the player owes somebody (a bill, a loan; a promised favour without a number), owe done "<name>" only together with the credits -<n> or the deed. mood "<name>" better or worse "<why>" when what the player did really changes what somebody thinks of them.
@@ -3360,8 +3363,10 @@ def set_weather(words):
         print(f"Unknown weather '{words}'. Possible: {', '.join(weather.KINDS)}.")
     elif weather.now(state)[0] == k:
         print(f"WEATHER: still {k}")
+    elif weather.just_changed(state) == k:  # out of habit: it has rained in every scene so far
+        print(f"WEATHER: {weather.now(state)[0]}, it is no longer {k}")
     else:
-        state["weather"] = {"kind": k, "since": _int(state.get("world_tick"))}
+        weather.begins(state, k, weather.climate())
         save_state(state)
         print(f"WEATHER: {k}")
 

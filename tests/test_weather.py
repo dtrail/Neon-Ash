@@ -6,8 +6,10 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_world import Base, engine, gm, hud, rpgpaths, world  # noqa: E402
+from test_world import WORLD, Base, engine, gm, hud, rpgpaths, world  # noqa: E402
 
+import providers  # noqa: E402
+import test_game  # noqa: E402
 import weather  # noqa: E402
 
 DECK = {"name": "Ghost-Deck", "type": "tool", "bonus": {"Hacking": 3}, "value": 900}
@@ -200,6 +202,132 @@ class WeatherTests(Base):
         self.run_engine("weather", "rain")
         self.assertIn("Exposed to the rain: Ghost-Deck", self.run_engine("facts"))  # what the assistant reads
         self.assertIn("Wetter:", gm.rules())
+
+
+class SkyTests(Base):
+    """It changes by itself, as the climate of the world has it."""
+    def setUp(self):
+        super().setUp()
+        weather.dice.seed(7)
+        real = mock.patch.object(weather, "climate", test_game.climate)
+        real.start()
+        self.addCleanup(real.stop)
+
+    def sky(self, **more):
+        w = {"kind": "rain", "since": 0, "steps": 0, "lasts": 3} | more
+        rpgpaths.save_json(rpgpaths.STATE_PATH, self.state() | {"weather": w})
+
+    def test_the_shares_of_the_climate_come_out(self):
+        for lang in ("de", "en"):
+            self.assertEqual((sum(world.builtin(lang)["climate"].values()), world.builtin(lang)["climate"]["rain"]), (100, 40))
+        for steps_a_turn in (0, 2):  # only scenes, and with ways in between
+            st, seen, spells = {"world_tick": 0}, dict.fromkeys(weather.KINDS, 0), []
+            for _ in range(60000):
+                before = weather.now(st)[0]
+                weather.goes_on(st)
+                seen[st["weather"]["kind"]] += 1
+                spells += [1] if before != st["weather"]["kind"] else []
+                st["world_tick"] += steps_a_turn
+            for k, share in world.builtin("de")["climate"].items():
+                self.assertAlmostEqual(seen[k] / 600, share, delta=3, msg=(k, steps_a_turn))
+            self.assertTrue(15 < 60000 / len(spells) < 25 if not steps_a_turn else 60000 / len(spells) < 5, len(spells))
+
+    def test_a_new_game_begins_with_some_weather(self):
+        self.assertNotIn("weather", self.state())
+        self.assertIn("Weather: ", self.run_engine("act", "Ich sehe mich um."))
+        self.assertIn(self.state()["weather"]["kind"], weather.KINDS)
+
+    def test_the_change_is_told_once(self):
+        self.go_out()
+        self.sky(steps=1)
+        said = self.run_engine("act", "Ich warte.")
+        self.assertIn("Weather: rain", said)
+        self.assertNotIn("This is new", said)
+        self.turn("[Narrator]: Der Regen trommelt auf die Planen.")
+        with mock.patch.object(weather.dice, "choices", lambda kinds, shares: ["fog"]):
+            said = self.run_engine("act", "Ich warte weiter.")
+        self.assertIn("Weather: fog. This is new, until a moment ago it was rain", said)
+        self.assertIn("no longer rain", self.run_engine("weather", "rain"))  # the game master writes it out of habit
+        self.assertEqual(self.state()["weather"]["kind"], "fog")
+        self.assertIn("This is new", self.run_engine("act", "Ich warte weiter."))  # the request has failed, it comes once more
+        self.turn("[Narrator]: Nebel kriecht zwischen die Stände, das Trommeln hört auf.")
+        self.assertNotIn("This is new", self.run_engine("act", "Ich gehe los."))
+        self.assertEqual(set(self.state()["weather"]), {"kind", "since", "steps", "lasts"})
+        self.assertIn("WEATHER: rain", self.run_engine("weather", "rain"))  # later the story can bring it back
+        self.assertEqual((self.state()["weather"]["kind"], self.state()["weather"]["steps"]), ("rain", 0))
+
+    def go_out(self):
+        st = self.state()
+        n = next(x for x in st["map"]["nodes"] if x["id"] == "markt")
+        rpgpaths.save_json(rpgpaths.STATE_PATH, st | {"location": {"name": n["name"], "node": "markt"}})
+
+    def test_the_clock_counts_and_a_fight_holds_it(self):
+        st = self.state() | {"weather": {"kind": "rain", "since": 0, "steps": 0, "lasts": 20}}
+        weather.goes_on(st)
+        self.assertEqual(st["weather"]["kind"], "rain")
+        engine.advance(st, 16)  # a night's sleep
+        weather.goes_on(st, calm=False)
+        self.assertEqual(st["weather"]["kind"], "rain")
+        weather.goes_on(st)
+        self.assertNotEqual(st["weather"]["kind"], "rain")
+        self.assertEqual((st["weather"]["since"], st["weather"]["was"], st["weather"]["news"]), (16, "rain", 1))
+
+    def test_a_round_of_four_is_one_scene_and_each_is_told(self):
+        st = {"world_tick": 0, "weather": {"kind": "rain", "since": 0, "steps": 0, "lasts": 2}}
+        for _ in range(7):
+            weather.goes_on(st, 4)
+        self.assertEqual((st["weather"]["kind"], st["weather"]["steps"]), ("rain", 1.75))
+        weather.goes_on(st, 4)
+        self.assertEqual(st["weather"]["news"], 4)
+        for left in (3, 2, 1, None):
+            self.assertTrue(weather.just_changed(st))
+            weather.after_scene(st)
+            self.assertEqual(st["weather"].get("news"), left)
+        self.assertIsNone(weather.just_changed(st))
+
+    def test_a_save_from_before_and_odd_ones(self):
+        for odd in ("rain", {"kind": "rain", "since": 0}, {"kind": "rain", "since": "x", "steps": "y", "lasts": None}, {"kind": "rain", "news": "x", "was": ["y"], "lasts": 5}):
+            st = {"world_tick": 40, "weather": odd}
+            self.assertTrue(weather.goes_on(st))
+            self.assertNotEqual(st["weather"]["kind"], "rain", odd)  # 20 hours of it are enough
+            weather.told(st, 30), weather.after_scene(st)
+        st = {"weather": ["rain"], "world_tick": "x"}
+        self.assertTrue(weather.goes_on(st) and st["weather"]["kind"])
+
+    def test_worlds_with_a_climate_of_their_own(self):
+        made = lambda **more: world.check_world(json.dumps(WORLD | more, ensure_ascii=False), "de")[0]["climate"]  # noqa: E731
+        self.assertEqual(made(climate={"clear": 90, "storm": 10, "rain": 0, "lava": 5, "snow": "x", "fog": True}), {"clear": 90, "storm": 10})
+        self.assertEqual((made(), made(climate="dry"), made(climate={"clear": 100})), ({}, {}, {"clear": 100}))
+        here = lambda c: mock.patch.object(world, "current", lambda: {"id": "x", "climate": c})  # noqa: E731
+        with here({"clear": 100}):  # no sky at all: nothing is said about it, and what the story brings goes away again
+            st = {"world_tick": 0}
+            self.assertFalse(weather.goes_on(st) or "weather" in st)
+            st["weather"] = {"kind": "rain", "since": 0, "steps": 90, "lasts": 9}
+            weather.goes_on(st)
+            self.assertEqual(st["weather"]["kind"], "clear")
+            for _ in range(900):
+                weather.goes_on(st)
+            self.assertEqual(st["weather"]["kind"], "clear")
+        with here({}):  # made before there was a climate: the game master alone, with a hint
+            st = {"world_tick": 0}
+            self.assertFalse(weather.goes_on(st))
+            st["weather"] = {"kind": "rain", "since": 0}
+            for _ in range(30):
+                weather.goes_on(st)
+            self.assertEqual(st["weather"]["kind"], "rain")
+            self.assertIn("like that for long", weather.told(st, 30))
+            self.assertIn("when the scene begins or changes", " ".join(engine.scene_format()))
+        self.assertIn("it also changes by itself", " ".join(engine.scene_format()))
+
+    def test_pictures(self):
+        self.go_out()
+        self.sky(kind="fog")
+        self.assertIn("thick fog", hud.location_item(self.state())["prompt"])
+        self.assertEqual(weather.painted(self.state(), {"type": "bar"}), "")
+        self.assertNotIn("rain", providers.DEFAULT_IMAGE_STYLE)
+        for style in (providers.DEFAULT_IMAGE_STYLE, *providers.OLD_IMAGE_STYLES):
+            self.assertTrue(providers.full_prompt("location", "a market", {"image_style": style}).endswith(providers.DEFAULT_IMAGE_STYLE))
+        self.assertTrue(providers.full_prompt("location", "a market", {"image_style": "oil, rain"}).endswith("oil, rain"))  # written by the player: stays
 
 
 if __name__ == "__main__":

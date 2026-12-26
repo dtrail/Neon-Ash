@@ -240,13 +240,13 @@ def location_item(st):
         return None
     loc = st.get("location") if isinstance(st.get("location"), dict) else {"name": st.get("location")}
     look = load_visuals()["locations"].get(key, {}).get("look")
+    m = st.get("map") if isinstance(st.get("map"), dict) else {}
+    nodes = m.get("nodes") if isinstance(m.get("nodes"), list) else []
+    node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == loc.get("node")), {})
     if not look:
-        m = st.get("map") if isinstance(st.get("map"), dict) else {}
-        nodes = m.get("nodes") if isinstance(m.get("nodes"), list) else []
-        node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == loc.get("node")), {})
         notes = loc.get("notes")
         notes = ", ".join(map(str, notes)) if isinstance(notes, list) else notes
-        look = ", ".join(str(x) for x in (str(loc["name"]).split(" – ")[0], node.get("type"), notes) if x)
+        look = ", ".join(str(x) for x in (str(loc["name"]).split(" – ")[0], node.get("type"), notes, weather.painted(st, node)) if x)
     return {"kind": "location", "key": "loc:" + key, "prompt": look}
 
 def known_gender(key, name, tag_parts, player=None):

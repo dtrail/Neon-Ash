@@ -178,7 +178,9 @@ Einschüchtern und Straßenwissen.
     oder einem kreativen Plan 7 von 10 Mal.
   - *Die anderen* können von überall deine Kaution zahlen (300 pro Stern) oder dich mit einem Wurf ab 13 herausholen.
   - Was schiefgeht, kostet eine Runde mehr, eine Doppeleins zwei. Wer sich herausredet oder zahlt, ist die Sterne los. Ein Ausbruch bringt einen dazu und nimmt alle in der Zelle mit.
-- **Wetter:** Regen, Gewitter, Schnee und Nebel kommen aus der Geschichte und stehen in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
+- **Wetter:** Es schlägt alle paar Stunden Spielzeit oder etwa alle 20 Szenen von selbst um, und auch die Geschichte kann es ändern. In Neon Ash regnet es
+  40 % der Zeit, 35 % sind trocken, der Rest ist Nebel (13), Gewitter (8) und Schnee (4). Eigene Welten bekommen ein eigenes Klima. Alles außer trockenem
+  Wetter steht in der Statuszeile. Das Zeichen wird rot, wenn du draußen im
   Nassen bist und etwas Empfindliches offen trägst: Elektronik wie ein Cyberdeck, nicht aber Dietriche oder ein Werkzeugkoffer. *Einpacken* im Inventar hält es
   trocken. Wer damit würfelt, holt es wieder heraus. Nach zwei Szenen offen im Nassen ist es nass 💧: Sein Bonus ist um 1
   kleiner, bis du drinnen warst. Kaputt geht nie etwas.

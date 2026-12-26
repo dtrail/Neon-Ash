@@ -176,7 +176,9 @@ Raising a skill to level N costs N XP (tab "Character"). Abilities can be bought
   - *It stays hard for everybody:* whoever is good at something is watched all the more. Without luck or an ability no way out works in more than about 4 of 10 cases, with an advantage or a creative plan 7 of 10.
   - *The others* can pay your bail (300 per star) from anywhere, or come and get you out with a roll of 13 or more.
   - Whatever fails costs a round on top, a double one costs two. Talking and paying your way out clears the stars. Breaking out adds one, and takes everybody in the cell along.
-- **Weather:** rain, storm, snow and fog come from the story and stand in the status line. The badge turns red when you are outside in the wet with
+- **Weather:** it changes by itself every few hours of the game or about every 20 scenes, and the story can change it too. In Neon Ash it rains 40 % of the
+  time, 35 % are dry, the rest is fog (13), storm (8) and snow (4). A world of your own gets a climate of its own. Everything but dry weather stands in the
+  status line. The badge turns red when you are outside in the wet with
   something that minds water: electronics such as a cyberdeck, not lockpicks or a plain toolkit. *Pack* in the inventory keeps it dry. Whoever rolls with
   it takes it out again. After two scenes out in the open it is wet 💧: its bonus is 1 lower until you have been indoors. Nothing ever breaks.
 

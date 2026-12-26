@@ -4,7 +4,7 @@
  "name": "Neon Ash",
  "language": "en",
  "about": "A rain-soaked city between corporations and gangs. You start with a chip, a debt and a few contacts.",
- "setting": "A rain-soaked megacity in the year 2089. Corporations like Kurogane (weapons, security) and Shirai (networks, data) own the towers, gangs like the Rust Angels the streets below. Implants and hacking are everyday things, trust is not. Neon, wet concrete, noodle stalls, drones. Mood: dark, dry humour, small people against big machines.",
+ "setting": "A megacity in the year 2089, known for its rain. Corporations like Kurogane (weapons, security) and Shirai (networks, data) own the towers, gangs like the Rust Angels the streets below. Implants and hacking are everyday things, trust is not. Neon, bare concrete, noodle stalls, drones. Mood: dark, dry humour, small people against big machines.",
  "currency": "Cr",
  "time": "2089-11-14 08:00",
  "skills": {},
@@ -135,6 +135,7 @@
   {"name": "Cyborg hunter", "level": "boss"}
  ],
  "picture_style": "",
+ "climate": {"rain": 40, "clear": 35, "fog": 13, "storm": 8, "snow": 4},
  "goods": [
   {"kind": "gun", "tier": 1, "name": "Saturday special", "about": "jams in the rain"},
   {"kind": "gun", "tier": 1, "name": "Printed revolver", "about": "good for six shots, maybe"},
