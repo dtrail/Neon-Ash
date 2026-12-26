@@ -1860,14 +1860,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ch
 
 // Android freezes a browser in the background as soon as it is silent, then no new scene is ever noticed.
 // While automatic narration is on, an inaudible 30 Hz tone (-55 dB) keeps the page running like a music player.
+// 48 kHz although 8 would do: Chrome on Android plays everything on the page at the rate of what was played first, and the voices sounded like a telephone.
 let awake = null;
 function quietTone() {
-    const rate = 8000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2));
+    const rate = 48000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2));
     const txt = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
     txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true);
     v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
     v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
-    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(58 * Math.sin(2 * Math.PI * 30 * i / rate)), true);
+    const wave = rate / 30, all = new Uint8Array(v.buffer);  // one swing is worked out, the rest are copies of it
+    for (let i = 0; i < wave; i++) v.setInt16(44 + i * 2, Math.round(58 * Math.sin(2 * Math.PI * i / wave)), true);
+    for (let i = 1; i < n / wave; i++) all.copyWithin(44 + i * wave * 2, 44, 44 + wave * 2);
     return URL.createObjectURL(new Blob([v.buffer], {type: 'audio/wav'}));
 }
 function autoVoice() {

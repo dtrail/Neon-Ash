@@ -104,9 +104,16 @@ class TalkTests(test_world.Base):
 
     def test_sloppy_lines(self):
         for line, want in (("nobody", []), ("niemand.", []), ("Vex, V", [("V", "here")]), ("<who is with the player>", []), ("V (über Funk); Dr. No (am Tresen)", [("V", "call"), ("Dr. No", "here")]),
+                           ("Varga (standing close, arms crossed)", [("Varga", "here")]),
+                           ("Varga, arms crossed", [("Varga", "here")]), ("Varga – eyes on the door, V (remote, over the radio)", [("Varga", "here"), ("V", "call")]),
+                           ("Varga (eyes on the wall screen), Mr. Hand", [("Varga", "here"), ("Mr. Hand", "here")]), ("Varga (leaning on the bar", [("Varga", "here")]),
                            ("V, v, [V]", [("V", "here")]), ("-", []), (", ".join(f"P{i}" for i in range(20)), [(f"P{i}", "here") for i in range(8)])):
             self.turn(f"[Narrator]: Es ist still, {line} und der Regen fällt.\nHERE: {line}\nACTIONS: Weiter")
             self.assertEqual(self.present(), want, line)
+
+    def test_a_save_with_half_a_bracket_is_mended(self):
+        rpgpaths.save_json(rpgpaths.STATE_PATH, self.state() | {"present": [{"name": "Varga (standing close", "how": "here"}, {"name": "arms crossed)", "how": "here"}, {"name": "Dr. No", "how": "call"}]})
+        self.assertEqual([x["name"] for x in engine.people(self.state())], ["Varga", "Dr. No"])
 
     def test_words_in_quotes_are_speech(self):
         self.turn(MEET)

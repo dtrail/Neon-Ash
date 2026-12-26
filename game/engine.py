@@ -2918,7 +2918,7 @@ The group has split up: ACTIONS are only for those who are here. Does the player
         faceless = hud.without_look(state, [x["name"] for x in present(state)])
         looks = ("\nFor the portraits, one line for everybody who speaks for the first time: LOOK: <Name>=<age, face, hair, clothes, in English>."
                  + (f" It is still missing for: {', '.join(faceless)}. Add it now, as they have been told so far." if faceless else ""))
-    here = """HERE = everybody who is with the player at the end of the scene and can be spoken to, those without a name too, called just as in their voice tag (Vendor, Guard). (remote) behind a name = only to be heard over radio or phone. Whoever has left is not in it. Only somebody who can be spoken to: no drones overhead, no cameras, no crowds.""" + (
+    here = """HERE = everybody who is with the player at the end of the scene and can be spoken to, those without a name too, called just as in their voice tag (Vendor, Guard). (remote) behind a name = only to be heard over radio or phone. Only the names, never how somebody stands or looks: the Narrator tells that. Whoever has left is not in it. Only somebody who can be spoken to: no drones overhead, no cameras, no crowds.""" + (
         " Opponents who are still there belong to it." if foes(state) else "")
     nick = nickname(state.get("player"))
     if nick:
@@ -3622,7 +3622,9 @@ def same(a, b):
 
 def present(state):
     """Who is there, as the scenes tell it."""
-    return [x for x in state.get("present") or [] if isinstance(x, dict) and x.get("name")]
+    there = [x | {"name": str(x["name"]).split("(")[0].strip()} for x in state.get("present") or [] if isinstance(x, dict) and x.get("name")
+             and not (")" in str(x["name"]) and "(" not in str(x["name"]))]  # saves from before: "Varga (standing close" and "arms crossed)"
+    return [x for x in there if x["name"]]
 
 
 def people(state):
@@ -3643,6 +3645,23 @@ def somebody(name):
     return bool(words) and not THING.fullmatch(words[-1])
 
 
+ASIDE = re.compile(r"(?:(?:his|her|their|with|mit|seine|ihre)\s+)?(?:arms?|hands?|eyes?|arme?|hände?|augen|blick)\b.*|(?:standing|sitting|leaning|watching|waiting|holding|smiling|looking|glaring|"
+                   r"smoking|kneeling|crouching|lying|stehend|sitzend|lehnend|wartend|lächelnd|verschränkte)\b.*")  # in small letters: no name
+
+
+def listed(line):
+    """The names of a HERE line -> [(name, only over the radio?)]. Whatever else is told about somebody is no part of the name, and
+    no second person either: "Varga (standing close, arms crossed)"."""
+    far = lambda x: any(FAR.search(part) and len(part.split()) < 4 for part in x.split(","))  # noqa: E731  "(eyes on the wall screen)" is here
+    line = re.sub(r"\(([^()]*)(?:\)|$)", lambda m: " (remote) " if far(m[1]) else " ", line)
+    out = []
+    for part in re.split(r"[,;|]|\s(?:und|and|&)\s", line):
+        name = re.split(r"\s+[–—-]+\s+", part.replace("(remote)", " "))[0].strip(' ."*_[]')
+        if name and not NOBODY.fullmatch(name) and not PLACEHOLDER.search(part) and not ASIDE.fullmatch(name):
+            out.append((name[:40], "(remote)" in part))
+    return out
+
+
 def meet(lines, spoke, moved, last=""):
     """After a scene: the HERE line says who is with the player. Without it: whoever spoke has come, after a change of place the
     others are left behind. -> True if a fight has ended because nobody is there any more."""
@@ -3651,13 +3670,9 @@ def meet(lines, spoke, moved, last=""):
     p = state.get("player") or {}
     if lines:
         found = []
-        for part in re.split(r"[,;|]|\s(?:und|and|&)\s", lines[-1]):
-            m = re.fullmatch(r"\s*(.*?)\s*(?:\(([^()]*)\))?[\s.]*", part)  # "Dex (remote)"
-            if m and not NOBODY.fullmatch(m[1]) and not PLACEHOLDER.search(part):
-                name = m[1].strip(' "*_[]')[:40]
-                if not somebody(name) and not any(same(name, n) for n in [*spoke, *(state.get("contacts") or {})]):  # unless it has a voice
-                    continue
-                found.append({"name": name, "how": "call" if FAR.search(m[2] or "") else "here"})
+        for name, far in listed(lines[-1]):
+            if somebody(name) or any(same(name, n) for n in [*spoke, *(state.get("contacts") or {})]):  # a thing only if it has a voice
+                found.append({"name": name, "how": "call" if far else "here"})
         if last and not moved and not any(same(last, x["name"]) for x in found):  # had the last word and is forgotten in the list: a vendor, a guard
             found.append({"name": last, "how": "here"})
     else:
