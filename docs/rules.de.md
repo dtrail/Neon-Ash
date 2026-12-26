@@ -65,7 +65,7 @@ einige Runden Pause. Den Namen zu tippen geht auch. ✦ ist passiv und wirkt imm
 | Fahren | ✴ **Schleichweg** (einmal am Tag) | Dein nächster Weg auf der Karte kostet keine Zeit, und keine Kontrolle hält dich auf. Kostet keinen Zug. |
 | Hacken | ✴ **Überlasten** (danach 3 Runden Pause) | Der stärkste Gegner nimmt ohne Wurf 2W6 Schaden, Rüstung hilft nicht. |
 | Technik | ✴ **Feldreparatur** (einmal am Tag) | Deine Rüstung ist wie neu und schützt einen Tag lang 1 besser. Kostet keinen Zug. |
-| Sicherheit | ✴ **Ruhige Finger** (danach 5 Runden Pause) | +4 auf deine nächste Probe auf diese Fertigkeit. Kostet keinen Zug. |
+| Sicherheit | ✴ **Ruhige Finger** (danach 5 Runden Pause) | +4 auf deine nächste Probe auf diese Fertigkeit, in einer Zelle +2. Kostet keinen Zug. |
 | Medizin | ✴ **Notoperation** (einmal am Tag) | Behandelt alle Verletzungen und heilt 2W6, in der Gruppe bei dem, den es am schlimmsten erwischt hat. Kostet keinen Zug. |
 | Wahrnehmung | ✴ **Analyse** (danach 5 Runden Pause) | +2 auf alle Angriffe in diesem Kampf, für die ganze Gruppe. Kostet keinen Zug. |
 | Wissen | ✴ **Geistesblitz** (einmal am Tag) | Du verstehst etwas, das dir niemand gesagt hat: ein wahrer Hinweis auf das, was du suchst. |

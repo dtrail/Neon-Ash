@@ -764,7 +764,7 @@
   "ability_fieldrepair": "Feldreparatur",
   "ability_fieldrepair_info": "Deine Rüstung ist wie neu und schützt einen Tag lang 1 besser. Kostet keinen Zug.",
   "ability_masterkey": "Ruhige Finger",
-  "ability_masterkey_info": "+4 auf deine nächste Probe auf diese Fertigkeit. Kostet keinen Zug.",
+  "ability_masterkey_info": "+4 auf deine nächste Probe auf diese Fertigkeit, in einer Zelle +2. Kostet keinen Zug.",
   "ability_surgery": "Notoperation",
   "ability_surgery_info": "Behandelt alle Verletzungen und heilt 2W6, in der Gruppe bei dem, den es am schlimmsten erwischt hat. Kostet keinen Zug.",
   "ability_analyse": "Analyse",

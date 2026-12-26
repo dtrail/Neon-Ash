@@ -67,7 +67,7 @@ rounds of rest. Typing its name works too. ✦ is passive and always works.
 | Driving | ✴ **Fast lane** (once a day) | Your next trip on the map takes no time, and no patrol stops you. Takes no turn. |
 | Hacking | ✴ **Overload** (then 3 rounds of rest) | The strongest opponent takes 2d6 damage without a roll, armor does not help. |
 | Tech | ✴ **Field repair** (once a day) | Your armor is as good as new and protects 1 better for a day. Takes no turn. |
-| Security | ✴ **Steady fingers** (then 5 rounds of rest) | +4 on your next check on this skill. Takes no turn. |
+| Security | ✴ **Steady fingers** (then 5 rounds of rest) | +4 on your next check on this skill, +2 in a cell. Takes no turn. |
 | Medicine | ✴ **Field surgery** (once a day) | Treats all injuries and heals 2d6, in a group for whoever is worst off. Takes no turn. |
 | Perception | ✴ **Analysis** (then 5 rounds of rest) | +2 on all attacks in this fight, for the whole group. Takes no turn. |
 | Knowledge | ✴ **Flash of insight** (once a day) | You understand something nobody has told you: a true clue for what you are after. |

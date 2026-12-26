@@ -356,6 +356,8 @@ def weights(p, kind, sid):
     if kind != "skill":
         return out
     focus = _int((p.get("focus") if isinstance(p.get("focus"), dict) else {}).get(sid))
+    if jail.of(p):  # it stays hard in there: with all of it the lock would open nearly every time
+        focus //= 2
     return out + flesh.weight(p, sid, has(p, "streetname")) + ([("ability_masterkey", focus)] if focus else [])
 
 
@@ -1815,7 +1817,7 @@ def instant(state, p, aid):
         return "the armor is as good as new and protects better for a day"
     if aid == "masterkey":
         p["focus"] = {"Security": 4}
-        return "full concentration, +4 on the next lock, alarm or trap"
+        return f"full concentration, +{dict(weights(p, 'skill', 'Security')).get('ability_masterkey')} on the next lock, alarm or trap"
     p["shortcut"] = True
     return "knows a way without patrols that takes no time, for the next trip"
 

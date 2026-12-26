@@ -164,6 +164,18 @@ class JailTests(Base):
         self.do("--pick", "Das Gitter lockern", faces=(4, 3))
         self.assertIn(f"FAILURE vs DV {shown[1]}", self.told)  # what the button says is what is rolled
 
+    def test_steady_fingers_count_half_in_there(self):
+        self.change(abilities=["masterkey"], stats={s: 3 for s in engine.STATS})
+        self.arrest(3)
+        odds = lambda: round(engine.chance(self.player(), *engine.cell_test(self.player(), "crack"))[1], 2)  # noqa: E731
+        self.assertEqual(odds(), 0.42)
+        self.assertIn("+2 on the next lock", self.run_engine("ability", "masterkey"))
+        self.assertEqual((dict(engine.weights(self.player(), "skill", "Security")), odds()), ({"ability_masterkey": 2}, 0.72))
+        self.change(talents=["locksmith"])  # and a second try on top
+        self.assertEqual(odds(), 0.92)
+        self.change(jail=None)  # outside it is worth all of it again
+        self.assertEqual(dict(engine.weights(self.player(), "skill", "Security")), {"ability_masterkey": 4})
+
     def test_only_what_is_called_creative(self):
         for words, dv in (("Stealth 14 (not creative)", 14), ("Stealth 14 unkreativ", 14), ("Stealth 12 CREATIVE", 12), ("Schleichen 12 KREATIV", 12)):
             self.arrest(3)
